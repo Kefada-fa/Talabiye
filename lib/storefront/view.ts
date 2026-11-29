@@ -1,0 +1,135 @@
+/**
+ * Helpers for drawing the shop page (safe for server and browser).
+ * Owner texts are ALWAYS read with ownerText() (language fallback).
+ */
+import { ownerText, type Lang, type Localized } from "../i18n/owner-text";
+import type { SectionContent, LinkTarget } from "./section-types";
+import type { StatusContext } from "./section-status";
+import type { DeliveryArea, StoreProduct, StoreReview, StoreShop } from "./types";
+
+export type Reader = { lang: Lang; def: Lang };
+
+/** An owner text ({en, ar, fr}) in the customer's language. */
+export const txt = (v: Localized | null | undefined, r: Reader) => ownerText(v, r.lang, r.def);
+
+/** An item's name / description in the customer's language. */
+export const productText = (p: StoreProduct, field: "name" | "description", r: Reader) =>
+  ownerText({ base: p[field], translations: p.translations, field }, r.lang, r.def);
+
+/** The shop's name / tagline / welcome text in the customer's language. */
+export const shopText = (shop: StoreShop, field: "name" | "tagline" | "hero_text", r: Reader) =>
+  ownerText(
+    { base: field === "name" ? shop.name : field === "tagline" ? shop.tagline : shop.heroText, translations: shop.translations, field },
+    r.lang,
+    r.def,
+  );
+
+/** Where a tile / button leads (null = nowhere). Links are checked when saved. */
+export function targetHref(slug: string, t: LinkTarget): string | null {
+  switch (t.to) {
+    case "collection":
+      return t.collection ? `/${slug}?collection=${encodeURIComponent(t.collection)}#all-items` : null;
+    case "category":
+      return t.category ? `/${slug}?category=${encodeURIComponent(t.category)}#all-items` : null;
+    case "product":
+      return t.product_id ? `/${slug}/p/${t.product_id}` : null;
+    case "link":
+      return t.link && (/^\/([^/]|$)/.test(t.link) || /^https:\/\//i.test(t.link)) ? t.link : null;
+    default:
+      return null;
+  }
+}
+
+export const isExternal = (href: string) => /^https:\/\//i.test(href);
+
+/** Average stars + count per item. */
+export function ratings(reviews: StoreReview[]): Map<string, { avg: number; count: number }> {
+  const sums = new Map<string, { sum: number; count: number }>();
+  for (const r of reviews) {
+    const s = sums.get(r.productId) ?? { sum: 0, count: 0 };
+    s.sum += r.rating;
+    s.count += 1;
+    sums.set(r.productId, s);
+  }
+  return new Map([...sums].map(([id, s]) => [id, { avg: Math.round((s.sum / s.count) * 10) / 10, count: s.count }]));
+}
+
+/** Delivery to all 9 governorates (for the trust badge). */
+export function deliversEverywhere(shop: StoreShop, areas: DeliveryArea[]): boolean {
+  return shop.deliveryOn && areas.length > 0 && areas.every((a) => a.fee !== null);
+}
+
+/** Option type names that have colour dots (shade finder). */
+export function swatchOptionNames(products: StoreProduct[]): string[] {
+  const names = new Set<string>();
+  for (const p of products) for (const t of p.optionTypes) if (t.values.some((v) => v.swatch)) names.add(t.name.trim());
+  return [...names];
+}
+
+const hasText = (v: Localized | null) => !!v && Object.values(v).some((x) => !!x?.trim());
+
+/** The SAME completeness rules as the editor's status chips. */
+export function storeStatusContext(
+  shop: StoreShop,
+  products: StoreProduct[],
+  reviews: StoreReview[],
+  areas: DeliveryArea[],
+  now: number,
+): StatusContext {
+  return {
+    products: products.map((p) => ({ id: p.id, salePrice: p.salePrice, saleEndsAt: p.saleEndsAt, collection: p.collection })),
+    reviewIds: new Set(shop.reviewsOn ? reviews.map((r) => r.id) : []),
+    swatchOptions: swatchOptionNames(products),
+    hasAbout: hasText(shop.aboutText),
+    hasContact: hasText(shop.contactText) || !!shop.whatsappNumber || !!shop.instagram || !!shop.facebook,
+    deliversEverywhere: deliversEverywhere(shop, areas),
+    giftWrapOn: shop.giftWrapOn,
+    now,
+  };
+}
+
+/** The items an "Item row" shows. */
+export function rowProducts(c: SectionContent["product_row"], products: StoreProduct[], bestIds: string[]): StoreProduct[] {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  if (c.source === "picked") return c.product_ids.map((id) => byId.get(id)).filter((p): p is StoreProduct => !!p);
+  const count = Math.max(2, Math.min(12, c.count));
+  if (c.source === "collection") return products.filter((p) => p.collection === c.collection).slice(0, count);
+  if (c.source === "bestsellers") {
+    const best = bestIds.map((id) => byId.get(id)).filter((p): p is StoreProduct => !!p);
+    // Not enough sales yet: fill up with the newest items.
+    const rest = products.filter((p) => !best.includes(p));
+    return [...best, ...rest].slice(0, count);
+  }
+  return products.slice(0, count); // newest first
+}
+
+/** Related items for a product page (same shop only, max 8). */
+export function relatedProducts(p: StoreProduct, products: StoreProduct[]): StoreProduct[] {
+  if (p.related.mode === "none") return [];
+  if (p.related.mode === "picked") {
+    const byId = new Map(products.map((x) => [x.id, x]));
+    return p.related.ids.map((id) => byId.get(id)).filter((x): x is StoreProduct => !!x && x.id !== p.id).slice(0, 8);
+  }
+  return p.collection ? products.filter((x) => x.id !== p.id && x.collection === p.collection).slice(0, 8) : [];
+}
+
+/**
+ * The embed address of an Instagram / TikTok / YouTube link (loaded only
+ * when the customer taps play), or null when it can't be embedded (then
+ * the link opens in a new tab).
+ */
+export function videoEmbed(url: string): string | null {
+  let m = /youtube\.com\/(?:watch\?v=|shorts\/)([A-Za-z0-9_-]{11})/i.exec(url) ?? /youtu\.be\/([A-Za-z0-9_-]{11})/i.exec(url);
+  if (m) return `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1&mute=1&playsinline=1&rel=0`;
+  m = /instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,40})/i.exec(url);
+  if (m) return `https://www.instagram.com/reel/${m[1]}/embed`;
+  m = /tiktok\.com\/@[A-Za-z0-9._]{1,40}\/video\/([0-9]{5,25})/i.exec(url);
+  if (m) return `https://www.tiktok.com/embed/v2/${m[1]}`;
+  return null;
+}
+
+/** "1,342,500" for "≈ {amount} LBP" (display only; prices are charged in USD). */
+export function lbpAmount(usd: number, rate: number | null): string | null {
+  if (!rate) return null;
+  return (Math.round((usd * rate) / 1000) * 1000).toLocaleString("en-US");
+}

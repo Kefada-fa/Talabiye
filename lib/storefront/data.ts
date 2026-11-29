@@ -2,16 +2,18 @@ import "server-only";
 import { cache } from "react";
 import { createPublicClient } from "@/lib/supabase/public";
 import { DEFAULT_FOCUS } from "@/components/photo/focused-photo";
-import { isLang, type Localized } from "@/lib/i18n/owner-text";
+import { isLang, type Localized, type Translations } from "@/lib/i18n/owner-text";
 import { DEFAULT_THEME, isThemeId } from "./themes";
 import { parseThemeSettings } from "./theme-settings";
-import { photoUrl, shopAssetUrl } from "./photos";
+import { mediaUrl, photoUrl, shopAssetUrl } from "./photos";
 import type {
   DeliveryArea,
   StoreOptionType,
   StoreProduct,
+  StoreReview,
   StoreShop,
   StoreVariant,
+  StoreVideo,
 } from "./types";
 
 // Same rules as the database, checked first so bad URLs never hit the DB.
@@ -42,7 +44,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "accepting_orders, closed_message, min_order_amount, max_pieces, instagram, facebook, " +
         "theme, theme_settings, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
-        "languages, default_language",
+        "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -94,15 +96,22 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     defaultLanguage: isLang(s.default_language) ? s.default_language : "en",
     theme: isThemeId(s.theme) ? s.theme : DEFAULT_THEME,
     themeSettings: parseThemeSettings(s.theme_settings),
+    sections: s.sections ?? null,
+    aboutText: (s.about_text as Localized | null) ?? null,
+    contactText: (s.contact_text as Localized | null) ?? null,
+    reviewsOn: Boolean(s.reviews_on),
+    mapsUrl: typeof s.maps_url === "string" && /^https:\/\//.test(s.maps_url) ? s.maps_url : null,
+    translations: (s.translations as Translations | null) ?? null,
   };
 });
 
 const PRODUCT_COLUMNS =
   "id, name, description, price, sale_price, sale_ends_at, image_url, option_label, stock, code, brand, weight, " +
-  "expiry_date, created_at, " +
-  "product_option_types (id, name, position, product_option_values (id, value, position, created_at)), " +
+  "expiry_date, created_at, collection, categories, translations, details, in_the_box, badge_type, badge_text, " +
+  "related_mode, related_ids, video_kind, video_path, video_url, video_poster, video_position, " +
+  "product_option_types (id, name, position, product_option_values (id, value, position, created_at, swatch, photo_id)), " +
   "product_variants (id, label, stock, price_override, sort_order, created_at, value1_id, value2_id), " +
-  "product_photos (storage_path, position, created_at, focus_x, focus_y, zoom)";
+  "product_photos (id, storage_path, position, created_at, focus_x, focus_y, zoom)";
 
 type ProductRow = {
   id: string;
@@ -118,11 +127,26 @@ type ProductRow = {
   brand: string | null;
   weight: string | null;
   expiry_date: string | null;
+  created_at: string;
+  collection: string | null;
+  categories: string[] | null;
+  translations: Translations | null;
+  details: unknown;
+  in_the_box: unknown;
+  badge_type: string | null;
+  badge_text: Localized | null;
+  related_mode: string | null;
+  related_ids: string[] | null;
+  video_kind: string | null;
+  video_path: string | null;
+  video_url: string | null;
+  video_poster: string | null;
+  video_position: number | null;
   product_option_types: {
     id: string;
     name: string;
     position: number;
-    product_option_values: { id: string; value: string; position: number; created_at: string }[];
+    product_option_values: { id: string; value: string; position: number; created_at: string; swatch: string | null; photo_id: string | null }[];
   }[];
   product_variants: {
     id: string;
@@ -135,6 +159,7 @@ type ProductRow = {
     value2_id: string | null;
   }[];
   product_photos: {
+    id: string;
     storage_path: string;
     position: number;
     created_at: string;
@@ -155,6 +180,8 @@ const byPositionThenDate = (
 ) => a.position - b.position || a.created_at.localeCompare(b.created_at);
 
 function toProduct(row: ProductRow): StoreProduct {
+  const sorted = [...(row.product_photos ?? [])].sort(byPositionThenDate);
+  const photoIndex = new Map(sorted.map((p, i) => [p.id, i]));
   const rawVariants = [...(row.product_variants ?? [])].sort(
     (a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at),
   );
@@ -168,7 +195,12 @@ function toProduct(row: ProductRow): StoreProduct {
       position: (t.position === 2 ? 2 : 1) as 1 | 2,
       values: [...(t.product_option_values ?? [])]
         .sort(byPositionThenDate)
-        .map((v) => ({ id: v.id, value: v.value })),
+        .map((v) => ({
+          id: v.id,
+          value: v.value,
+          swatch: v.swatch && /^#[0-9A-Fa-f]{6}$/.test(v.swatch) ? v.swatch : null,
+          photoIndex: v.photo_id ? (photoIndex.get(v.photo_id) ?? null) : null,
+        })),
     }));
 
   let variants: StoreVariant[] = rawVariants.map((v) => ({
@@ -189,13 +221,12 @@ function toProduct(row: ProductRow): StoreProduct {
         id: typeId,
         name: row.option_label ?? "Option",
         position: 1,
-        values: variants.map((v) => ({ id: `legacy-${v.id}`, value: v.label })),
+        values: variants.map((v) => ({ id: `legacy-${v.id}`, value: v.label, swatch: null, photoIndex: null })),
       },
     ];
     variants = variants.map((v) => ({ ...v, value1Id: `legacy-${v.id}`, value2Id: null }));
   }
 
-  const sorted = [...(row.product_photos ?? [])].sort(byPositionThenDate);
   const photos = sorted.map((p) => photoUrl(p.storage_path));
   const photoFocus = sorted.map((p) => ({ x: Number(p.focus_x ?? 50), y: Number(p.focus_y ?? 50), zoom: Number(p.zoom ?? 1) }));
   if (photos.length === 0 && row.image_url) {
@@ -220,7 +251,37 @@ function toProduct(row: ProductRow): StoreProduct {
     stock: row.stock,
     optionTypes,
     variants,
+    collection: row.collection,
+    categories: row.categories ?? [],
+    createdAt: row.created_at,
+    translations: row.translations ?? null,
+    details: readDetails(row.details),
+    inTheBox: Array.isArray(row.in_the_box) ? (row.in_the_box as Localized[]).filter((x) => x && typeof x === "object") : [],
+    badge:
+      row.badge_type === "new" || row.badge_type === "bestseller" || row.badge_type === "custom"
+        ? { type: row.badge_type, text: row.badge_text ?? null }
+        : null,
+    related: {
+      mode: row.related_mode === "none" || row.related_mode === "picked" ? row.related_mode : "collection",
+      ids: row.related_ids ?? [],
+    },
+    video: readVideo(row),
   };
+}
+
+function readDetails(raw: unknown): StoreProduct["details"] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is { label: Localized; value: Localized } => !!r && typeof r === "object" && "label" in r && "value" in r)
+    .map((r) => ({ label: r.label, value: r.value }));
+}
+
+function readVideo(row: ProductRow): StoreVideo | null {
+  const position = Math.max(0, Math.min(10, Number(row.video_position ?? 1)));
+  const poster = row.video_poster ? mediaUrl(row.video_poster) : null;
+  if (row.video_kind === "upload" && row.video_path) return { kind: "upload", src: mediaUrl(row.video_path), poster, position };
+  if (row.video_kind === "link" && row.video_url && /^https:\/\//.test(row.video_url)) return { kind: "link", src: row.video_url, poster, position };
+  return null;
 }
 
 /** All active products of a shop, newest first. */
@@ -286,4 +347,38 @@ export const getDeliveryAreas = cache(async (shop: StoreShop): Promise<DeliveryA
         ? shop.deliveryFixed
         : (feeByGov.get(g.name as string) ?? null),
   }));
+});
+
+/**
+ * Approved reviews customers may see (product_reviews_public: approved,
+ * visible item, active shop with reviews on). Never the order.
+ */
+export const getShopReviews = cache(async (shopId: string): Promise<StoreReview[]> => {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("product_reviews_public")
+    .select("id, product_id, rating, reviewer_name, text, created_at")
+    .eq("shop_id", shopId)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) throw new Error(`Could not load reviews: ${error.message}`);
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    productId: r.product_id as string,
+    rating: Number(r.rating),
+    name: r.reviewer_name as string,
+    text: (r.text as string | null) ?? null,
+    createdAt: r.created_at as string,
+  }));
+});
+
+/** Which items sell most (ids only, last 90 days; never the numbers). */
+export const getBestSellerIds = cache(async (shopId: string): Promise<string[]> => {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase.rpc("shop_best_sellers", { p_shop_id: shopId, p_limit: 12 });
+  if (error) {
+    console.error("[storefront] best sellers:", error.message);
+    return [];
+  }
+  return ((data ?? []) as { product_id: string }[]).map((r) => r.product_id);
 });

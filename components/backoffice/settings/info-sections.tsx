@@ -83,6 +83,7 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
     whatsappFloatOn: settings.whatsappFloatOn,
     lbpOn: settings.lbpOn,
     lbpRate: moneyText(settings.lbpRate),
+    mapsUrl: settings.mapsUrl ?? "",
     languages: settings.languages as string[],
     defaultLanguage: settings.defaultLanguage as string,
   });
@@ -112,6 +113,9 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
         onChange={(x) => sec.update("aboutText", withText(v.aboutText, "en", x))} error={e.aboutText} />
       <TextField label={i.contact} hint={i.contactHint} value={en(v.contactText)} max={1000} multiline rows={3}
         onChange={(x) => sec.update("contactText", withText(v.contactText, "en", x))} error={e.contactText} />
+
+      <TextField label={i.maps} hint={i.mapsHint} value={v.mapsUrl} onChange={(x) => sec.update("mapsUrl", x.trim())} error={e.mapsUrl}
+        type="url" inputMode="url" placeholder="https://maps.app.goo.gl/…" />
 
       <Toggle label={i.whatsappFloat} hint={i.whatsappFloatHint} checked={v.whatsappFloatOn} onChange={(x) => sec.update("whatsappFloatOn", x)} />
 

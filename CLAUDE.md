@@ -130,7 +130,7 @@ FEATURES only, never for product rules.**
 ## Storefront
 
 **Step 10 = 4 parts: 10.1 data + forms + checkout options (done), 10.2 themes +
-palettes + Shop page editor (done), 10.3 the shop page itself, 10.4 subdomains +
+palettes + Shop page editor (done), 10.3 the shop page itself (done), 10.4 subdomains +
 extras + demo shops.** ("10b" is the later Restaurant mode.)
 
 - **Languages (en main; ar/fr later):** older text columns (shop name, item
@@ -213,8 +213,38 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
   storefront data). Editor cards: drawn mini preview `section-thumb.tsx`
   (tokens only, `rtl:-scale-x-100`), ↑ ↓ + "⋯" menu (Hide/Show, Duplicate,
   Remove), tap = edit, drag on computer.
-- **TODO 10.3:** a "See it on my shop" button in each section's edit form →
-  opens the live preview scrolled to that section with a short highlight.
+- **"See it on my shop"** (each section's edit form, live + saved sections
+  only): `/<shop>?see=<id>#sec-<id>` → `SectionHighlighter` scrolls there and
+  outlines it (`sf-highlight`).
+- **The shop page (10.3):** `app/[slug]/layout.tsx` = the theme frame (one
+  Suspense; `getShopView()` in `lib/storefront/shop-view.ts`: theme or the
+  owner's preview, palette, language + `dir`). Only the ACTIVE theme's fonts
+  (`THEME_FONT_VARS`), `--sf-font-heading/body` set inline on the frame.
+  Palette CSS uses `html:root` (beats the `:root` defaults in globals.css).
+  Home `app/[slug]/page.tsx`: live sections (sectionStatus) → "All items"
+  (`all-items.tsx`: search, own collections/categories, sort; Menu = sticky
+  tabs + groups + "+" quick add). Sections: `components/storefront/
+  sections.tsx` (16 renderers), looks per theme in `lib/storefront/skins.ts`,
+  shared kit `components/storefront/kit.tsx` (ProductCard 4:5 + badges +
+  colour dots + stars, Price + ≈ LBP, SectionTitle, WaveDivider). Helpers
+  `lib/storefront/view.ts` (txt/productText/shopText = ownerText, targetHref,
+  ratings, rowProducts, relatedProducts, videoEmbed, storeStatusContext).
+- **Product page:** `components/storefront/product-view.tsx` (gallery: swipe,
+  dots, arrows, full screen `components/photo/photo-viewer.tsx`; video slide
+  at its position, preload none, muted + sound button, link embeds load on
+  tap; option value photo switches the gallery; colour dots / chips, sold
+  out crossed; sticky bar sets `--sf-bar` so the floating WhatsApp sits
+  above it). Server part: description, details table (Pulse = specs table),
+  In the box, related, reviews (`product_reviews_public`).
+- **Images:** `ShopImage` (`components/storefront/shop-image.tsx`) = next/image
+  for our Supabase Storage (`images.remotePatterns` from
+  NEXT_PUBLIC_SUPABASE_URL), plain <img> for old external photos.
+- **Motion:** every animation goes through `sf-*` classes in globals.css and
+  is off for prefers-reduced-motion. Animations NEVER hide content (no
+  opacity-0 start). Swipe rows: `sf-scroller -mx-4 scroll-px-4 px-4`.
+- **Cart / checkout / order** still use their Step 6 light styles, on a white
+  card inside the theme frame (readable on dark palettes) → restyle in 10.4.
+- **shops.maps_url** (10.3): https "Directions" link, Shop info setting.
 - **"Try on my shop":** `create_theme_preview()` (owners) →
   `shop_theme_previews` row (30 min; RLS: only its creator, while still an
   owner) → `/<shop>/try/<id>` (route handler) sets the httpOnly `sf_try`

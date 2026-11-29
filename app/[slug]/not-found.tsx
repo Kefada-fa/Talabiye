@@ -4,7 +4,7 @@ import { t } from "@/lib/i18n";
 /** Friendly 404 for unknown/inactive shops and products. */
 export default function ShopNotFound() {
   return (
-    <div className="flex flex-col items-center gap-3 py-20 text-center">
+    <div className="mx-auto my-8 flex w-full max-w-3xl flex-col items-center gap-3 rounded-3xl bg-white px-4 py-16 text-center text-zinc-900">
       <p className="text-5xl" aria-hidden>
         🛍️
       </p>

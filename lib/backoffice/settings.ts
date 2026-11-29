@@ -24,7 +24,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
           "delivery_note, pickup_on, pickup_note, description_on, low_stock_at, policy_on, policy_text, " +
           "reviews_on, reviews_need_approval, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
           "day_choice_on, day_today_until, day_max_ahead, landmark_on, about_text, contact_text, whatsapp_float_on, " +
-          "lbp_on, lbp_rate, languages, default_language",
+          "lbp_on, lbp_rate, languages, default_language, maps_url",
       )
       .eq("id", shopId)
       .maybeSingle(),
@@ -83,6 +83,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     theme: isThemeId(s.theme) ? s.theme : DEFAULT_THEME,
     themeSettings: parseThemeSettings(s.theme_settings),
     sections: s.sections ?? null,
+    mapsUrl: (s.maps_url as string | null) ?? null,
     logoPath,
     logoUrl: shopAssetUrl(logoPath) ?? ((s.logo_url as string | null) || null),
     description: (s.description as string | null) ?? null,

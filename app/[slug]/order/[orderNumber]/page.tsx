@@ -25,9 +25,11 @@ export const metadata: Metadata = {
  */
 export default function OrderPage({ params }: Props) {
   return (
-    <Suspense fallback={<p className="py-10 text-center text-zinc-500">{t.common.loading}</p>}>
-      <OrderReceipt params={params} />
-    </Suspense>
+    <div className="mx-auto my-4 flex w-full max-w-3xl flex-col gap-4 rounded-3xl bg-white px-4 py-6 text-zinc-900 shadow-sm sm:px-6">
+      <Suspense fallback={<p className="py-10 text-center text-zinc-500">{t.common.loading}</p>}>
+        <OrderReceipt params={params} />
+      </Suspense>
+    </div>
   );
 }
 

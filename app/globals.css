@@ -95,3 +95,78 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+/* =====================================================================
+   SHOP PAGE (Step 10.3) — motion + defaults. Colours come ONLY from the
+   palette tokens (--sf-*), set per shop in app/[slug]/layout.tsx.
+   Every animation uses the "sf-anim" class, so reduced-motion users get
+   none of them.
+   ===================================================================== */
+:root {
+  /* Defaults (Atelier · Ivory & rust) until the shop's palette arrives. */
+  --sf-bg: #F7F3EE;
+  --sf-surface: #FFFFFF;
+  --sf-text: #1B1A17;
+  --sf-muted: #6A6259;
+  --sf-accent: #B4532A;
+  --sf-on-accent: #FFFFFF;
+  --sf-accent-2: #5E6B4E;
+  --sf-on-accent-2: #FFFFFF;
+  --sf-accent-text: #B4532A;
+  --sf-accent-2-text: #5E6B4E;
+  --sf-border: #E4DCD1;
+}
+
+@keyframes sf-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes sf-marquee-rtl {
+  from { transform: translateX(0); }
+  to { transform: translateX(50%); }
+}
+@keyframes sf-blob {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(8%, -6%) scale(1.12); }
+  66% { transform: translate(-6%, 8%) scale(0.92); }
+}
+@keyframes sf-rise {
+  /* movement only: content is NEVER hidden waiting for an animation */
+  from { transform: translateY(10px); }
+  to { transform: none; }
+}
+@keyframes sf-highlight {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  20%, 70% { box-shadow: 0 0 0 4px var(--sf-accent); }
+}
+@keyframes sf-pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.sf-marquee { animation: sf-marquee var(--sf-marquee-time, 30s) linear infinite; }
+[dir="rtl"] .sf-marquee { animation-name: sf-marquee-rtl; }
+.sf-marquee-wrap:hover .sf-marquee { animation-play-state: paused; }
+.sf-blob { animation: sf-blob 18s ease-in-out infinite; }
+.sf-rise { animation: sf-rise 0.5s ease-out both; }
+.sf-highlight { animation: sf-highlight 2.4s ease-in-out 1; border-radius: 12px; }
+.sf-pulse-dot { animation: sf-pulse-dot 1.6s ease-in-out infinite; }
+
+/* Pulse theme: faint grid lines behind the hero. */
+.sf-grid-lines {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--sf-border) 70%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--sf-border) 70%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Swipe rows: no scrollbar, snap to cards. */
+.sf-scroller { scrollbar-width: none; scroll-snap-type: x mandatory; }
+.sf-scroller::-webkit-scrollbar { display: none; }
+.sf-scroller > * { scroll-snap-align: start; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-anim, .sf-marquee, .sf-blob, .sf-rise, .sf-highlight, .sf-pulse-dot { animation: none !important; }
+  .sf-highlight { outline: 4px solid var(--sf-accent); outline-offset: 4px; }
+  html { scroll-behavior: auto !important; }
+}

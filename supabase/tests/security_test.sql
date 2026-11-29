@@ -191,7 +191,7 @@ begin
          lbp_on = false, lbp_rate = null, landmark_on = false, about_text = null, contact_text = null,
          gift_wrap_on = false, gift_wrap_price = 0, gift_wrap_label = null, gift_message_on = false,
          day_choice_on = false, day_today_until = 14, day_max_ahead = 7,
-         languages = '{en}', default_language = 'en', translations = '{}'
+         languages = '{en}', default_language = 'en', translations = '{}', maps_url = null
    where id = v_shop;
   update public.plan_limits set max_videos = null;
   update public.products
@@ -2917,6 +2917,24 @@ insert into sec_results (who, test, result) values
       insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
       values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() + interval '30 minutes'); update public.shop_members set role = 'staff'
       where user_id = '00000000-0000-4000-8000-000000000002'$q$)),
+-- ---- Step 10.3: "Directions" map link ----
+('owner', 'owner CAN save a https map link (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set maps_url = 'https://maps.app.goo.gl/abc123' where slug = 'kefada-demo'$q$, 'rows', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'map link with javascript: refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set maps_url = 'javascript:alert(1)' where slug = 'kefada-demo'$q$, 'error', 'shops_maps_url_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'map link that is http (not https) refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set maps_url = 'http://maps.google.com/x' where slug = 'kefada-demo'$q$, 'error', 'shops_maps_url_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'map link that is a shop path refused (must be https)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set maps_url = '/kefada-demo' where slug = 'kefada-demo'$q$, 'error', 'shops_maps_url_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff change the map link',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shops set maps_url = 'https://maps.app.goo.gl/abc123' where slug = 'kefada-demo'$q$, 'empty', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('anon', 'CAN read the map link (Directions button) (control)',
+  pg_temp.sec_check('anon', null, $q$select maps_url from public.shops where slug = 'kefada-demo'$q$, 'rows')),
 ('config', 'previews are never granted to anon',
   pg_temp.sec_check(null, null,
     $q$select 1 where has_table_privilege('anon', 'public.shop_theme_previews', 'SELECT, INSERT, UPDATE, DELETE')$q$, 'empty'));

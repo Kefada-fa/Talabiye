@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
-import { getDeliveryAreas, getProducts, getShopBySlug } from "@/lib/storefront/data";
-import { isAvailable, isOnSale, priceRange } from "@/lib/storefront/pricing";
+import { getBestSellerIds, getDeliveryAreas, getProducts, getShopBySlug, getShopReviews } from "@/lib/storefront/data";
 import { closedMessage } from "@/lib/storefront/ordering";
-import type { StoreShop } from "@/lib/storefront/types";
-import { ProductImage } from "@/components/storefront/product-image";
+import { readSections } from "@/lib/storefront/section-types";
+import { sectionStatus } from "@/lib/storefront/section-status";
+import { getShopView } from "@/lib/storefront/shop-view";
+import { SKINS } from "@/lib/storefront/skins";
+import { themeOf } from "@/lib/storefront/themes";
+import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
+import { ratings, shopText, storeStatusContext } from "@/lib/storefront/view";
+import { AllItems } from "@/components/storefront/all-items";
+import { SectionTitle, WaveDivider, type CardData } from "@/components/storefront/kit";
+import { ContactButtons, RenderSection, type PageCtx } from "@/components/storefront/sections";
+import { SectionHighlighter } from "@/components/storefront/section-highlighter";
 
 export async function generateMetadata({ params }: PageProps<"/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -39,23 +46,28 @@ export async function generateMetadata({ params }: PageProps<"/[slug]">): Promis
   };
 }
 
-/** Shop home: intro + product grid (newest first). */
+/** The shop page: the owner's sections (in the shop's theme), then all items. */
 export default function ShopPage({ params }: PageProps<"/[slug]">) {
   return (
-    <Suspense fallback={<GridSkeleton />}>
-      <ShopCatalog params={params} />
+    <Suspense fallback={<HomeSkeleton />}>
+      <ShopHome params={params} />
     </Suspense>
   );
 }
 
+/** "Now" for this request (sale end dates). */
+function requestNow(): number {
+  return Date.now();
+}
+
 /** "Delivery from $3 · Free delivery on orders of $60 or more" */
-async function deliverySummary(shop: StoreShop): Promise<string> {
+function deliverySummary(shop: StoreShop, areas: DeliveryArea[]): string {
   if (!shop.deliveryOn) return t.shop.pickupOnly;
   const parts: string[] = [];
   if (shop.deliveryMode === "fixed") {
     parts.push(fill(t.shop.deliveryFixed, { fee: formatPrice(shop.deliveryFixed) }));
   } else {
-    const fees = (await getDeliveryAreas(shop)).map((a) => a.fee).filter((f): f is number => f !== null);
+    const fees = areas.map((a) => a.fee).filter((f): f is number => f !== null);
     if (fees.length > 0) parts.push(fill(t.shop.deliveryFrom, { fee: formatPrice(Math.min(...fees)) }));
   }
   if (shop.freeDeliveryOn && shop.freeDeliveryAbove !== null) {
@@ -65,96 +77,108 @@ async function deliverySummary(shop: StoreShop): Promise<string> {
   return parts.join(" · ");
 }
 
-async function ShopCatalog({ params }: { params: PageProps<"/[slug]">["params"] }) {
+async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) {
   const { slug } = await params;
-  const shop = await getShopBySlug(slug);
-  if (!shop) notFound();
+  const view = await getShopView(slug);
+  if (!view) notFound();
+  const { shop, theme, reader } = view;
+  const skin = SKINS[theme];
 
-  const [products, delivery] = await Promise.all([getProducts(shop.id), deliverySummary(shop)]);
+  const [products, reviews, bestIds, areas] = await Promise.all([
+    getProducts(shop.id),
+    getShopReviews(shop.id),
+    getBestSellerIds(shop.id),
+    getDeliveryAreas(shop),
+  ]);
+
+  // Only COMPLETE sections show — the same rules as the editor's chips.
+  const status = storeStatusContext(shop, products, reviews, areas, requestNow());
+  const sections = readSections(shop.sections, themeOf(theme).defaultSections).filter(
+    (s) => sectionStatus(s, theme, status).state === "live",
+  );
+  const lead = sections[0]?.type === "announcement" ? sections[0] : null;
+  const rest = lead ? sections.slice(1) : sections;
+
+  const rating = ratings(reviews);
+  const card = (p: (typeof products)[number]): CardData => ({
+    slug: shop.slug,
+    theme,
+    reader,
+    lowStockAt: shop.lowStockAt,
+    lbpRate: shop.lbpRate,
+    rating: rating.get(p.id),
+  });
+  const ctx: PageCtx = { shop, theme, reader, products, bestIds, reviews, areas, card };
+  const delivery = deliverySummary(shop, areas);
+  const name = shopText(shop, "name", reader);
 
   return (
-    <div className="flex flex-col gap-6">
-      {!shop.acceptingOrders && (
-        <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
-          <p className="font-semibold">{t.shop.closedTitle}</p>
-          <p className="text-sm">{closedMessage(shop)}</p>
-        </div>
+    <div className="flex flex-col pb-20">
+      {lead && (
+        <section id={`sec-${lead.id}`} aria-label={t.backoffice.shopPage.types.announcement.name}>
+          <RenderSection section={lead} ctx={ctx} />
+        </section>
       )}
-      <section className="flex flex-col gap-1">
-        {shop.tagline && <p className="text-sm font-medium uppercase tracking-wide text-zinc-500">{shop.tagline}</p>}
-        {shop.heroText && <p className="text-lg font-medium text-zinc-900">{shop.heroText}</p>}
-        {shop.description && <p className="text-zinc-700">{shop.description}</p>}
-        {delivery && <p className="text-sm text-zinc-500">{delivery}</p>}
-        {shop.minOrder !== null && (
-          <p className="text-sm text-zinc-500">{fill(t.shop.minOrder, { amount: formatPrice(shop.minOrder) })}</p>
-        )}
-      </section>
 
-      {products.length === 0 ? (
-        <p className="py-16 text-center text-zinc-500">{t.shop.noProducts}</p>
-      ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-          {products.map((product) => {
-            const range = priceRange(product);
-            const available = isAvailable(product);
-            const onSale = isOnSale(product);
-            return (
-              <li key={product.id}>
-                <Link
-                  href={`/${shop.slug}/p/${product.id}`}
-                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-shadow hover:shadow-md"
-                >
-                  <div className="relative">
-                    <ProductImage src={product.photos[0] ?? null} focus={product.photoFocus[0]} alt={product.name} className="aspect-[4/5] w-full" />
-                    {!available ? (
-                      <span className="absolute left-2 top-2 rounded-full bg-zinc-900/80 px-2 py-0.5 text-xs font-medium text-white">
-                        {t.product.soldOut}
-                      </span>
-                    ) : (
-                      onSale && (
-                        <span className="absolute left-2 top-2 rounded-full bg-brand-accent px-2 py-0.5 text-xs font-semibold text-white">
-                          {t.product.sale}
-                        </span>
-                      )
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col gap-1 p-3">
-                    <h2 className="line-clamp-2 text-sm font-medium text-zinc-900">{product.name}</h2>
-                    <p className="mt-auto flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-zinc-900">
-                      <span>
-                        {range.min === range.max
-                          ? formatPrice(range.min)
-                          : fill(t.product.from, { price: formatPrice(range.min) })}
-                      </span>
-                      {onSale && product.variants.length === 0 && (
-                        <span className="text-xs font-normal text-zinc-400 line-through">
-                          {formatPrice(product.price)}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <div className={`flex flex-col pt-6 ${skin.sectionGap}`}>
+        {!shop.acceptingOrders && (
+          <div className="mx-auto w-full max-w-6xl px-4">
+            <div role="status" className={`p-4 ${skin.card} border-sf-accent`}>
+              <p className="font-semibold">{t.shop.closedTitle}</p>
+              <p className="text-sm text-sf-muted">{closedMessage(shop)}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Menu: Call / Directions / WhatsApp right at the top. */}
+        {theme === "menu" && (
+          <div className="mx-auto w-full max-w-6xl px-4">
+            <ContactButtons shop={shop} theme={theme} call />
+          </div>
+        )}
+
+        {rest.map((s, i) => (
+          <Fragment key={s.id}>
+            {skin.divider === "wave" && i > 0 && <WaveDivider />}
+            <section id={`sec-${s.id}`} className="sf-rise scroll-mt-24">
+              <RenderSection section={s} ctx={ctx} />
+            </section>
+          </Fragment>
+        ))}
+
+        <section id="all-items" className="mx-auto flex w-full max-w-6xl scroll-mt-20 flex-col gap-5 px-4">
+          <SectionTitle theme={theme} title={t.shop.allItems} />
+          {products.length === 0 ? (
+            <p className="py-16 text-center text-sf-muted">{t.shop.noProducts}</p>
+          ) : (
+            <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} />
+          )}
+          <div className="flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-muted">
+            {delivery && <p>{delivery}</p>}
+            {shop.minOrder !== null && <p>{fill(t.shop.minOrder, { amount: formatPrice(shop.minOrder) })}</p>}
+          </div>
+        </section>
+      </div>
+      <SectionHighlighter />
     </div>
   );
 }
 
-function GridSkeleton() {
+function HomeSkeleton() {
   return (
-    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4" aria-label={t.common.loading}>
-      {Array.from({ length: 6 }).map((_, i) => (
-        <li key={i} className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
-          <div className="aspect-[4/5] w-full animate-pulse bg-zinc-100" />
-          <div className="flex flex-col gap-2 p-3">
-            <div className="h-4 w-3/4 animate-pulse rounded bg-zinc-100" />
-            <div className="h-4 w-1/3 animate-pulse rounded bg-zinc-100" />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div className="mx-auto w-full max-w-6xl px-4 py-6" aria-label={t.common.loading}>
+      <div className="mb-6 aspect-[4/3] w-full animate-pulse rounded-2xl bg-sf-border/60 sm:aspect-[21/9]" />
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <li key={i} className="overflow-hidden rounded-2xl bg-sf-surface">
+            <div className="aspect-[4/5] w-full animate-pulse bg-sf-border/60" />
+            <div className="flex flex-col gap-2 p-3">
+              <div className="h-4 w-3/4 animate-pulse rounded bg-sf-border/60" />
+              <div className="h-4 w-1/3 animate-pulse rounded bg-sf-border/60" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

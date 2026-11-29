@@ -3,9 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
-import { getProduct, getShopBySlug } from "@/lib/storefront/data";
-import { ProductImage } from "@/components/storefront/product-image";
-import { ProductPurchase } from "@/components/storefront/product-purchase";
+import { getProduct, getProducts, getShopBySlug, getShopReviews } from "@/lib/storefront/data";
+import { getShopView } from "@/lib/storefront/shop-view";
+import { SKINS } from "@/lib/storefront/skins";
+import { productText, ratings, relatedProducts, txt, type Reader } from "@/lib/storefront/view";
+import type { StoreProduct } from "@/lib/storefront/types";
+import type { ThemeId } from "@/lib/storefront/themes";
+import { ProductCard, SectionTitle, Stars } from "@/components/storefront/kit";
+import { ProductView } from "@/components/storefront/product-view";
 
 type Props = PageProps<"/[slug]/p/[productId]">;
 
@@ -20,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** Product details page. */
 export default function ProductPage({ params }: Props) {
   return (
-    <Suspense fallback={<p className="py-10 text-center text-zinc-500">{t.common.loading}</p>}>
+    <Suspense fallback={<p className="py-16 text-center text-sf-muted">{t.common.loading}</p>}>
       <ProductDetails params={params} />
     </Suspense>
   );
@@ -35,50 +40,116 @@ function formatDate(isoDate: string): string {
 
 async function ProductDetails({ params }: { params: Props["params"] }) {
   const { slug, productId } = await params;
-  const shop = await getShopBySlug(slug);
-  if (!shop) notFound();
+  const view = await getShopView(slug);
+  if (!view) notFound();
+  const { shop, theme, reader } = view;
   const product = await getProduct(shop.id, productId);
   if (!product) notFound();
+  const [all, reviews] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id)]);
 
-  // Optional details — shown only when the seller filled them in.
-  const facts = [
-    product.brand && fill(t.product.brand, { brand: product.brand }),
-    product.weight && fill(t.product.weight, { weight: product.weight }),
-    product.expiryDate && fill(t.product.expiry, { date: formatDate(product.expiryDate) }),
-    product.code && fill(t.product.code, { code: product.code }),
-  ].filter(Boolean) as string[];
+  const name = productText(product, "name", reader);
+  const rating = ratings(reviews);
+  const mine = reviews.filter((r) => r.productId === product.id);
+  const related = relatedProducts(product, all);
+  const card = (p: StoreProduct) => ({ slug: shop.slug, theme, reader, lowStockAt: shop.lowStockAt, lbpRate: shop.lbpRate, rating: rating.get(p.id) });
+  const skin = SKINS[theme];
 
   return (
-    <div className="flex flex-col gap-4">
-      <Link href={`/${shop.slug}`} className="text-sm text-zinc-500 hover:text-zinc-900">
-        ← {t.common.backToShop}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-4 pb-28 pt-4">
+      <Link href={`/${shop.slug}`} className="inline-flex min-h-11 w-fit items-center text-sm text-sf-muted hover:text-sf-text">
+        <span aria-hidden className="me-1 rtl:rotate-180">←</span> {t.common.backToShop}
       </Link>
-      <div className="grid gap-6 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <ProductImage src={product.photos[0] ?? null} focus={product.photoFocus[0]} alt={product.name} className="aspect-[4/5] w-full rounded-2xl" />
-          {product.photos.length > 1 && (
-            <div className="grid grid-cols-4 gap-2">
-              {product.photos.slice(1, 5).map((src, i) => (
-                <ProductImage key={src} src={src} focus={product.photoFocus[i + 1]} alt={`${product.name} ${i + 2}`} className="aspect-[4/5] w-full rounded-xl" />
+
+      <ProductView
+        slug={shop.slug}
+        product={product}
+        name={name}
+        theme={theme}
+        lowStockAt={shop.lowStockAt}
+        lbpRate={shop.lbpRate}
+        rating={rating.get(product.id) ?? null}
+      >
+        <ProductInfo product={product} reader={reader} theme={theme} showDescription={shop.descriptionOn} />
+      </ProductView>
+
+      {related.length > 0 && (
+        <section className="flex flex-col gap-5">
+          <SectionTitle theme={theme} title={t.product.related} />
+          <ul className="sf-scroller -mx-4 scroll-px-4 flex gap-3 overflow-x-auto px-4 pb-2">
+            {related.map((p) => (
+              <li key={p.id} className="w-[46%] shrink-0 sm:w-[31%] lg:w-[23%]">
+                <ProductCard product={p} data={card(p)} sizes="(min-width: 1024px) 23vw, 46vw" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {mine.length > 0 && (
+        <section id="reviews" className="flex scroll-mt-24 flex-col gap-5">
+          <div className="flex flex-wrap items-end gap-3">
+            <SectionTitle theme={theme} title={t.product.reviews} />
+            <Stars avg={rating.get(product.id)!.avg} count={mine.length} size="md" />
+          </div>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {mine.slice(0, 20).map((r) => (
+              <li key={r.id} className={`flex flex-col gap-2 p-4 ${skin.card}`}>
+                <Stars avg={r.rating} count={1} />
+                {r.text && <p className="leading-relaxed">{r.text}</p>}
+                <p className="text-sm text-sf-muted">{fill(t.shop.reviewBy, { name: r.name })}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** Description, details (a specs table in Pulse), In the box — only what's filled in. */
+function ProductInfo({ product, reader, theme, showDescription }: { product: StoreProduct; reader: Reader; theme: ThemeId; showDescription: boolean }) {
+  const skin = SKINS[theme];
+  const description = showDescription ? productText(product, "description", reader) : "";
+  const rows: [string, string][] = product.details.map((d) => [txt(d.label, reader), txt(d.value, reader)]);
+  if (product.brand) rows.push([t.product.facts.brand, product.brand]);
+  if (product.weight) rows.push([t.product.facts.weight, product.weight]);
+  if (product.expiryDate) rows.push([t.product.facts.expiry, formatDate(product.expiryDate)]);
+  if (product.code) rows.push([t.product.facts.code, product.code]);
+  const shownRows = rows.filter(([k, v]) => k && v);
+  const box = product.inTheBox.map((x) => txt(x, reader)).filter(Boolean);
+  const pulse = theme === "pulse";
+
+  return (
+    <div className="flex flex-col gap-6 border-t border-sf-border pt-6">
+      {description && <p className="whitespace-pre-line leading-relaxed">{description}</p>}
+      {shownRows.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className={`${skin.heading} text-xl md:text-2xl`}>{t.product.details}</h2>
+          <table className={`w-full text-sm ${pulse ? "overflow-hidden rounded-lg border border-sf-border font-mono" : ""}`}>
+            <tbody>
+              {shownRows.map(([k, v], i) => (
+                <tr key={i} className={pulse ? (i % 2 === 0 ? "bg-sf-surface" : "") : "border-b border-sf-border last:border-0"}>
+                  <th scope="row" className={`w-2/5 py-2.5 pe-3 text-start align-top font-semibold ${pulse ? "ps-3 uppercase text-sf-accent-text" : "text-sf-muted"}`}>{k}</th>
+                  <td className={`py-2.5 align-top ${pulse ? "pe-3" : ""}`}>{v}</td>
+                </tr>
               ))}
-            </div>
-          )}
-        </div>
-        <div className="flex flex-col gap-4">
-          <h1 className="text-2xl font-semibold text-zinc-900">{product.name}</h1>
-          <ProductPurchase slug={shop.slug} product={product} lowStockAt={shop.lowStockAt} />
-          {shop.descriptionOn && product.description && (
-            <p className="whitespace-pre-line text-zinc-700">{product.description}</p>
-          )}
-          {facts.length > 0 && (
-            <ul className="flex flex-col gap-1 text-sm text-zinc-500">
-              {facts.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
+            </tbody>
+          </table>
+        </section>
+      )}
+      {box.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className={`${skin.heading} text-xl md:text-2xl`}>{t.product.inTheBox}</h2>
+          <ul className="flex flex-col gap-1.5">
+            {box.map((x, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <span aria-hidden className="mt-0.5 text-sf-accent-text">✓</span>
+                <span>{x}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

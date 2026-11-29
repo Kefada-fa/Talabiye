@@ -2,74 +2,102 @@ import { Suspense } from "react";
 import { brand } from "@/config/brand";
 import { fill, t } from "@/lib/i18n";
 import { HEX, paletteCss, readableShade, textOn } from "@/lib/storefront/palette";
-import { getShopBySlug } from "@/lib/storefront/data";
-import { resolveShopPalette } from "@/lib/storefront/theme-settings";
-import { currentThemePreview, type ThemePreview } from "@/lib/storefront/theme-preview";
-import { getShopLanguage } from "@/lib/storefront/shop-language-server";
+import { THEME_FONT_VARS } from "@/lib/storefront/fonts";
+import { getShopView, type ShopView } from "@/lib/storefront/shop-view";
 import { themeOf } from "@/lib/storefront/themes";
-import type { StoreShop } from "@/lib/storefront/types";
 import { ShopHeader, ShopHeaderSkeleton } from "@/components/storefront/shop-header";
+import { FloatingWhatsApp } from "@/components/storefront/floating-whatsapp";
 
 /**
- * Frame for every page of one shop: the shop's own header, the page, and a
- * small "Powered by <platform>" footer.
+ * Frame for every page of one shop, in the shop's theme: colours (palette
+ * tokens), fonts (only the active theme's, display: swap), direction
+ * (Arabic = right-to-left), header, floating WhatsApp and footer.
  * The URL slug is read inside <Suspense> (required with Cache Components).
  */
 export default function ShopLayout({ children, params }: LayoutProps<"/[slug]">) {
   return (
-    <div dir={t.dir} className="flex min-h-full flex-1 flex-col bg-zinc-50 text-zinc-900">
-      <Suspense fallback={<ShopHeaderSkeleton />}>
-        <HeaderLoader params={params} />
-      </Suspense>
+    <Suspense fallback={<FrameSkeleton />}>
+      <ShopFrame params={params}>{children}</ShopFrame>
+    </Suspense>
+  );
+}
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">{children}</main>
-
-      <footer className="py-6 text-center text-xs text-zinc-400">
-        {fill(t.common.poweredBy, { brand: brand.name })}
-      </footer>
+function FrameSkeleton() {
+  return (
+    <div className="flex min-h-full flex-1 flex-col bg-sf-bg text-sf-text">
+      <ShopHeaderSkeleton />
+      <p className="py-16 text-center text-sf-muted">{t.common.loading}</p>
     </div>
   );
 }
 
-async function HeaderLoader({ params }: { params: LayoutProps<"/[slug]">["params"] }) {
+async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">["params"]; children: React.ReactNode }) {
   const { slug } = await params;
-  const shop = await getShopBySlug(slug);
-  // Unknown shop: no header; the page itself shows the friendly 404.
-  if (!shop) return null;
-  const [preview, lang] = await Promise.all([currentThemePreview(shop.id), getShopLanguage(shop)]);
+  const view = await getShopView(slug);
+  // Unknown shop: the page itself shows the friendly 404.
+  if (!view) return <div className="flex min-h-full flex-1 flex-col bg-sf-bg text-sf-text">{children}</div>;
+  const { shop, theme, reader, dir } = view;
+  const fonts = themeOf(theme).fonts;
+  const fontVars = { "--sf-font-heading": `var(${fonts.heading.cssVar})`, "--sf-font-body": `var(${fonts.body.cssVar})` } as React.CSSProperties;
+
   return (
-    <>
-      <ShopColors shop={shop} preview={preview} />
-      {preview && <PreviewBanner slug={shop.slug} preview={preview} />}
-      <ShopHeader shop={shop} lang={lang} />
-    </>
+    <div
+      dir={dir}
+      lang={reader.lang}
+      data-theme={theme}
+      className={`${THEME_FONT_VARS[theme]} relative isolate flex min-h-full flex-1 flex-col bg-sf-bg font-sf-body text-sf-text`}
+      style={fontVars}
+    >
+      <ShopColors view={view} />
+      {theme === "glow" && <GlowBlobs />}
+      {view.preview && <PreviewBanner slug={shop.slug} themeName={themeOf(view.preview.theme).name} />}
+      <ShopHeader shop={shop} theme={theme} reader={reader} />
+      <main className="flex w-full flex-1 flex-col">{children}</main>
+      <footer className="py-8 text-center text-xs text-sf-muted">{fill(t.common.poweredBy, { brand: brand.name })}</footer>
+      {shop.whatsappFloatOn && shop.whatsappNumber && <FloatingWhatsApp number={shop.whatsappNumber} />}
+    </div>
   );
 }
 
 /**
- * The shop's palette (Settings → Theme & colours), or the owner's private
- * "Try on my shop" preview:
- *   --sf-* = all the colour tokens (the new shop page, 10.3);
- *   --brand-* = what today's simple page uses, on its light background —
- *     always a readable shade (never unreadable text).
+ * The palette (or the owner's private preview) as CSS variables:
+ *   --sf-* = the colour tokens every theme component uses;
+ *   --brand-* = what the cart / checkout pages still use, on their white
+ *     cards — always a readable shade there.
  * Colours are #RRGGBB only (checked), so nothing else can reach the CSS.
  */
-function ShopColors({ shop, preview }: { shop: StoreShop; preview: ThemePreview | null }) {
-  const theme = preview?.theme ?? shop.theme;
-  const { palette } = resolveShopPalette(theme, preview?.settings ?? shop.themeSettings);
+function ShopColors({ view }: { view: ShopView }) {
+  const { palette } = view;
   const primary = readableShade(palette.accent, ["#FFFFFF", "#FAFAFA"]);
   const accent = readableShade(palette.accent2, ["#FFFFFF", "#FAFAFA"]);
   if (![primary, accent].every((c) => HEX.test(c))) return null;
   const css =
-    `html { ${paletteCss(palette)} ` +
-    `--brand-primary: ${primary} !important; --brand-on-primary: ${textOn(primary)} !important; --brand-accent: ${accent} !important; }`;
+    `html:root { ${paletteCss(palette)} color-scheme: ${isDark(palette.bg) ? "dark" : "light"}; ` +
+    `--brand-primary: ${primary} !important; --brand-on-primary: ${textOn(primary)} !important; --brand-accent: ${accent} !important; }` +
+    ` body { background: var(--sf-bg); }`;
   return <style>{css}</style>;
 }
 
-function PreviewBanner({ slug, preview }: { slug: string; preview: ThemePreview }) {
+function isDark(hex: string): boolean {
+  const n = parseInt(hex.slice(1), 16);
+  return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 < 128;
+}
+
+/** Glow theme: soft colour blobs drifting behind the page (still for reduced motion). */
+function GlowBlobs() {
   return (
-    <div role="status" className="bg-zinc-900 px-4 py-2 text-center text-sm text-white">
-      {fill(t.shop.previewBanner, { theme: themeOf(preview.theme).name })}{" "}
+    <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <div className="sf-blob absolute -start-24 -top-24 h-80 w-80 rounded-full bg-sf-accent opacity-25 blur-3xl" />
+      <div className="sf-blob absolute -end-28 top-1/3 h-96 w-96 rounded-full bg-sf-accent-2 opacity-30 blur-3xl [animation-delay:-6s]" />
+      <div className="sf-blob absolute bottom-0 start-1/4 h-72 w-72 rounded-full bg-sf-accent opacity-15 blur-3xl [animation-delay:-12s]" />
+    </div>
+  );
+}
+
+function PreviewBanner({ slug, themeName }: { slug: string; themeName: string }) {
+  return (
+    <div role="status" className="bg-sf-text px-4 py-2 text-center text-sm text-sf-bg">
+      {fill(t.shop.previewBanner, { theme: themeName })}{" "}
       {/* A plain link: it goes to a route that clears the preview cookie. */}
       <a href={`/${slug}/try/end`} className="inline-flex min-h-11 items-center font-semibold underline">
         {t.shop.previewEnd}

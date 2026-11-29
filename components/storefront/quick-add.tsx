@@ -1,0 +1,56 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useCart } from "@/lib/cart/cart";
+import { fill, t } from "@/lib/i18n";
+import { isAvailable, listPrice, maxQuantity, unitPrice } from "@/lib/storefront/pricing";
+import type { StoreProduct } from "@/lib/storefront/types";
+
+/**
+ * The round "+" (Menu theme): adds one item straight to the cart when it
+ * has no options; items with options open their page to choose.
+ */
+export function QuickAdd({ slug, product, name, className = "" }: { slug: string; product: StoreProduct; name: string; className?: string }) {
+  const { add } = useCart(slug);
+  const [done, setDone] = useState(false);
+  if (!isAvailable(product)) return null;
+  const round = `flex h-11 w-11 items-center justify-center rounded-full bg-sf-accent text-2xl font-bold leading-none text-sf-on-accent shadow-md ${className}`;
+
+  if (product.optionTypes.length > 0) {
+    return (
+      <Link href={`/${slug}/p/${product.id}`} aria-label={`${t.shop.chooseOptions}: ${name}`} className={round}>
+        +
+      </Link>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={fill(t.shop.addNamed, { name })}
+        className={round}
+        onClick={() => {
+          const ok = add(
+            {
+              productId: product.id,
+              variantId: null,
+              name: product.name,
+              optionText: null,
+              unitPrice: unitPrice(product, null),
+              listPrice: listPrice(product, null),
+              maxQuantity: maxQuantity(product, null),
+              imageUrl: product.photos[0] ?? null,
+            },
+            1,
+          );
+          setDone(ok);
+          window.setTimeout(() => setDone(false), 1600);
+        }}
+      >
+        {done ? "✓" : "+"}
+      </button>
+      <span aria-live="polite" className="sr-only">{done ? fill(t.shop.addedNamed, { name }) : ""}</span>
+    </>
+  );
+}

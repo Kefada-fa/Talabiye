@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: t.checkout.title };
 
 export default function CheckoutPage({ params }: PageProps<"/[slug]/checkout">) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mx-auto my-4 flex w-full max-w-3xl flex-col gap-4 rounded-3xl bg-white px-4 py-6 text-zinc-900 shadow-sm sm:px-6">
       <h1 className="text-2xl font-semibold">{t.checkout.title}</h1>
       <Suspense fallback={<p className="py-10 text-center text-zinc-500">{t.common.loading}</p>}>
         <CheckoutLoader params={params} />

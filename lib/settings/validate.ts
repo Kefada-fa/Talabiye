@@ -9,7 +9,7 @@
 import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
 import { isLang, type Localized } from "@/lib/i18n/owner-text";
-import { hasHtmlTag } from "@/lib/storefront/safety";
+import { hasHtmlTag, isSafeLink } from "@/lib/storefront/safety";
 
 const s = t.backoffice.settings;
 export type FieldErrors = Record<string, string>;
@@ -379,6 +379,7 @@ export type ShopInfoInput = {
   lbpRate: string;
   languages: string[];
   defaultLanguage: string;
+  mapsUrl: string;
 };
 export function validateShopInfo(input: Partial<ShopInfoInput>) {
   const errors: FieldErrors = {};
@@ -396,6 +397,8 @@ export function validateShopInfo(input: Partial<ShopInfoInput>) {
   } else if (lbpOn) {
     errors.lbpRate = s.shopInfo.errors.rate;
   }
+  const maps = str(input.mapsUrl).trim() || null;
+  if (maps && (!/^https:\/\//i.test(maps) || !isSafeLink(maps))) errors.mapsUrl = s.shopInfo.errors.maps;
   const langs = Array.isArray(input.languages) ? [...new Set(input.languages.filter(isLang))] : [];
   if (langs.length === 0) errors.languages = s.shopInfo.errors.languages;
   const def = isLang(input.defaultLanguage) && langs.includes(input.defaultLanguage) ? input.defaultLanguage : null;
@@ -407,6 +410,7 @@ export function validateShopInfo(input: Partial<ShopInfoInput>) {
       whatsapp_float_on: bool(input.whatsappFloatOn),
       lbp_on: lbpOn,
       lbp_rate: rate,
+      maps_url: errors.mapsUrl ? null : maps,
       languages: (["en", "ar", "fr"] as const).filter((l) => langs.includes(l)), // always en, ar, fr order
       default_language: def ?? "en",
     },

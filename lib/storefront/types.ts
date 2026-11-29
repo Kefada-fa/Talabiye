@@ -1,5 +1,5 @@
 import type { PhotoFocus } from "@/components/photo/focused-photo";
-import type { Lang, Localized } from "@/lib/i18n/owner-text";
+import type { Lang, Localized, Translations } from "@/lib/i18n/owner-text";
 import type { ThemeId } from "@/lib/storefront/themes";
 import type { ThemeSettings } from "@/lib/storefront/theme-settings";
 
@@ -50,9 +50,21 @@ export type StoreShop = {
   defaultLanguage: Lang;
   theme: ThemeId; // Step 10.2
   themeSettings: ThemeSettings; // palette / custom colours
+  // Step 10.3: the shop page
+  sections: unknown; // raw saved list (null = theme defaults) → readSections()
+  aboutText: Localized | null;
+  contactText: Localized | null;
+  reviewsOn: boolean;
+  mapsUrl: string | null; // "Directions" (https link)
+  translations: Translations | null; // name / tagline / hero text… in other languages
 };
 
-export type StoreOptionValue = { id: string; value: string };
+export type StoreOptionValue = {
+  id: string;
+  value: string;
+  swatch: string | null; // "#RRGGBB" colour dot (shade finder)
+  photoIndex: number | null; // the gallery photo of this value (switches on choose)
+};
 
 /** "Size", "Flavor", "Color"… with its values in the seller's order. */
 export type StoreOptionType = {
@@ -88,6 +100,34 @@ export type StoreProduct = {
   stock: number | null; // for products without options; null = unlimited
   optionTypes: StoreOptionType[]; // 0, 1 or 2
   variants: StoreVariant[];
+  // Step 10.3 (all optional; empty ones never show)
+  collection: string | null;
+  categories: string[];
+  createdAt: string;
+  translations: Translations | null;
+  details: { label: Localized; value: Localized }[];
+  inTheBox: Localized[];
+  badge: { type: "new" | "bestseller" | "custom"; text: Localized | null } | null;
+  related: { mode: "none" | "collection" | "picked"; ids: string[] };
+  video: StoreVideo | null;
+};
+
+/** An item video: an uploaded file, or an Instagram / TikTok / YouTube link. */
+export type StoreVideo = {
+  kind: "upload" | "link";
+  src: string; // file URL, or the original link
+  poster: string | null; // null = the item's first photo
+  position: number; // place in the gallery (0 = first)
+};
+
+/** An approved review, as the public may see it (never the order). */
+export type StoreReview = {
+  id: string;
+  productId: string;
+  rating: number;
+  name: string;
+  text: string | null;
+  createdAt: string;
 };
 
 /** A governorate for the checkout dropdowns (fee = null → no delivery there). */

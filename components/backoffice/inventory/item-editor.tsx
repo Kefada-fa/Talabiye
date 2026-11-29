@@ -41,7 +41,7 @@ import { DEFAULT_FOCUS, type PhotoFocus } from "@/components/photo/focused-photo
 import { AdjustPhotoDialog } from "./adjust-photo";
 import { ItemExtrasForm } from "./item-extras-form";
 import { ItemVideo } from "./item-video";
-import { PhotoViewer } from "./photo-viewer";
+import { PhotoViewer } from "@/components/photo/photo-viewer";
 import { PhotosEditor, prepareOne, shownPhotos, type PendingPhoto } from "./photos-editor";
 import { QuickStock } from "./quick-stock";
 import { randomId } from "@/lib/random-id";

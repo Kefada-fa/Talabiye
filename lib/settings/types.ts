@@ -26,6 +26,7 @@ export type ShopSettings = {
   theme: ThemeId;
   themeSettings: ThemeSettings;
   sections: unknown; // raw saved list (null = theme defaults); read with readSections()
+  mapsUrl: string | null; // "Directions" link (https)
   logoPath: string | null;
   logoUrl: string | null;
   // link preview

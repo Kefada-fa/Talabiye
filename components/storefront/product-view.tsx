@@ -1,0 +1,422 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { useCart } from "@/lib/cart/cart";
+import { formatPrice } from "@/lib/format";
+import { fill, t } from "@/lib/i18n";
+import {
+  findVariant,
+  inStock,
+  isAvailable,
+  listPrice,
+  maxQuantity,
+  optionText,
+  priceRange,
+  unitPrice,
+} from "@/lib/storefront/pricing";
+import { SKINS } from "@/lib/storefront/skins";
+import type { ThemeId } from "@/lib/storefront/themes";
+import { MAX_CART_LINES, type StoreOptionType, type StoreProduct } from "@/lib/storefront/types";
+import { lbpAmount, videoEmbed } from "@/lib/storefront/view";
+import { PhotoViewer } from "@/components/photo/photo-viewer";
+import { ShopImage } from "./shop-image";
+import { Stars } from "./kit";
+import { QuantityPicker } from "./quantity-picker";
+
+type Slide = { kind: "photo"; index: number } | { kind: "video" };
+
+/**
+ * The product page's interactive part: gallery (swipe, dots, full-screen
+ * pinch zoom, video slide), option picker (colour dots or chips, sold-out
+ * values crossed out — product-neutral: the seller's own option names),
+ * quantity, "Add to cart", and a sticky add-to-cart bar.
+ * Choosing an option value that has its own photo shows that photo.
+ */
+export function ProductView({
+  slug,
+  product,
+  name,
+  theme,
+  lowStockAt,
+  lbpRate,
+  rating,
+  children,
+}: {
+  slug: string;
+  product: StoreProduct;
+  name: string;
+  theme: ThemeId;
+  lowStockAt: number;
+  lbpRate: number | null;
+  rating: { avg: number; count: number } | null;
+  children?: React.ReactNode; // description, details… (drawn on the server)
+}) {
+  const skin = SKINS[theme];
+  const { add } = useCart(slug);
+  const types = product.optionTypes;
+  const hasOptions = types.length > 0;
+
+  // ---- gallery slides: photos + the video at its chosen place
+  const slides: Slide[] = product.photos.map((_, index) => ({ kind: "photo", index }));
+  if (product.video) slides.splice(Math.min(product.video.position, slides.length), 0, { kind: "video" });
+  if (slides.length === 0) slides.push({ kind: "photo", index: -1 });
+  const [current, setCurrent] = useState(0);
+  const [viewer, setViewer] = useState<number | null>(null);
+  const track = useRef<HTMLDivElement>(null);
+
+  function goTo(i: number) {
+    const box = track.current;
+    const el = box?.children[i] as HTMLElement | undefined;
+    if (!box || !el) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Measured on screen: works left-to-right AND right-to-left, and never
+    // scrolls the page itself.
+    box.scrollBy({ left: el.getBoundingClientRect().left - box.getBoundingClientRect().left, behavior: reduced ? "auto" : "smooth" });
+    setCurrent(i);
+  }
+  function onScroll() {
+    const el = track.current;
+    if (!el) return;
+    const i = Math.round(Math.abs(el.scrollLeft) / Math.max(1, el.clientWidth));
+    if (i !== current) setCurrent(Math.min(slides.length - 1, i));
+  }
+
+  // ---- options
+  const [chosen, setChosen] = useState<Record<string, string | undefined>>(() =>
+    Object.fromEntries(types.filter((tp) => tp.values.length === 1).map((tp) => [tp.id, tp.values[0].id])),
+  );
+  const [quantity, setQuantity] = useState(1);
+  const [message, setMessage] = useState<"added" | "full" | null>(null);
+
+  const variant = hasOptions ? findVariant(product, chosen) : null;
+  const allChosen = types.every((tp) => chosen[tp.id]);
+  const max = maxQuantity(product, variant);
+  const qty = Math.min(quantity, Math.max(1, max));
+  const soldOut = !isAvailable(product);
+  const comboSoldOut = hasOptions && allChosen && (!variant || !inStock(variant.stock));
+  const missing = types.filter((tp) => !chosen[tp.id]).map((tp) => tp.name);
+  const canAdd = !soldOut && allChosen && !comboSoldOut && max > 0;
+  const trackedStock = hasOptions ? (variant?.stock ?? null) : product.stock;
+
+  const range = priceRange(product);
+  const shownUnit = !hasOptions || variant ? unitPrice(product, variant) : null;
+  const shownList = !hasOptions || variant ? listPrice(product, variant) : null;
+  const priceText =
+    shownUnit !== null ? formatPrice(shownUnit) : range.min === range.max ? formatPrice(range.min) : fill(t.product.from, { price: formatPrice(range.min) });
+  const lbp = lbpAmount(shownUnit ?? range.min, lbpRate);
+
+  function choose(type: StoreOptionType, valueId: string) {
+    setChosen((c) => ({ ...c, [type.id]: valueId }));
+    setMessage(null);
+    const v = type.values.find((x) => x.id === valueId);
+    if (v?.photoIndex !== null && v?.photoIndex !== undefined) {
+      const slide = slides.findIndex((s) => s.kind === "photo" && s.index === v.photoIndex);
+      if (slide >= 0) goTo(slide);
+    }
+  }
+  const valueAvailable = (type: StoreOptionType, valueId: string) => {
+    const other = types.find((tp) => tp.id !== type.id);
+    const otherValue = other ? chosen[other.id] : undefined;
+    return product.variants.some((v) => {
+      const mine = type.position === 1 ? v.value1Id : v.value2Id;
+      const theirs = type.position === 1 ? v.value2Id : v.value1Id;
+      return mine === valueId && (!otherValue || theirs === otherValue) && inStock(v.stock);
+    });
+  };
+  const soldOutEverywhere = (type: StoreOptionType, valueId: string) =>
+    !product.variants.some((v) => (type.position === 1 ? v.value1Id : v.value2Id) === valueId && inStock(v.stock));
+
+  function handleAdd() {
+    if (!canAdd) return;
+    const ok = add(
+      {
+        productId: product.id,
+        variantId: variant?.id ?? null,
+        name: product.name,
+        optionText: optionText(product, variant),
+        unitPrice: unitPrice(product, variant),
+        listPrice: listPrice(product, variant),
+        maxQuantity: max,
+        imageUrl: product.photos[0] ?? null,
+      },
+      qty,
+    );
+    setMessage(ok ? "added" : "full");
+  }
+
+  // ---- sticky bar: shows when the main button scrolls out of view
+  const mainButton = useRef<HTMLDivElement>(null);
+  const [sticky, setSticky] = useState(false);
+  useEffect(() => {
+    const el = mainButton.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setSticky(!e.isIntersecting && e.boundingClientRect.top < 0));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    // Lifts the floating WhatsApp button above the bar.
+    document.documentElement.style.setProperty("--sf-bar", sticky && !soldOut ? "76px" : "0px");
+    return () => {
+      document.documentElement.style.removeProperty("--sf-bar");
+    };
+  }, [sticky, soldOut]);
+
+  const buttonLabel = missing.length > 0 ? fill(t.product.choose, { option: missing.join(" & ") }) : t.product.addToCart;
+  const chosenText = optionText(product, variant);
+
+  return (
+    <div className="grid gap-6 md:grid-cols-2 md:gap-10">
+      {/* ---------------- gallery ---------------- */}
+      <div className="flex min-w-0 flex-col gap-2 md:sticky md:top-20 md:self-start">
+        <div className="relative">
+          <div
+            ref={track}
+            onScroll={onScroll}
+            className={`sf-scroller flex overflow-x-auto ${skin.photo}`}
+            aria-roledescription="carousel"
+            aria-label={fill(t.product.gallery, { name })}
+          >
+            {slides.map((s, i) => (
+              <div key={i} className="w-full shrink-0" aria-roledescription="slide" aria-label={fill(t.product.photoN, { n: i + 1, total: slides.length })}>
+                {s.kind === "video" ? (
+                  product.video && <VideoSlide video={product.video} fallbackPoster={product.photos[0] ?? null} name={name} />
+                ) : s.index < 0 ? (
+                  <ShopImage src={null} alt={name} className="aspect-[4/5] w-full" />
+                ) : (
+                  <button type="button" className="block w-full cursor-zoom-in" onClick={() => setViewer(s.index)} aria-label={fill(t.product.fullScreen, { n: i + 1 })}>
+                    <ShopImage
+                      src={product.photos[s.index]}
+                      focus={product.photoFocus[s.index]}
+                      alt={`${name} ${i + 1}`}
+                      sizes="(min-width: 768px) 50vw, 100vw"
+                      preload={i === 0}
+                      className="aspect-[4/5] w-full"
+                    />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {slides.length > 1 && (
+            <>
+              <button type="button" aria-label={t.product.prev} onClick={() => goTo(Math.max(0, current - 1))} disabled={current === 0}
+                className="absolute start-2 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-sf-surface/85 text-xl shadow disabled:opacity-0 md:flex rtl:rotate-180">‹</button>
+              <button type="button" aria-label={t.product.next} onClick={() => goTo(Math.min(slides.length - 1, current + 1))} disabled={current === slides.length - 1}
+                className="absolute end-2 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-sf-surface/85 text-xl shadow disabled:opacity-0 md:flex rtl:rotate-180">›</button>
+            </>
+          )}
+        </div>
+        {slides.length > 1 && (
+          <div className="flex justify-center">
+            {slides.map((s, i) => (
+              <button key={i} type="button" aria-label={s.kind === "video" ? t.product.video : fill(t.product.goTo, { n: i + 1 })} aria-current={i === current} onClick={() => goTo(i)} className="flex h-11 w-7 items-center justify-center">
+                <span className={`block rounded-full transition-all ${i === current ? "h-2 w-5 bg-sf-text" : "h-2 w-2 bg-sf-border"}`} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ---------------- info + buying ---------------- */}
+      <div className="flex min-w-0 flex-col gap-5">
+        <h1 className={`${skin.heading} text-3xl md:text-4xl`}>{name}</h1>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className={`text-2xl font-bold ${shownList !== null && shownUnit !== null && shownList > shownUnit ? "text-sf-accent-text" : ""}`}>{priceText}</span>
+          {shownList !== null && shownUnit !== null && shownList > shownUnit && (
+            <>
+              <s className="text-lg text-sf-muted">{formatPrice(shownList)}</s>
+              <span className="rounded-full bg-sf-accent px-2.5 py-0.5 text-xs font-bold text-sf-on-accent">{t.product.sale}</span>
+            </>
+          )}
+          {rating && (
+            <a href="#reviews" className="inline-flex min-h-11 items-center">
+              <Stars avg={rating.avg} count={rating.count} />
+            </a>
+          )}
+          {lbp && <span className="basis-full text-sm text-sf-muted">{fill(t.shop.lbp, { amount: lbp })}</span>}
+        </div>
+
+        {types.map((type) => {
+          const dots = type.values.some((v) => v.swatch);
+          const chosenValue = type.values.find((v) => v.id === chosen[type.id]);
+          return (
+            <fieldset key={type.id}>
+              <legend className="mb-2 text-sm font-semibold">
+                {fill(t.product.choose, { option: type.name })}
+                {chosenValue && <span className="ms-2 font-normal text-sf-muted">{chosenValue.value}</span>}
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                {type.values.map((v) => {
+                  const selected = chosen[type.id] === v.id;
+                  const gone = soldOutEverywhere(type, v.id);
+                  const dimmed = !selected && !valueAvailable(type, v.id);
+                  if (dots && v.swatch) {
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        disabled={gone}
+                        aria-pressed={selected}
+                        aria-label={gone ? `${v.value} — ${t.product.soldOut}` : v.value}
+                        title={v.value}
+                        onClick={() => choose(type, v.id)}
+                        className={`relative flex h-11 w-11 items-center justify-center rounded-full border-2 ${selected ? "border-sf-text" : "border-transparent"} ${gone ? "cursor-not-allowed opacity-50" : dimmed ? "opacity-60" : ""}`}
+                      >
+                        <span className="h-8 w-8 rounded-full border border-sf-border" style={{ backgroundColor: v.swatch }} />
+                        {gone && <span aria-hidden className="absolute h-0.5 w-10 rotate-45 bg-sf-text" />}
+                      </button>
+                    );
+                  }
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      disabled={gone}
+                      aria-pressed={selected}
+                      onClick={() => choose(type, v.id)}
+                      className={`${selected ? skin.chipOn : skin.chip} ${gone ? "cursor-not-allowed line-through opacity-50" : dimmed ? "border-dashed opacity-70" : ""}`}
+                    >
+                      {v.value}
+                      {gone && <span className="sr-only"> — {t.product.soldOut}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          );
+        })}
+
+        {soldOut ? (
+          <p className="font-semibold text-sf-accent-text">{t.product.outOfStock}</p>
+        ) : (
+          <>
+            {comboSoldOut && <p className="text-sm font-semibold text-sf-accent-text">{t.product.combinationSoldOut}</p>}
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="text-sm font-semibold">{t.product.quantity}</span>
+              <QuantityPicker tone="theme" value={qty} max={Math.max(1, max)} onChange={(n) => { setQuantity(n); setMessage(null); }} />
+              {trackedStock !== null && trackedStock > 0 && trackedStock <= lowStockAt && (
+                <span className="text-sm font-semibold text-sf-accent-text">{fill(t.product.onlyLeft, { count: trackedStock })}</span>
+              )}
+            </div>
+            <div ref={mainButton}>
+              <button type="button" onClick={handleAdd} disabled={!canAdd} className={`${skin.button} min-h-12 w-full text-base disabled:opacity-45`}>
+                {buttonLabel}
+              </button>
+            </div>
+          </>
+        )}
+        <div aria-live="polite" className="min-h-6 text-sm">
+          {message === "added" && (
+            <p className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold">{t.product.added}</span>
+              <Link href={`/${slug}/cart`} className="inline-flex min-h-11 items-center font-semibold text-sf-accent-text underline underline-offset-4">{t.product.viewCart}</Link>
+            </p>
+          )}
+          {message === "full" && <p className="font-semibold text-sf-accent-text">{fill(t.product.cartFull, { max: MAX_CART_LINES })}</p>}
+        </div>
+
+        {children}
+      </div>
+
+      {/* ---------------- sticky add-to-cart bar ---------------- */}
+      {!soldOut && sticky && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-sf-border bg-sf-bg/95 px-4 py-3 backdrop-blur" style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}>
+          <div className="mx-auto flex max-w-6xl items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold">{name}</p>
+              <p className="truncate text-xs text-sf-muted">{chosenText ? fill(t.product.stickyChosen, { options: chosenText, price: priceText }) : priceText}</p>
+            </div>
+            <button type="button" onClick={handleAdd} disabled={!canAdd} className={`${skin.button} shrink-0 disabled:opacity-45`}>
+              {missing.length > 0 ? fill(t.product.choose, { option: missing[0] }) : t.product.stickyAdd}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {viewer !== null && (
+        <PhotoViewer photos={product.photos.map((url, i) => ({ url, alt: `${name} ${i + 1}` }))} start={viewer} onClose={() => setViewer(null)} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The item video as a gallery slide: the poster shows first and nothing
+ * loads until tapped (preload="none"). Uploads play muted with a sound
+ * button; Instagram / TikTok / YouTube embeds load only on tap.
+ */
+function VideoSlide({ video, fallbackPoster, name }: { video: NonNullable<StoreProduct["video"]>; fallbackPoster: string | null; name: string }) {
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const ref = useRef<HTMLVideoElement>(null);
+  const poster = video.poster ?? fallbackPoster;
+  const embed = video.kind === "link" ? videoEmbed(video.src) : null;
+
+  const play = () => {
+    ref.current?.play().catch(() => {});
+  };
+
+  if (video.kind === "upload") {
+    return (
+      <div className="relative aspect-[4/5] w-full bg-black">
+        <video
+          ref={ref}
+          src={video.src}
+          poster={poster ?? undefined}
+          preload="none"
+          muted={muted}
+          playsInline
+          loop
+          className="h-full w-full object-cover"
+          onPause={() => setPlaying(false)}
+          onPlay={() => setPlaying(true)}
+          onClick={() => ref.current?.pause()}
+        />
+        {!playing && <PlayButton onClick={play} label={t.shop.playVideo} />}
+        {playing && (
+          <button type="button" onClick={() => setMuted(!muted)} aria-label={muted ? t.shop.soundOn : t.shop.soundOff}
+            className="absolute bottom-3 end-3 flex h-11 w-11 items-center justify-center rounded-full bg-sf-surface/90 text-sf-text shadow">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+              <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+              {muted ? <path d="m17 9 4 6m0-6-4 6" /> : <path d="M17 8a5 5 0 0 1 0 8" />}
+            </svg>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // A link: the cover first; the embed loads on tap (or the link opens).
+  return (
+    <div className="relative aspect-[4/5] w-full bg-black">
+      {playing && embed ? (
+        <iframe src={embed} title={`${t.product.video}: ${name}`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="h-full w-full border-0" />
+      ) : (
+        <>
+          <ShopImage src={poster} alt={`${t.product.video}: ${name}`} sizes="(min-width: 768px) 50vw, 100vw" className="absolute inset-0 h-full w-full" />
+          {embed ? (
+            <PlayButton onClick={() => setPlaying(true)} label={t.shop.playVideo} />
+          ) : (
+            <a href={video.src} target="_blank" rel="noopener noreferrer" aria-label={t.product.openVideo} className="absolute inset-0 flex items-center justify-center">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-sf-surface/90 text-sf-text shadow-lg">
+                <svg viewBox="0 0 24 24" className="h-7 w-7 translate-x-0.5" fill="currentColor" aria-hidden><path d="M8 5v14l11-7z" /></svg>
+              </span>
+            </a>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function PlayButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} className="absolute inset-0 flex items-center justify-center bg-black/10">
+      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-sf-surface/90 text-sf-text shadow-lg">
+        <svg viewBox="0 0 24 24" className="h-7 w-7 translate-x-0.5 rtl:-scale-x-100" fill="currentColor" aria-hidden><path d="M8 5v14l11-7z" /></svg>
+      </span>
+    </button>
+  );
+}

@@ -7,6 +7,12 @@ const nextConfig: NextConfig = {
   // Next.js blocks them and buttons like "More" do nothing.
   // Has no effect on the real (production) website.
   allowedDevOrigins: ["192.168.*.*"],
+  // Shop photos + videos come from our own Supabase Storage (public buckets).
+  images: {
+    remotePatterns: process.env.NEXT_PUBLIC_SUPABASE_URL
+      ? [new URL(`${process.env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/public/**`)]
+      : [],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

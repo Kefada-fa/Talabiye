@@ -28,6 +28,7 @@ export async function getDesignData(shopId: string): Promise<DesignData> {
       .from("products")
       .select("id, name, price, sale_price, sale_ends_at, collection, created_at, product_photos (storage_path, position)")
       .eq("shop_id", shopId)
+      .eq("is_active", true) // only items customers can see (same as the shop page)
       .order("created_at", { ascending: false })
       .limit(500),
     supabase

@@ -44,7 +44,8 @@ const hasText = (v: Localized | null) => !!v && Object.values(v).some((x) => !!x
 function statusContext(settings: ShopSettings, design: DesignData, now: number): StatusContext {
   return {
     products: design.products.map((p) => ({ id: p.id, salePrice: p.salePrice, saleEndsAt: p.saleEndsAt, collection: p.collection })),
-    reviewIds: new Set(design.reviews.map((r) => r.id)),
+    // Customers see reviews only while reviews are on (same as the shop page).
+    reviewIds: new Set(settings.reviewsOn ? design.reviews.map((r) => r.id) : []),
     swatchOptions: design.swatchOptions,
     hasAbout: hasText(settings.aboutText),
     hasContact: hasText(settings.contactText) || !!settings.whatsapp || !!settings.instagram || !!settings.facebook,
@@ -163,6 +164,8 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
   const data = useMemo(() => design ?? { products: [], reviews: [], swatchOptions: [] }, [design]);
   const ctx: FormContext = { shopId: settings.shopId, labels: settings.labels, design: data };
   const statusCtx = useMemo(() => statusContext(settings, data, now), [settings, data, now]);
+  // Sections already saved (only those exist on the shop page).
+  const savedIds = useMemo(() => new Set(sec.saved.list.map((x) => x.id)), [sec.saved]);
   const palette = useMemo(() => resolveShopPalette(settings.theme, settings.themeSettings).palette, [settings.theme, settings.themeSettings]);
 
   const setList = (next: AnySection[]) => {
@@ -318,7 +321,18 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
                   {!shows && <Note>{sp.unusedHint}</Note>}
                   <p className="text-sm text-bo-muted">{fill(sp.needs, { what: info.needs })}</p>
                   <SectionForm section={s} onChange={replace} ctx={ctx} />
-                  <button type="button" className={`${secondaryButton} w-fit`} onClick={() => setOpen(null)}>{sp.done}</button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" className={secondaryButton} onClick={() => setOpen(null)}>{sp.done}</button>
+                    {/* Opens the shop scrolled to this section, outlined for a moment. */}
+                    {status.state === "live" && savedIds.has(s.id) ? (
+                      <a href={`/${settings.slug}?see=${s.id}#sec-${s.id}`} target="_blank" rel="noopener" className={secondaryButton}>
+                        {sp.seeIt} ↗
+                      </a>
+                    ) : null}
+                    <span className="text-xs text-bo-muted">
+                      {status.state !== "live" ? sp.seeItNotLive : !savedIds.has(s.id) || sec.dirty ? sp.seeItSaveFirst : ""}
+                    </span>
+                  </div>
                 </div>
               )}
             </li>
