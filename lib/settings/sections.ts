@@ -1,30 +1,48 @@
 import { t } from "@/lib/i18n";
 
 /**
- * The Settings sub-sections, in menu order. Each one is its own page:
- * /dashboard/settings/<slug>. Used by the sidebar dropdown, the phone list
- * and the section pages, so they always match.
+ * The Settings sub-sections, grouped, in menu order. Each one is its own
+ * page: /dashboard/settings/<slug>. Used by the sidebar dropdown, the phone
+ * list and the section pages, so they always match.
  */
 const s = t.backoffice.settings;
+const g = s.groups;
+
+export const SETTINGS_GROUPS = [
+  { id: "shop", label: g.shop },
+  { id: "selling", label: g.selling },
+  { id: "shopPage", label: g.shopPage },
+  { id: "messages", label: g.messages },
+  { id: "catalog", label: g.catalog },
+  { id: "account", label: g.account },
+] as const;
+
+export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]["id"];
 
 export const SETTINGS_SECTIONS = [
-  { slug: "profile", label: s.profile.title, intro: s.profile.intro },
-  { slug: "link-preview", label: s.linkPreview.title, intro: s.linkPreview.intro },
-  { slug: "ordering", label: s.ordering.title, intro: s.ordering.intro },
-  { slug: "delivery", label: s.delivery.title, intro: s.delivery.intro },
-  { slug: "product-page", label: s.productPage.title, intro: s.productPage.intro },
-  { slug: "checkout-options", label: s.checkoutOptions.title, intro: s.checkoutOptions.intro },
-  { slug: "shop-info", label: s.shopInfo.title, intro: s.shopInfo.intro },
-  { slug: "policy", label: s.policy.title, intro: s.policy.intro },
-  { slug: "reviews", label: s.reviews.title, intro: s.reviews.intro },
-  { slug: "deposits", label: s.deposits.title, intro: s.deposits.intro },
-  { slug: "whatsapp", label: s.templates.title, intro: s.templates.intro },
-  { slug: "notifications", label: s.notifications.title, intro: s.notifications.intro },
-  { slug: "invoices", label: s.invoices.title, intro: s.invoices.intro },
-  { slug: "lists", label: s.lists.title, intro: s.lists.intro },
-  { slug: "option-types", label: s.presets.title, intro: s.presets.intro },
-  { slug: "account", label: s.account.title, intro: s.account.intro },
-] as const;
+  // Shop
+  { slug: "profile", group: "shop", label: s.profile.title, intro: s.profile.intro },
+  { slug: "link-preview", group: "shop", label: s.linkPreview.title, intro: s.linkPreview.intro },
+  { slug: "shop-info", group: "shop", label: s.shopInfo.title, intro: s.shopInfo.intro },
+  // Selling
+  { slug: "ordering", group: "selling", label: s.ordering.title, intro: s.ordering.intro },
+  { slug: "delivery", group: "selling", label: s.delivery.title, intro: s.delivery.intro },
+  { slug: "checkout-options", group: "selling", label: s.checkoutOptions.title, intro: s.checkoutOptions.intro },
+  { slug: "deposits", group: "selling", label: s.deposits.title, intro: s.deposits.intro },
+  // Shop page
+  { slug: "product-page", group: "shopPage", label: s.productPage.title, intro: s.productPage.intro },
+  { slug: "policy", group: "shopPage", label: s.policy.title, intro: s.policy.intro },
+  { slug: "reviews", group: "shopPage", label: s.reviews.title, intro: s.reviews.intro },
+  // Messages & invoices
+  { slug: "whatsapp", group: "messages", label: s.templates.title, intro: s.templates.intro },
+  { slug: "notifications", group: "messages", label: s.notifications.title, intro: s.notifications.intro },
+  { slug: "invoices", group: "messages", label: s.invoices.title, intro: s.invoices.intro },
+  // Catalog
+  { slug: "lists", group: "catalog", label: s.lists.title, intro: s.lists.intro },
+  { slug: "option-types", group: "catalog", label: s.presets.title, intro: s.presets.intro },
+  // Account
+  { slug: "account", group: "account", label: s.account.title, intro: s.account.intro },
+] as const satisfies readonly { slug: string; group: SettingsGroupId; label: string; intro: string }[];
 
 export type SettingsSectionSlug = (typeof SETTINGS_SECTIONS)[number]["slug"];
 
@@ -32,4 +50,12 @@ export const SETTINGS_BASE = "/dashboard/settings";
 
 export function findSettingsSection(slug: string) {
   return SETTINGS_SECTIONS.find((x) => x.slug === slug) ?? null;
+}
+
+/** The sections of each group, in order (for menus). */
+export function settingsByGroup() {
+  return SETTINGS_GROUPS.map((group) => ({
+    ...group,
+    sections: SETTINGS_SECTIONS.filter((x) => x.group === group.id),
+  }));
 }

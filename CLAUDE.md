@@ -259,8 +259,10 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
 - Phone (< 768px): top bar + bottom tabs (Home, Invoices, Inventory,
   Customers, More). Computer: dark sidebar.
 - **Settings** (Step 8): ONE PAGE PER SECTION — `/dashboard/settings/<slug>`
-  (list in `lib/settings/sections.ts`). Computer: "Settings" in the sidebar
-  opens like a dropdown with the sections in a smaller font. Phone:
+  (list + groups in `lib/settings/sections.ts`: Shop, Selling, Shop page,
+  Messages & invoices, Catalog, Account). Computer: "Settings" in the sidebar
+  is a TOGGLE (press = open the grouped list, press again = close; no page
+  change). Phone:
   More → Settings shows the list (`/dashboard/settings`), each section has
   "← Settings". Each section is a card with its own Save
   (`components/backoffice/settings/`). OWNERS edit;

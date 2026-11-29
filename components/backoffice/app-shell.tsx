@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { getUnconfirmedCountAction, switchShopAction } from "@/lib/backoffice/actions";
 import { logOutAction } from "@/lib/auth/actions";
 import { fill, t } from "@/lib/i18n";
-import { SETTINGS_BASE, SETTINGS_SECTIONS } from "@/lib/settings/sections";
+import { SETTINGS_BASE, settingsByGroup } from "@/lib/settings/sections";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
   InvoiceIcon, LogoutIcon, PlusIcon, PulseIcon, UsersIcon,
@@ -64,6 +64,9 @@ export function AppShell({
   const [moreOpenOn, setMoreOpenOn] = useState<string | null>(null);
   const moreOpen = moreOpenOn === pathname;
   const setMoreOpen = (open: boolean) => setMoreOpenOn(open ? pathname : null);
+  // Computer sidebar: "Settings" opens / closes its list (open at first
+  // when you're on a Settings page).
+  const [settingsOpen, setSettingsOpen] = useState(() => isActive(pathname, SETTINGS_BASE));
 
   // Refresh the count on every page change and every 60 seconds.
   useEffect(() => {
@@ -90,45 +93,65 @@ export function AppShell({
             {NAV.map((item) => {
               const active = isActive(pathname, item.href, "exact" in item && item.exact);
               const isSettings = item.href === SETTINGS_BASE;
+              const rowClass = `flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-start text-[15px] font-medium transition-colors ${
+                active ? "bg-bo-sidebar-active text-white" : "hover:bg-bo-sidebar-active/60 hover:text-white"
+              }`;
+              if (isSettings) {
+                // A toggle: press = open the list, press again = close it.
+                return (
+                  <li key={item.href}>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen((o) => !o)}
+                      aria-expanded={settingsOpen}
+                      aria-controls="settings-menu"
+                      title={t.backoffice.settings.toggleMenu}
+                      className={rowClass}
+                    >
+                      <item.Icon />
+                      <span className="flex-1">{item.label}</span>
+                      <span aria-hidden className={`text-xs transition-transform ${settingsOpen ? "rotate-180" : ""}`}>▾</span>
+                    </button>
+                    {settingsOpen && (
+                      <div id="settings-menu" aria-label={t.backoffice.settings.menuLabel} className="ms-5 mt-1 flex flex-col border-s border-white/10 ps-2">
+                        {settingsByGroup().map((group) => (
+                          <div key={group.id} className="flex flex-col gap-0.5 pb-1">
+                            <p className="px-3 pb-0.5 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-bo-sidebar-text/50">
+                              {group.label}
+                            </p>
+                            <ul className="flex flex-col gap-0.5">
+                              {group.sections.map((sub) => {
+                                const href = `${SETTINGS_BASE}/${sub.slug}`;
+                                const subActive = pathname === href;
+                                return (
+                                  <li key={sub.slug}>
+                                    <Link
+                                      href={href}
+                                      aria-current={subActive ? "page" : undefined}
+                                      className={`flex min-h-11 items-center rounded-lg px-3 text-[13px] transition-colors ${
+                                        subActive ? "bg-white/10 font-semibold text-white" : "text-bo-sidebar-text/85 hover:bg-bo-sidebar-active/60 hover:text-white"
+                                      }`}
+                                    >
+                                      {sub.label}
+                                    </Link>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                );
+              }
               return (
                 <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    aria-current={active && pathname === item.href ? "page" : undefined}
-                    aria-expanded={isSettings ? active : undefined}
-                    className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-medium transition-colors ${
-                      active ? "bg-bo-sidebar-active text-white" : "hover:bg-bo-sidebar-active/60 hover:text-white"
-                    }`}
-                  >
+                  <Link href={item.href} aria-current={active && pathname === item.href ? "page" : undefined} className={rowClass}>
                     <item.Icon />
                     <span className="flex-1">{item.label}</span>
                     {"badge" in item && item.badge && <CountBadge count={unconfirmed} />}
-                    {isSettings && (
-                      <span aria-hidden className={`text-xs transition-transform ${active ? "rotate-180" : ""}`}>▾</span>
-                    )}
                   </Link>
-                  {/* Settings opens like a dropdown: its sections, smaller. */}
-                  {isSettings && active && (
-                    <ul aria-label={t.backoffice.settings.menuLabel} className="mt-1 flex flex-col gap-0.5 border-l border-white/10 pl-2 ml-5">
-                      {SETTINGS_SECTIONS.map((sub) => {
-                        const href = `${SETTINGS_BASE}/${sub.slug}`;
-                        const subActive = pathname === href;
-                        return (
-                          <li key={sub.slug}>
-                            <Link
-                              href={href}
-                              aria-current={subActive ? "page" : undefined}
-                              className={`flex min-h-11 items-center rounded-lg px-3 text-[13px] transition-colors ${
-                                subActive ? "bg-white/10 font-semibold text-white" : "text-bo-sidebar-text/85 hover:bg-bo-sidebar-active/60 hover:text-white"
-                              }`}
-                            >
-                              {sub.label}
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
                 </li>
               );
             })}
