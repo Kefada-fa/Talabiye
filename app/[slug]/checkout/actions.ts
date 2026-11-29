@@ -129,6 +129,10 @@ type PlaceOrderReply =
       district: string | null;
       city: string | null;
       payment_method: "cod" | "whish";
+      extra_fees?: { label: string; amount: number }[];
+      gift_wrap?: boolean;
+      gift_message?: string | null;
+      fulfil_date?: string | null;
     };
 
 /**
@@ -164,6 +168,14 @@ export async function placeOrderAction(
   const details = text(formData, "details");
   const notes = text(formData, "notes");
   const policyAccepted = formData.get("policy") === "on";
+  // Step 10.1 options (place_order checks each against the shop's settings)
+  const giftWrap = formData.get("gift_wrap") === "on";
+  const giftMessage = text(formData, "gift_message");
+  const fulfilDay = text(formData, "fulfil_day");
+  const landmark = text(formData, "landmark");
+  const language = text(formData, "language");
+  if (giftMessage.length > 140) return { error: t.checkout.errors.giftMessage };
+  if (landmark.length > 120 || (fulfilDay && !/^\d{4}-\d{2}-\d{2}$/.test(fulfilDay))) return { error: t.checkout.errors.tooLong };
 
   if (!name) return { error: t.checkout.errors.name };
   if (!phone) return { error: t.checkout.errors.phone };
@@ -210,6 +222,13 @@ export async function placeOrderAction(
     p_notes: notes || null,
     p_items: items,
     p_policy_accepted: policyAccepted,
+    p_extras: {
+      gift_wrap: giftWrap,
+      gift_message: giftMessage || null,
+      day: fulfilDay || null,
+      landmark: isDelivery ? landmark || null : null,
+      language: ["en", "ar", "fr"].includes(language) ? language : "en",
+    },
   });
   if (error) return { error: friendlyError(error) };
 
@@ -265,6 +284,10 @@ export async function placeOrderAction(
       ? [reply.city, reply.district, reply.governorate].filter(Boolean).join(", ")
       : null,
     paymentMethod: reply.payment_method,
+    extraFees: (reply.extra_fees ?? []).map((x) => ({ label: x.label, amount: Number(x.amount) })),
+    giftWrap: Boolean(reply.gift_wrap),
+    giftMessage: reply.gift_message ?? null,
+    fulfilDate: reply.fulfil_date ?? null,
   };
 
   const path = receiptPath(shop.slug, reply.order_number);

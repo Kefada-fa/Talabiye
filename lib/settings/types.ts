@@ -1,4 +1,5 @@
 // Shape of everything the Settings page shows. Safe for client code.
+import type { Lang, Localized } from "@/lib/i18n/owner-text";
 
 export type CatalogLabel = {
   id: string;
@@ -60,6 +61,23 @@ export type ShopSettings = {
   templates: { confirm: string | null; deposit: string | null; review: string | null };
   emailEnabled: boolean;
   orderEmails: string[];
+  // gifts & checkout (Step 10.1)
+  giftWrapOn: boolean;
+  giftWrapPrice: number;
+  giftWrapLabel: Localized | null;
+  giftMessageOn: boolean;
+  dayChoiceOn: boolean;
+  dayTodayUntil: number | null; // hour (Beirut); null = never same day
+  dayMaxAhead: number;
+  landmarkOn: boolean;
+  // shop info (Step 10.1)
+  aboutText: Localized | null;
+  contactText: Localized | null;
+  whatsappFloatOn: boolean;
+  lbpOn: boolean;
+  lbpRate: number | null;
+  languages: Lang[];
+  defaultLanguage: Lang;
   // lists
   labels: CatalogLabel[];
   presets: OptionPreset[];

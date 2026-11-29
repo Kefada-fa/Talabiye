@@ -26,3 +26,13 @@ export function shopAssetUrl(path: string | null | undefined): string | null {
   const clean = path.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
   return `${base}/storage/v1/object/public/${SHOP_ASSETS_BUCKET}/${clean}`;
 }
+
+/** Videos + their poster frames: public bucket "shop-media" (hero / item videos). */
+export const SHOP_MEDIA_BUCKET = "shop-media";
+
+export function mediaUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+  const clean = path.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
+  return `${base}/storage/v1/object/public/${SHOP_MEDIA_BUCKET}/${clean}`;
+}

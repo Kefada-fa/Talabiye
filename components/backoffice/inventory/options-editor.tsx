@@ -88,7 +88,7 @@ export function OptionsEditor({
     const text = (drafts[form.types[i].key] ?? "").trim();
     if (!text) return;
     if (form.types[i].values.some((v) => v.value.trim().toLowerCase() === text.toLowerCase())) return;
-    setValues(i, [...form.types[i].values, { key: newKey(), id: null, value: text, photo: null }]);
+    setValues(i, [...form.types[i].values, { key: newKey(), id: null, value: text, photo: null, swatch: "" }]);
     setDrafts({ ...drafts, [form.types[i].key]: "" });
   }
 
@@ -163,6 +163,10 @@ export function OptionsEditor({
                     <button type="button" className={iconBtn} aria-label={fill(o.moveUp, { value: v.value })} disabled={k === 0} onClick={() => moveValue(i, k, -1)}>↑</button>
                     <button type="button" className={iconBtn} aria-label={fill(o.moveDown, { value: v.value })} disabled={k === ty.values.length - 1} onClick={() => moveValue(i, k, 1)}>↓</button>
                   </span>
+                  <SwatchPicker
+                    value={v}
+                    onChange={(swatch) => setValues(i, ty.values.map((x) => (x.key === v.key ? { ...x, swatch } : x)))}
+                  />
                   <ValuePhoto
                     value={v}
                     chosen={chosen ?? null}
@@ -248,6 +252,35 @@ export function OptionsEditor({
           <button type="button" className={`${secondaryButton} w-fit`} onClick={() => setAdding(true)}>+ {o.add}</button>
         ))}
     </div>
+  );
+}
+
+/** Optional colour dot for a value (cards + shade finder). */
+function SwatchPicker({ value, onChange }: { value: FormValue; onChange: (hex: string) => void }) {
+  const x = t.backoffice.inventory.extras;
+  return (
+    <span className="flex items-center gap-1">
+      <label className="relative inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg border border-bo-border bg-white" title={x.swatch}>
+        <span className="sr-only">{fill(x.swatchFor, { value: value.value })}</span>
+        <span
+          aria-hidden
+          className={`h-6 w-6 rounded-full border border-black/10 ${value.swatch ? "" : "bg-[repeating-linear-gradient(45deg,#e4e4df_0_3px,#fff_3px_6px)]"}`}
+          style={value.swatch ? { backgroundColor: value.swatch } : undefined}
+        />
+        <input
+          type="color"
+          value={value.swatch || "#ffffff"}
+          onChange={(e) => onChange(e.target.value.toUpperCase())}
+          className="absolute inset-0 cursor-pointer opacity-0"
+        />
+      </label>
+      {value.swatch && (
+        <button type="button" aria-label={x.swatchClear} title={x.swatchClear} onClick={() => onChange("")}
+          className="inline-flex h-11 w-7 items-center justify-center text-xs text-bo-muted hover:text-bo-ink">
+          ✕
+        </button>
+      )}
+    </span>
   );
 }
 

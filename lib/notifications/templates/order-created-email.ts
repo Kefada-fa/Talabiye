@@ -60,6 +60,7 @@ export function buildOrderCreatedEmail(order: OrderDetails): {
     `${e.phone}: ${order.customerPhone}`,
     `${e.method}: ${method}`,
     ...(order.address ? [`${e.address}: ${order.address}`] : []),
+    ...order.extras.map((x) => `${x.label}: ${x.value}`),
     `${e.notes}: ${order.notes ?? "-"}`,
     `${e.payment}: ${payment}`,
     "",
@@ -106,6 +107,7 @@ export function buildOrderCreatedEmail(order: OrderDetails): {
     ${row(e.phone, order.customerPhone)}
     ${row(e.method, method)}
     ${order.address ? row(e.address, order.address) : ""}
+    ${order.extras.map((x) => row(x.label, x.value)).join("")}
     ${row(e.notes, order.notes ?? "-")}
     ${row(e.payment, payment)}
   </table>

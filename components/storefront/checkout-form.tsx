@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { placeOrderAction, type CheckoutState } from "@/app/[slug]/checkout/actions";
 import { useCart } from "@/lib/cart/cart";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
 import { checkoutBlock } from "@/lib/storefront/ordering";
+import { dayChoices } from "@/lib/checkout/days";
+import { ownerText } from "@/lib/i18n/owner-text";
 import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
 import { OrderTotals } from "./cart-view";
 
 const initialState: CheckoutState = { error: null };
 
-type Field = "name" | "phone" | "governorate" | "district" | "city" | "street" | "policy";
+type Field = "name" | "phone" | "governorate" | "district" | "city" | "street" | "policy" | "day" | "giftMessage";
 type FieldErrors = Partial<Record<Field, string>>;
 
 const inputClass =
@@ -46,6 +48,12 @@ export function CheckoutForm({
   const [policy, setPolicy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [cartFixed, setCartFixed] = useState(false);
+  // Step 10.1: gift + day options (each only when the shop turned it on)
+  const [giftWrap, setGiftWrap] = useState(false);
+  const [giftMessage, setGiftMessage] = useState("");
+  const [landmark, setLandmark] = useState("");
+  const [days] = useState(() => (shop.dayChoiceOn ? dayChoices({ maxAhead: shop.dayMaxAhead, todayUntil: shop.dayTodayUntil }) : []));
+  const [day, setDay] = useState("");
 
   if (!hydrated) {
     return <p className="py-10 text-center text-zinc-500">{t.common.loading}</p>;
@@ -86,21 +94,33 @@ export function CheckoutForm({
       if (!street.trim()) errors.street = t.checkout.errors.street;
     }
     if (shop.policyOn && !policy) errors.policy = t.checkout.errors.policy;
+    if (shop.dayChoiceOn && !day) errors.day = method === "pickup" ? t.checkout.errors.pickupDay : t.checkout.errors.deliveryDay;
+    if (giftMessage.trim().length > 140) errors.giftMessage = t.checkout.errors.giftMessage;
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) e.preventDefault(); // stop before sending
-    else setCartFixed(false);
+    // We send the form ourselves (not <form action>): React then does NOT
+    // reset the tick boxes / day choice when the server answers with an
+    // error, so what the customer sees is what gets sent next time.
+    e.preventDefault();
+    if (Object.keys(errors).length > 0) return; // stop before sending
+    setCartFixed(false);
+    const data = new FormData(e.currentTarget);
+    startTransition(() => formAction(data));
   }
 
   const stockProblems = state.stockProblems ?? [];
   const priceChanges = state.priceChanges ?? [];
   // Closed shop or below the minimum: no "Place order" (the database checks too).
   const blocked = checkoutBlock(shop, subtotal);
+  const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
+  const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
 
   return (
-    <form action={formAction} onSubmit={validate} noValidate className="flex flex-col gap-6">
+    <form onSubmit={validate} noValidate className="flex flex-col gap-6">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="cart" value={cartPayload} />
       <input type="hidden" name="form_token" value={formToken} />
+      {/* The language the customer is reading the shop in (English for now). */}
+      <input type="hidden" name="language" value="en" />
 
       {/* Honeypot: hidden from people, tempting for bots. Must stay empty. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
@@ -192,6 +212,53 @@ export function CheckoutForm({
             <textarea id="details" name="details" maxLength={500} rows={2}
               value={details} onChange={(e) => setDetails(e.target.value)} className={inputClass} />
           </Field>
+          {shop.landmarkOn && (
+            <Field id="landmark" label={t.checkout.landmark} hint={t.checkout.landmarkHint}>
+              <input id="landmark" name="landmark" maxLength={120}
+                value={landmark} onChange={(e) => setLandmark(e.target.value)} className={inputClass} />
+            </Field>
+          )}
+        </section>
+      )}
+
+      {/* ---- Gift + delivery / pickup day ---- */}
+      {(shop.giftWrapOn || shop.giftMessageOn || shop.dayChoiceOn) && (
+        <section className="flex flex-col gap-4">
+          <h2 className="text-lg font-semibold">{t.checkout.extrasTitle}</h2>
+          {shop.dayChoiceOn && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-sm font-medium">{method === "pickup" ? t.checkout.pickupDay : t.checkout.deliveryDay}</legend>
+              <div className="flex flex-wrap gap-2">
+                {days.map((d) => (
+                  <label key={d.value}
+                    className={`flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm ${day === d.value ? "border-brand-primary bg-brand-primary text-brand-on-primary" : "border-zinc-300 bg-white"}`}>
+                    <input type="radio" name="fulfil_day" value={d.value} checked={day === d.value}
+                      onChange={() => setDay(d.value)} className="sr-only" />
+                    {d.label}
+                  </label>
+                ))}
+              </div>
+              {fieldErrors.day && <p className="text-sm text-red-600">{fieldErrors.day}</p>}
+            </fieldset>
+          )}
+          {shop.giftWrapOn && (
+            <label className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" name="gift_wrap" checked={giftWrap} onChange={(e) => setGiftWrap(e.target.checked)}
+                className="h-5 w-5 accent-brand-primary" />
+              <span>
+                {shop.giftWrapPrice > 0
+                  ? fill(t.checkout.giftWrapPrice, { label: giftLabel, price: formatPrice(shop.giftWrapPrice) })
+                  : fill(t.checkout.giftWrapFree, { label: giftLabel })}
+              </span>
+            </label>
+          )}
+          {shop.giftMessageOn && (
+            <Field id="gift_message" label={t.checkout.giftMessage} hint={t.checkout.giftMessageHint} error={fieldErrors.giftMessage}>
+              <textarea id="gift_message" name="gift_message" maxLength={140} rows={2}
+                value={giftMessage} onChange={(e) => setGiftMessage(e.target.value)} className={inputClass}
+                aria-invalid={!!fieldErrors.giftMessage} />
+            </Field>
+          )}
         </section>
       )}
 
@@ -223,7 +290,7 @@ export function CheckoutForm({
             </li>
           ))}
         </ul>
-        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method === "pickup"} />
+        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method === "pickup"} extras={extras} />
         {method === "delivery" && shop.freeDeliveryOn && shop.freeDeliveryAbove !== null && !freeDelivery && (
           <p className="text-sm text-zinc-500">
             {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(shop.freeDeliveryAbove) })}

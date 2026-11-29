@@ -7,6 +7,7 @@ import { AccountSection } from "./account-section";
 import { Note, SettingsProvider } from "./kit";
 import { CatalogListsSection, PresetsSection } from "./list-sections";
 import { DepositsSection, InvoicesSection, NotificationsSection, TemplatesSection } from "./order-sections";
+import { CheckoutOptionsSection, ShopInfoSection } from "./info-sections";
 import { ProfileSection } from "./profile-section";
 import {
   DeliverySection,
@@ -25,6 +26,8 @@ const VIEWS: Record<Exclude<SettingsSectionSlug, "account">, React.ComponentType
   ordering: OrderingSection,
   delivery: DeliverySection,
   "product-page": ProductPageSection,
+  "checkout-options": CheckoutOptionsSection,
+  "shop-info": ShopInfoSection,
   policy: PolicySection,
   reviews: ReviewsSection,
   deposits: DepositsSection,

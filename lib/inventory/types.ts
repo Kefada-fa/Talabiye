@@ -6,7 +6,23 @@ import type { PhotoFocus } from "@/components/photo/focused-photo";
 /** A saved photo; focus = what shows on 4:5 cards (never crops the file). */
 export type InvPhoto = { id: string; path: string; url: string; focus: PhotoFocus };
 
-export type InvValue = { id: string; value: string; photoId: string | null };
+import type { Localized } from "@/lib/i18n/owner-text";
+
+export type InvValue = { id: string; value: string; photoId: string | null; swatch: string | null };
+
+/** A details row, e.g. "Scent notes" → "Vanilla, oud" (per language). */
+export type DetailRow = { label: Localized; value: Localized };
+
+/** The item video: an upload (shop-media) or an Instagram / TikTok / YouTube link. */
+export type InvVideo = {
+  kind: "upload" | "link";
+  path: string | null;
+  url: string | null; // the link, or the uploaded file's public URL
+  poster: string | null; // storage path of the poster frame (null = first photo)
+  posterUrl: string | null;
+  duration: number | null;
+  position: number; // place in the gallery (0 = first)
+};
 export type InvType = { id: string; name: string; position: 1 | 2; values: InvValue[] };
 export type InvVariant = {
   id: string;
@@ -25,6 +41,8 @@ export type InvItem = {
   description: string | null;
   price: number;
   salePrice: number | null;
+  saleEndsAt: string | null; // ISO time; after it the sale price stops everywhere
+  saleActive: boolean; // sale price set AND not ended (decided on the server)
   collection: string | null;
   categories: string[];
   isActive: boolean;
@@ -38,6 +56,13 @@ export type InvItem = {
   types: InvType[];
   variants: InvVariant[];
   cost: number | null; // OWNERS only (always null for staff)
+  details: DetailRow[];
+  inTheBox: Localized[];
+  badgeType: "new" | "bestseller" | "custom" | null;
+  badgeText: Localized | null;
+  relatedMode: "none" | "collection" | "picked";
+  relatedIds: string[];
+  video: InvVideo | null;
 };
 
 export type InventoryData = {

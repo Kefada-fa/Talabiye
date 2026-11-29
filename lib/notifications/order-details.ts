@@ -1,4 +1,7 @@
 import "server-only";
+import { formatDay } from "@/lib/checkout/days";
+import { formatPrice } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrderDetails } from "./types";
 
@@ -15,7 +18,7 @@ export async function loadOrderDetails(
     .select(
       "id, order_number, display_number, shop_id, customer_id, subtotal, discount, delivery_fee, total, " +
         "method, governorate, district, city, neighbourhood, street, details, " +
-        "delivery_area, delivery_address, notes, payment_method",
+        "delivery_area, delivery_address, notes, payment_method, extra_fees, gift_wrap, gift_message, fulfil_date, landmark",
     )
     .eq("id", orderId)
     .single();
@@ -42,6 +45,11 @@ export async function loadOrderDetails(
     delivery_address: string | null;
     notes: string | null;
     payment_method: "cod" | "whish";
+    extra_fees: { label: string; amount: number | string }[] | null;
+    gift_wrap: boolean;
+    gift_message: string | null;
+    fulfil_date: string | null;
+    landmark: string | null;
   };
 
   const [shopRes, customerRes, itemsRes] = await Promise.all([
@@ -77,6 +85,21 @@ export async function loadOrderDetails(
     method: o.method,
     address,
     notes: o.notes,
+    extras: [
+      ...(o.gift_wrap
+        ? [{
+            label: t.emails.orderCreated.giftWrap,
+            value: (o.extra_fees ?? []).length > 0
+              ? (o.extra_fees ?? []).map((x) => `${x.label} ${formatPrice(Number(x.amount))}`).join(", ")
+              : t.emails.orderCreated.free,
+          }]
+        : []),
+      ...(o.gift_message ? [{ label: t.emails.orderCreated.giftMessage, value: o.gift_message }] : []),
+      ...(o.fulfil_date
+        ? [{ label: o.method === "pickup" ? t.emails.orderCreated.pickupDay : t.emails.orderCreated.deliveryDay, value: formatDay(o.fulfil_date) }]
+        : []),
+      ...(o.landmark ? [{ label: t.emails.orderCreated.landmark, value: o.landmark }] : []),
+    ],
     paymentMethod: o.payment_method,
     items: (itemsRes.data ?? []).map((i) => ({
       name: i.name,

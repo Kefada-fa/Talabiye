@@ -1,6 +1,7 @@
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { toWhatsappDigits } from "@/lib/phone";
+import { formatDay } from "@/lib/checkout/days";
 import type { Receipt } from "./receipt";
 
 /** The pre-filled WhatsApp message the customer sends to the shop. */
@@ -20,9 +21,12 @@ export function buildWhatsappMessage(r: Receipt): string {
     ...(r.method === "delivery"
       ? [r.freeDelivery ? m.freeDelivery : fill(m.delivery, { fee: formatPrice(r.deliveryFee) })]
       : []),
+    ...(r.extraFees ?? []).map((x) => fill(m.giftWrap, { label: x.label, price: formatPrice(x.amount) })),
     fill(m.total, { total: formatPrice(r.total) }),
     fill(m.name, { name: r.customerName }),
     r.method === "delivery" ? fill(m.deliveryTo, { place: r.place ?? "" }) : m.pickup,
+    ...(r.fulfilDate ? [fill(r.method === "pickup" ? m.pickupDay : m.deliveryDay, { day: formatDay(r.fulfilDate) })] : []),
+    ...(r.giftMessage ? [fill(m.giftMessage, { text: r.giftMessage })] : []),
     fill(m.payment, { method: t.paymentMethods[r.paymentMethod] }),
   ];
   return lines.join("\n");

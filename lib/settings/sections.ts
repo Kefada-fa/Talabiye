@@ -13,6 +13,8 @@ export const SETTINGS_SECTIONS = [
   { slug: "ordering", label: s.ordering.title, intro: s.ordering.intro },
   { slug: "delivery", label: s.delivery.title, intro: s.delivery.intro },
   { slug: "product-page", label: s.productPage.title, intro: s.productPage.intro },
+  { slug: "checkout-options", label: s.checkoutOptions.title, intro: s.checkoutOptions.intro },
+  { slug: "shop-info", label: s.shopInfo.title, intro: s.shopInfo.intro },
   { slug: "policy", label: s.policy.title, intro: s.policy.intro },
   { slug: "reviews", label: s.reviews.title, intro: s.reviews.intro },
   { slug: "deposits", label: s.deposits.title, intro: s.deposits.intro },

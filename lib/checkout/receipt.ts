@@ -37,6 +37,11 @@ export type Receipt = {
   method: "pickup" | "delivery";
   place: string | null; // "Beirut, Beirut, Achrafieh"
   paymentMethod: "cod" | "whish";
+  // Step 10.1 (older receipts don't have them)
+  extraFees?: { label: string; amount: number }[];
+  giftWrap?: boolean;
+  giftMessage?: string | null;
+  fulfilDate?: string | null; // YYYY-MM-DD
 };
 
 export function receiptPath(slug: string, orderNumber: number) {

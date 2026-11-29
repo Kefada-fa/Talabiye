@@ -26,6 +26,8 @@ export type OrderDetails = {
   method: "pickup" | "delivery";
   address: string | null; // "Street, Neighbourhood, City, District, Governorate — details"
   notes: string | null;
+  /** Step 10.1: gift wrap (+ price), gift message, delivery / pickup day, landmark. */
+  extras: { label: string; value: string }[];
   paymentMethod: "cod" | "whish";
   items: { name: string; option: string | null; quantity: number; unitPrice: number; lineTotal: number }[];
   subtotal: number;

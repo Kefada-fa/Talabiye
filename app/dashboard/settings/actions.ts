@@ -24,6 +24,8 @@ import {
   validateProfile,
   validateReviews,
   validateTemplates,
+  validateCheckoutOptions,
+  validateShopInfo,
   type FieldErrors,
 } from "@/lib/settings/validate";
 
@@ -152,6 +154,18 @@ export async function saveDeliveryAction(input: unknown): Promise<SaveResult> {
   if (error) return dbError(error);
   refresh();
   return { ok: true };
+}
+
+export async function saveCheckoutOptionsAction(input: unknown): Promise<SaveResult> {
+  const r = validateCheckoutOptions((input ?? {}) as never);
+  const v = validated(r);
+  return v ? updateTable("shops", v) : invalid(r.errors);
+}
+
+export async function saveShopInfoAction(input: unknown): Promise<SaveResult> {
+  const r = validateShopInfo((input ?? {}) as never);
+  const v = validated(r);
+  return v ? updateTable("shops", v) : invalid(r.errors);
 }
 
 // ------------------------------------------------------- logo + share image

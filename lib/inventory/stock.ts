@@ -28,7 +28,7 @@ export function stockStatus(item: InvItem, lowStockAt: number): StockStatus {
 
 /** Price customers pay for one piece of an option (or the item). */
 export function unitPrice(item: InvItem, ownPrice: number | null = null): number {
-  return ownPrice ?? item.salePrice ?? item.price;
+  return ownPrice ?? (item.saleActive ? item.salePrice : null) ?? item.price;
 }
 
 /** Stock value: tracked pieces × cost, and × selling price. */

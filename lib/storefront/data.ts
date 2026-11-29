@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { createPublicClient } from "@/lib/supabase/public";
 import { DEFAULT_FOCUS } from "@/components/photo/focused-photo";
+import { isLang, type Localized } from "@/lib/i18n/owner-text";
 import { photoUrl, shopAssetUrl } from "./photos";
 import type {
   DeliveryArea,
@@ -37,7 +38,9 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "delivery_fixed, free_delivery_on, free_delivery_above, delivery_note, description_on, " +
         "policy_on, policy_text, low_stock_at, hero_text, tagline, pickup_note, logo_path, share_image_path, " +
         "accepting_orders, closed_message, min_order_amount, max_pieces, instagram, facebook, " +
-        "primary_color, accent_color",
+        "primary_color, accent_color, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
+        "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
+        "languages, default_language",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -75,13 +78,25 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     shareImageUrl: shopAssetUrl(s.share_image_path as string | null),
     instagram: (s.instagram as string | null) ?? null,
     facebook: (s.facebook as string | null) ?? null,
+    giftWrapOn: Boolean(s.gift_wrap_on),
+    giftWrapPrice: Number(s.gift_wrap_price ?? 0),
+    giftWrapLabel: (s.gift_wrap_label as Localized | null) ?? null,
+    giftMessageOn: Boolean(s.gift_message_on),
+    dayChoiceOn: Boolean(s.day_choice_on),
+    dayTodayUntil: s.day_today_until === null || s.day_today_until === undefined ? null : Number(s.day_today_until),
+    dayMaxAhead: Number(s.day_max_ahead ?? 7),
+    landmarkOn: Boolean(s.landmark_on),
+    whatsappFloatOn: s.whatsapp_float_on !== false,
+    lbpRate: s.lbp_on && s.lbp_rate ? Number(s.lbp_rate) : null,
+    languages: ((s.languages as string[] | null) ?? ["en"]).filter(isLang),
+    defaultLanguage: isLang(s.default_language) ? s.default_language : "en",
     primaryColor: (s.primary_color as string | null) ?? null,
     accentColor: (s.accent_color as string | null) ?? null,
   };
 });
 
 const PRODUCT_COLUMNS =
-  "id, name, description, price, sale_price, image_url, option_label, stock, code, brand, weight, " +
+  "id, name, description, price, sale_price, sale_ends_at, image_url, option_label, stock, code, brand, weight, " +
   "expiry_date, created_at, " +
   "product_option_types (id, name, position, product_option_values (id, value, position, created_at)), " +
   "product_variants (id, label, stock, price_override, sort_order, created_at, value1_id, value2_id), " +
@@ -93,6 +108,7 @@ type ProductRow = {
   description: string | null;
   price: number | string;
   sale_price: number | string | null;
+  sale_ends_at: string | null;
   image_url: string | null;
   option_label: string | null;
   stock: number | null;
@@ -125,6 +141,11 @@ type ProductRow = {
     zoom: number | string;
   }[];
 };
+
+/** "Now" for this request (server only). */
+function requestTime(): number {
+  return Date.now();
+}
 
 const byPositionThenDate = (
   a: { position: number; created_at: string },
@@ -185,7 +206,9 @@ function toProduct(row: ProductRow): StoreProduct {
     name: row.name,
     description: row.description,
     price: Number(row.price),
-    salePrice: num(row.sale_price),
+    // A sale that ended is no sale (same rule as place_order).
+    salePrice: row.sale_ends_at && new Date(row.sale_ends_at).getTime() <= requestTime() ? null : num(row.sale_price),
+    saleEndsAt: row.sale_ends_at,
     photos,
     photoFocus,
     code: row.code,

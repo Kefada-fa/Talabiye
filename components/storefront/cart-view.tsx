@@ -108,11 +108,14 @@ export function OrderTotals({
   deliveryFee,
   free = false,
   hideDelivery = false,
+  extras = [],
 }: {
   subtotal: number;
   deliveryFee: number | null;
   free?: boolean;
   hideDelivery?: boolean;
+  /** Extra lines like gift wrap (in the total; 0 = "Free"). */
+  extras?: { label: string; amount: number }[];
 }) {
   return (
     <dl className="flex flex-col gap-2 rounded-2xl border border-zinc-200 bg-white p-4 text-sm">
@@ -128,9 +131,15 @@ export function OrderTotals({
           </dd>
         </div>
       )}
+      {extras.map((x) => (
+        <div key={x.label} className="flex justify-between">
+          <dt className="text-zinc-600">{x.label}</dt>
+          <dd className="tabular-nums">{x.amount === 0 ? t.cart.free : formatPrice(x.amount)}</dd>
+        </div>
+      ))}
       <div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-semibold">
         <dt>{t.cart.total}</dt>
-        <dd className="tabular-nums">{formatPrice(sumMoney([subtotal, deliveryFee ?? 0]))}</dd>
+        <dd className="tabular-nums">{formatPrice(sumMoney([subtotal, deliveryFee ?? 0, ...extras.map((x) => x.amount)]))}</dd>
       </div>
     </dl>
   );

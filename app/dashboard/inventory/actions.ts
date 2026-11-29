@@ -4,7 +4,8 @@ import { refresh } from "next/cache";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
-import { PRODUCT_PHOTOS_BUCKET } from "@/lib/storefront/photos";
+import { PRODUCT_PHOTOS_BUCKET, SHOP_MEDIA_BUCKET } from "@/lib/storefront/photos";
+import { ITEM_VIDEO, isVideoLink } from "@/lib/storefront/safety";
 import { validatePayload } from "@/lib/inventory/form";
 import type { ActionResult } from "@/lib/inventory/types";
 import type { PhotoFocus } from "@/components/photo/focused-photo";
@@ -104,6 +105,11 @@ export async function deleteItemAction(productId: string): Promise<ActionResult>
       if (rmError) console.error("[inventory] could not delete photo files:", rmError.message);
     }
   }
+
+  // Its video + cover too (also only while the item exists).
+  const { data: vid } = await m.supabase.from("products").select("video_path, video_poster").eq("id", productId).maybeSingle();
+  const media = [vid?.video_path, vid?.video_poster].filter((x): x is string => !!x);
+  if (media.length > 0) await m.supabase.storage.from(SHOP_MEDIA_BUCKET).remove(media);
 
   const { data: deleted, error } = await m.supabase.from("products").delete().eq("id", productId).select("id");
   if (error) return dbError(error);
@@ -249,6 +255,74 @@ export async function setValuePhotosAction(productId: string, links: Record<stri
   }
   const { error } = await m.supabase.rpc("set_value_photos", { p_product_id: productId, p_links: links });
   if (error) return dbError(error);
+  refresh();
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------ video
+const vx = t.backoffice.inventory.video.errors;
+
+export type VideoInput =
+  | { kind: "link"; url: string; position: number }
+  | { kind: "upload"; path: string; poster: string | null; duration: number; position: number };
+
+/** Saves the item's video (upload already in shop-media, or a link). Members. */
+export async function setProductVideoAction(productId: string, video: VideoInput): Promise<ActionResult> {
+  const m = await requireMember();
+  if (!m || !(await ownProduct(m, productId))) return fail(f.errors.notFound);
+  if (!video || typeof video !== "object") return fail(vx.failed);
+  const position = Number(video.position);
+  if (!Number.isInteger(position) || position < 0 || position > 10) return fail(vx.failed);
+
+  const folder = `${m.shopId}/items/${productId}`;
+  const fileRe = (ext: string) => new RegExp(`^${folder}/[A-Za-z0-9-]{1,64}\\.(${ext})$`);
+  let row: Record<string, unknown>;
+
+  if (video.kind === "link") {
+    if (typeof video.url !== "string" || !isVideoLink(video.url.trim())) return fail(vx.link);
+    row = { video_kind: "link", video_url: video.url.trim(), video_path: null, video_poster: null, video_duration: null };
+  } else if (video.kind === "upload") {
+    if (typeof video.path !== "string" || !fileRe("mp4|mov|webm").test(video.path)) return fail(vx.failed);
+    if (video.poster !== null && (typeof video.poster !== "string" || !fileRe("jpg|webp|png").test(video.poster))) return fail(vx.failed);
+    const d = Number(video.duration);
+    if (!Number.isFinite(d) || d <= 0 || d > ITEM_VIDEO.maxSeconds + 0.5) return fail(vx.long);
+    // The real file size, from storage (never trust the browser).
+    const name = video.path.split("/").pop() as string;
+    const { data: files } = await m.supabase.storage.from(SHOP_MEDIA_BUCKET).list(folder, { search: name });
+    const size = Number((files ?? []).find((x) => x.name === name)?.metadata?.size ?? NaN);
+    if (!Number.isFinite(size)) return fail(vx.failed);
+    if (size > ITEM_VIDEO.maxBytes) {
+      await m.supabase.storage.from(SHOP_MEDIA_BUCKET).remove([video.path]);
+      return fail(vx.size);
+    }
+    row = { video_kind: "upload", video_path: video.path, video_poster: video.poster, video_duration: Math.round(d * 100) / 100, video_url: null };
+  } else {
+    return fail(vx.failed);
+  }
+
+  const { data: before } = await m.supabase.from("products").select("video_path, video_poster").eq("id", productId).maybeSingle();
+  const { error } = await m.supabase.from("products").update({ ...row, video_position: position }).eq("id", productId);
+  if (error) return dbError(error);
+
+  // Remove the old files that are not used anymore.
+  const old = [before?.video_path, before?.video_poster].filter((x): x is string => !!x && x !== row.video_path && x !== row.video_poster);
+  if (old.length > 0) await m.supabase.storage.from(SHOP_MEDIA_BUCKET).remove(old);
+  refresh();
+  return { ok: true };
+}
+
+/** Removes the item's video (and its files). Members. */
+export async function removeProductVideoAction(productId: string): Promise<ActionResult> {
+  const m = await requireMember();
+  if (!m || !(await ownProduct(m, productId))) return fail(f.errors.notFound);
+  const { data: before } = await m.supabase.from("products").select("video_path, video_poster").eq("id", productId).maybeSingle();
+  const { error } = await m.supabase
+    .from("products")
+    .update({ video_kind: null, video_path: null, video_url: null, video_poster: null, video_duration: null })
+    .eq("id", productId);
+  if (error) return dbError(error);
+  const files = [before?.video_path, before?.video_poster].filter((x): x is string => !!x);
+  if (files.length > 0) await m.supabase.storage.from(SHOP_MEDIA_BUCKET).remove(files);
   refresh();
   return { ok: true };
 }

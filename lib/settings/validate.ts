@@ -8,6 +8,8 @@
  */
 import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
+import { isLang, type Localized } from "@/lib/i18n/owner-text";
+import { hasHtmlTag } from "@/lib/storefront/safety";
 
 const s = t.backoffice.settings;
 export type FieldErrors = Record<string, string>;
@@ -334,6 +336,95 @@ export function validatePasswordChange(input: { current?: string; next?: string;
   else if (next === current) errors.next = a.same;
   if (str(input.repeat) !== next) errors.repeat = a.mismatch;
   return { value: { current, next }, errors };
+}
+
+// ---------------------------------------------------- Step 10.1 settings
+/** A per-language text field, checked (all languages; forms edit English). */
+function localizedField(errors: FieldErrors, field: string, input: unknown, max: number): Localized | null {
+  const obj = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+  const out: Localized = {};
+  for (const lang of ["en", "ar", "fr"] as const) {
+    const text = typeof obj[lang] === "string" ? (obj[lang] as string).trim() : "";
+    if (!text) continue;
+    if (text.length > max) errors[field] = fill(s.errors.tooLong, { max });
+    else if (hasHtmlTag(text)) errors[field] = s.errors.html;
+    out[lang] = text;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export type CheckoutOptionsInput = {
+  giftWrapOn: boolean;
+  giftWrapPrice: string;
+  giftWrapLabel: Localized | null;
+  giftMessageOn: boolean;
+  dayChoiceOn: boolean;
+  dayTodayUntil: string; // "none" or "0".."24"
+  dayMaxAhead: string;
+  landmarkOn: boolean;
+};
+export function validateCheckoutOptions(input: Partial<CheckoutOptionsInput>) {
+  const errors: FieldErrors = {};
+  const price = money(errors, "giftWrapPrice", input.giftWrapPrice, { min: 0, max: 1000, required: bool(input.giftWrapOn) });
+  const label = localizedField(errors, "giftWrapLabel", input.giftWrapLabel, 40);
+  const until = str(input.dayTodayUntil) === "none" ? null : wholeNumber(errors, "dayTodayUntil", input.dayTodayUntil, 0, 24);
+  const maxAhead = wholeNumber(errors, "dayMaxAhead", input.dayMaxAhead, 1, 60);
+  return {
+    value: {
+      gift_wrap_on: bool(input.giftWrapOn),
+      gift_wrap_price: price ?? 0,
+      gift_wrap_label: label,
+      gift_message_on: bool(input.giftMessageOn),
+      day_choice_on: bool(input.dayChoiceOn),
+      day_today_until: until,
+      day_max_ahead: maxAhead,
+      landmark_on: bool(input.landmarkOn),
+    },
+    errors,
+  };
+}
+
+export type ShopInfoInput = {
+  aboutText: Localized | null;
+  contactText: Localized | null;
+  whatsappFloatOn: boolean;
+  lbpOn: boolean;
+  lbpRate: string;
+  languages: string[];
+  defaultLanguage: string;
+};
+export function validateShopInfo(input: Partial<ShopInfoInput>) {
+  const errors: FieldErrors = {};
+  const about = localizedField(errors, "aboutText", input.aboutText, 2000);
+  const contact = localizedField(errors, "contactText", input.contactText, 1000);
+  const lbpOn = bool(input.lbpOn);
+  const rateText = str(input.lbpRate).trim().replace(/[ ,]/g, "");
+  let rate: number | null = null;
+  if (rateText) {
+    rate = /^\d{1,8}(\.\d{1,2})?$/.test(rateText) ? Number(rateText) : NaN;
+    if (Number.isNaN(rate) || rate <= 0 || rate > 10000000) {
+      errors.lbpRate = s.shopInfo.errors.rate;
+      rate = null;
+    }
+  } else if (lbpOn) {
+    errors.lbpRate = s.shopInfo.errors.rate;
+  }
+  const langs = Array.isArray(input.languages) ? [...new Set(input.languages.filter(isLang))] : [];
+  if (langs.length === 0) errors.languages = s.shopInfo.errors.languages;
+  const def = isLang(input.defaultLanguage) && langs.includes(input.defaultLanguage) ? input.defaultLanguage : null;
+  if (!def) errors.defaultLanguage = s.shopInfo.errors.defaultLanguage;
+  return {
+    value: {
+      about_text: about,
+      contact_text: contact,
+      whatsapp_float_on: bool(input.whatsappFloatOn),
+      lbp_on: lbpOn,
+      lbp_rate: rate,
+      languages: (["en", "ar", "fr"] as const).filter((l) => langs.includes(l)), // always en, ar, fr order
+      default_language: def ?? "en",
+    },
+    errors,
+  };
 }
 
 export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0;

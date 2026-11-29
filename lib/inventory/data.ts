@@ -2,15 +2,18 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { photoUrl } from "@/lib/storefront/photos";
-import type { Buyer, InvItem, InventoryData, StockChange } from "./types";
+import type { Localized } from "@/lib/i18n/owner-text";
+import { mediaUrl } from "@/lib/storefront/photos";
+import type { Buyer, DetailRow, InvItem, InventoryData, StockChange } from "./types";
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 const ITEM_COLUMNS =
-  "id, name, code, description, price, sale_price, collection, categories, is_active, brand, expiry_date, " +
-  "barcode, weight, stock, created_at, " +
+  "id, name, code, description, price, sale_price, sale_ends_at, collection, categories, is_active, brand, expiry_date, " +
+  "barcode, weight, stock, created_at, details, in_the_box, badge_type, badge_text, related_mode, related_ids, " +
+  "video_kind, video_path, video_url, video_poster, video_duration, video_position, " +
   "product_photos (id, storage_path, position, created_at, focus_x, focus_y, zoom), " +
-  "product_option_types (id, name, position, product_option_values (id, value, position, photo_id)), " +
+  "product_option_types (id, name, position, product_option_values (id, value, position, photo_id, swatch)), " +
   "product_variants (id, value1_id, value2_id, label, stock, price_override, sort_order)";
 
 type Row = {
@@ -20,6 +23,19 @@ type Row = {
   description: string | null;
   price: number | string;
   sale_price: number | string | null;
+  sale_ends_at: string | null;
+  details: DetailRow[] | null;
+  in_the_box: Localized[] | null;
+  badge_type: InvItem["badgeType"];
+  badge_text: Localized | null;
+  related_mode: InvItem["relatedMode"];
+  related_ids: string[] | null;
+  video_kind: "upload" | "link" | null;
+  video_path: string | null;
+  video_url: string | null;
+  video_poster: string | null;
+  video_duration: number | string | null;
+  video_position: number;
   collection: string | null;
   categories: string[] | null;
   is_active: boolean;
@@ -42,7 +58,7 @@ type Row = {
     id: string;
     name: string;
     position: number;
-    product_option_values: { id: string; value: string; position: number; photo_id: string | null }[];
+    product_option_values: { id: string; value: string; position: number; photo_id: string | null; swatch: string | null }[];
   }[];
   product_variants: {
     id: string;
@@ -55,7 +71,7 @@ type Row = {
   }[];
 };
 
-function toItem(r: Row, costs: Map<string, number>): InvItem {
+function toItem(r: Row, costs: Map<string, number>, now: number): InvItem {
   return {
     id: r.id,
     name: r.name,
@@ -63,6 +79,8 @@ function toItem(r: Row, costs: Map<string, number>): InvItem {
     description: r.description,
     price: Number(r.price),
     salePrice: num(r.sale_price),
+    saleEndsAt: r.sale_ends_at,
+    saleActive: r.sale_price !== null && (r.sale_ends_at === null || new Date(r.sale_ends_at).getTime() > now),
     collection: r.collection,
     categories: r.categories ?? [],
     isActive: r.is_active,
@@ -89,7 +107,7 @@ function toItem(r: Row, costs: Map<string, number>): InvItem {
         position: (ty.position === 2 ? 2 : 1) as 1 | 2,
         values: [...(ty.product_option_values ?? [])]
           .sort((a, b) => a.position - b.position)
-          .map((v) => ({ id: v.id, value: v.value, photoId: v.photo_id })),
+          .map((v) => ({ id: v.id, value: v.value, photoId: v.photo_id, swatch: v.swatch })),
       })),
     variants: [...(r.product_variants ?? [])]
       .sort((a, b) => a.sort_order - b.sort_order)
@@ -102,7 +120,29 @@ function toItem(r: Row, costs: Map<string, number>): InvItem {
         price: num(v.price_override),
       })),
     cost: costs.get(r.id) ?? null,
+    details: r.details ?? [],
+    inTheBox: r.in_the_box ?? [],
+    badgeType: r.badge_type,
+    badgeText: r.badge_text,
+    relatedMode: r.related_mode ?? "collection",
+    relatedIds: r.related_ids ?? [],
+    video: r.video_kind
+      ? {
+          kind: r.video_kind,
+          path: r.video_path,
+          url: r.video_kind === "upload" && r.video_path ? mediaUrl(r.video_path) : r.video_url,
+          poster: r.video_poster,
+          posterUrl: r.video_poster ? mediaUrl(r.video_poster) : null,
+          duration: num(r.video_duration),
+          position: r.video_position ?? 1,
+        }
+      : null,
   };
+}
+
+/** The current time (read once per request, on the server). */
+function nowMs(): number {
+  return Date.now();
 }
 
 /** Today's date in Lebanon (YYYY-MM-DD). */
@@ -143,7 +183,7 @@ export const getInventory = cache(async (shopId: string, isOwner: boolean): Prom
     collections: labelRows.filter((l) => l.kind === "collection").map((l) => l.name),
     categories: labelRows.filter((l) => l.kind === "category").map((l) => l.name),
     presets: ((presets.data ?? []) as { name: string; values: string[] }[]).map((x) => ({ name: x.name, values: x.values })),
-    items: ((items.data ?? []) as unknown as Row[]).map((r) => toItem(r, costMap)),
+    items: ((items.data ?? []) as unknown as Row[]).map((r) => toItem(r, costMap, nowMs())),
   };
 });
 

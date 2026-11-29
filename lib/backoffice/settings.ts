@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { shopAssetUrl } from "@/lib/storefront/photos";
 import type { CatalogLabel, ShopSettings } from "@/lib/settings/types";
+import { isLang, type Localized } from "@/lib/i18n/owner-text";
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
@@ -19,7 +20,9 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
           "logo_path, logo_url, description, share_image_path, accepting_orders, closed_message, min_order_amount, " +
           "max_pieces, delivery_on, delivery_mode, delivery_fixed, free_delivery_on, free_delivery_above, " +
           "delivery_note, pickup_on, pickup_note, description_on, low_stock_at, policy_on, policy_text, " +
-          "reviews_on, reviews_need_approval",
+          "reviews_on, reviews_need_approval, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
+          "day_choice_on, day_today_until, day_max_ahead, landmark_on, about_text, contact_text, whatsapp_float_on, " +
+          "lbp_on, lbp_rate, languages, default_language",
       )
       .eq("id", shopId)
       .maybeSingle(),
@@ -102,6 +105,21 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     policyText: (s.policy_text as string | null) ?? null,
     reviewsOn: Boolean(s.reviews_on),
     reviewsNeedApproval: Boolean(s.reviews_need_approval),
+    giftWrapOn: Boolean(s.gift_wrap_on),
+    giftWrapPrice: Number(s.gift_wrap_price ?? 0),
+    giftWrapLabel: (s.gift_wrap_label as Localized | null) ?? null,
+    giftMessageOn: Boolean(s.gift_message_on),
+    dayChoiceOn: Boolean(s.day_choice_on),
+    dayTodayUntil: s.day_today_until === null || s.day_today_until === undefined ? null : Number(s.day_today_until),
+    dayMaxAhead: Number(s.day_max_ahead ?? 7),
+    landmarkOn: Boolean(s.landmark_on),
+    aboutText: (s.about_text as Localized | null) ?? null,
+    contactText: (s.contact_text as Localized | null) ?? null,
+    whatsappFloatOn: s.whatsapp_float_on !== false,
+    lbpOn: Boolean(s.lbp_on),
+    lbpRate: num(s.lbp_rate),
+    languages: ((s.languages as string[] | null) ?? ["en"]).filter(isLang),
+    defaultLanguage: isLang(s.default_language) ? s.default_language : "en",
     invoicePrefix: (p.invoice_prefix as string) ?? "ORD",
     depositOn: Boolean(p.deposit_on),
     depositType: p.deposit_type === "delivery_fee" ? "delivery_fee" : "fixed",

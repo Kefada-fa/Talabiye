@@ -8,13 +8,15 @@
  * database can keep orders / quick-stock changes made meanwhile.
  */
 import { fill, t } from "@/lib/i18n";
-import type { InvItem } from "./types";
+import type { Localized } from "@/lib/i18n/owner-text";
+import { hasHtmlTag } from "@/lib/storefront/safety";
+import type { DetailRow, InvItem } from "./types";
 
 const f = t.backoffice.inventory.form;
 const o = t.backoffice.inventory.options;
 
 export type PhotoRef = { kind: "saved"; id: string } | { kind: "pending"; localId: string } | null;
-export type FormValue = { key: string; id: string | null; value: string; photo: PhotoRef };
+export type FormValue = { key: string; id: string | null; value: string; photo: PhotoRef; swatch: string };
 export type FormType = { key: string; id: string | null; name: string; values: FormValue[] };
 export type Cell = { stock: string; price: string; base?: number | null };
 
@@ -38,6 +40,14 @@ export type ItemForm = {
   stockBase?: number | null; // undefined = new box (no base)
   types: FormType[];
   cells: Record<string, Cell>;
+  // Step 10.1 extras. Texts edit ENGLISH for now; other languages are kept.
+  saleEndsAt: string | null; // ISO
+  details: DetailRow[];
+  inTheBox: Localized[];
+  badgeType: "" | "new" | "bestseller" | "custom";
+  badgeText: Localized | null;
+  relatedMode: "none" | "collection" | "picked";
+  relatedIds: string[];
 };
 
 export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()));
@@ -49,6 +59,8 @@ export function emptyForm(id: string): ItemForm {
     id, isNew: true, name: "", code: "", description: "", price: "", salePrice: "", collection: "",
     categories: [], isActive: true, brand: "", expiryDate: "", barcode: "", weight: "", cost: "",
     stock: "", types: [], cells: {},
+    saleEndsAt: null, details: [], inTheBox: [], badgeType: "", badgeText: null,
+    relatedMode: "collection", relatedIds: [],
   };
 }
 
@@ -64,7 +76,13 @@ export function formFromItem(item: InvItem, opts: { duplicateAs?: string } = {})
     values: ty.values.map((v) => {
       const key = dup ? newKey() : v.id;
       keyOf.set(v.id, key);
-      return { key, id: dup ? null : v.id, value: v.value, photo: !dup && v.photoId ? { kind: "saved", id: v.photoId } : null };
+      return {
+        key,
+        id: dup ? null : v.id,
+        value: v.value,
+        photo: !dup && v.photoId ? { kind: "saved", id: v.photoId } : null,
+        swatch: v.swatch ?? "",
+      };
     }),
   }));
   const cells: Record<string, Cell> = {};
@@ -95,6 +113,13 @@ export function formFromItem(item: InvItem, opts: { duplicateAs?: string } = {})
     stockBase: dup || item.types.length > 0 ? undefined : item.stock,
     types,
     cells,
+    saleEndsAt: item.saleEndsAt,
+    details: item.details,
+    inTheBox: item.inTheBox,
+    badgeType: item.badgeType ?? "",
+    badgeText: item.badgeText,
+    relatedMode: item.relatedMode,
+    relatedIds: dup ? item.relatedIds : item.relatedIds,
   };
 }
 
@@ -131,7 +156,7 @@ export type StructureNote = { text: string } | null;
  *    (own prices are copied to all of its combinations).
  */
 export function addType(form: ItemForm, name: string, values: string[]): { form: ItemForm; note: StructureNote } {
-  const vals: FormValue[] = values.map((v) => ({ key: newKey(), id: null, value: v, photo: null }));
+  const vals: FormValue[] = values.map((v) => ({ key: newKey(), id: null, value: v, photo: null, swatch: "" }));
   const type: FormType = { key: newKey(), id: null, name, values: vals };
   if (form.types.length >= 2) return { form, note: null };
   const first = vals[0];
@@ -221,6 +246,30 @@ export function validateForm(form: ItemForm, isOwner: boolean): Record<string, s
   if (form.categories.length > 20 || form.categories.some((c) => c.trim().length < 1 || c.trim().length > 50)) e.categories = f.errors.label;
   if (isOwner && Number.isNaN(parseMoney(form.cost))) e.cost = f.errors.cost;
 
+  // Step 10.1 extras (English shown in the form; the database checks all languages)
+  const x = t.backoffice.inventory.extras.errors;
+  const en = (l: Localized | null | undefined) => (l?.en ?? "").trim();
+  if (form.details.length > 20) e.details = x.tooManyRows;
+  form.details.forEach((r, i) => {
+    const label = en(r.label);
+    const value = en(r.value);
+    if (!label || label.length > 40 || hasHtmlTag(label)) e[`detail:${i}:label`] = x.label;
+    if (!value || value.length > 300 || hasHtmlTag(value)) e[`detail:${i}:value`] = x.value;
+  });
+  if (form.inTheBox.length > 20) e.inTheBox = x.tooManyRows;
+  form.inTheBox.forEach((b, i) => {
+    const v = en(b);
+    if (!v || v.length > 80 || hasHtmlTag(v)) e[`box:${i}`] = x.box;
+  });
+  if (form.badgeType === "custom") {
+    const v = en(form.badgeText);
+    if (!v || v.length > 20 || hasHtmlTag(v)) e.badgeText = x.badge;
+  }
+  if (form.relatedIds.length > 8) e.related = x.related;
+  form.types.forEach((ty, i) => {
+    if (ty.values.some((v) => v.swatch && !/^#[0-9A-Fa-f]{6}$/.test(v.swatch))) e[`type:${i}:values`] = x.swatch;
+  });
+
   if (form.types.length === 0) {
     if (Number.isNaN(parseStock(form.stock))) e.stock = f.errors.stock;
   } else {
@@ -245,7 +294,7 @@ export function validateForm(form: ItemForm, isOwner: boolean): Record<string, s
 
 // ------------------------------------------------------------ the payload
 export type SavePayload = Record<string, unknown> & {
-  types: { id: string | null; name: string; values: { key: string; id: string | null; value: string; photo_id: string | null }[] }[];
+  types: { id: string | null; name: string; values: { key: string; id: string | null; value: string; photo_id: string | null; swatch: string | null }[] }[];
   variants: { v1: string; v2: string | null; stock: number | null; price: number | null; stock_base?: number | null }[];
 };
 
@@ -281,6 +330,7 @@ export function buildPayload(form: ItemForm, isOwner: boolean): SavePayload {
         id: v.id,
         value: v.value.trim(),
         photo_id: v.photo?.kind === "saved" ? v.photo.id : null,
+        swatch: v.swatch || null,
       })),
     })),
     variants: combos(form).map((c) => {
@@ -299,6 +349,14 @@ export function buildPayload(form: ItemForm, isOwner: boolean): SavePayload {
     if (form.stockBase !== undefined) payload.stock_base = form.stockBase;
   }
   if (isOwner) payload.cost = num(form.cost);
+  // Step 10.1 extras (empty rows are dropped)
+  payload.details = form.details.filter((r) => (r.label.en ?? "").trim() && (r.value.en ?? "").trim());
+  payload.in_the_box = form.inTheBox.filter((b) => (b.en ?? "").trim());
+  payload.badge_type = form.badgeType || null;
+  payload.badge_text = form.badgeType === "custom" ? form.badgeText : null;
+  payload.related_mode = form.relatedMode;
+  payload.related_ids = form.relatedMode === "picked" ? form.relatedIds : [];
+  payload.sale_ends_at = form.saleEndsAt;
   return payload;
 }
 
@@ -326,5 +384,19 @@ export function validatePayload(p: unknown): string | null {
   }
   if ("stock" in d && d.stock !== null && (!Number.isInteger(d.stock) || (d.stock as number) < 0)) return f.errors.stock;
   if ("cost" in d && d.cost !== null && (typeof d.cost !== "number" || d.cost < 0)) return f.errors.cost;
+  // Step 10.1 extras: shapes + limits (the database checks texts in every language)
+  const x = t.backoffice.inventory.extras.errors;
+  const isLoc = (v: unknown, max: number) =>
+    !!v && typeof v === "object" && !Array.isArray(v) &&
+    Object.entries(v as Record<string, unknown>).every(([k, s]) => ["en", "ar", "fr"].includes(k) && typeof s === "string" && s.length <= max && !hasHtmlTag(s));
+  if ("details" in d && (!Array.isArray(d.details) || d.details.length > 20 ||
+      !d.details.every((r) => r && typeof r === "object" && isLoc((r as DetailRow).label, 40) && isLoc((r as DetailRow).value, 300)))) return x.value;
+  if ("in_the_box" in d && (!Array.isArray(d.in_the_box) || d.in_the_box.length > 20 || !d.in_the_box.every((b) => isLoc(b, 80)))) return x.box;
+  if ("badge_type" in d && d.badge_type !== null && !["new", "bestseller", "custom"].includes(String(d.badge_type))) return x.badge;
+  if (d.badge_type === "custom" && !isLoc(d.badge_text, 20)) return x.badge;
+  if ("related_mode" in d && !["none", "collection", "picked"].includes(String(d.related_mode))) return x.related;
+  if ("related_ids" in d && (!Array.isArray(d.related_ids) || d.related_ids.length > 8 ||
+      !d.related_ids.every((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)))) return x.related;
+  if ("sale_ends_at" in d && d.sale_ends_at !== null && (typeof d.sale_ends_at !== "string" || Number.isNaN(Date.parse(d.sale_ends_at)))) return f.errors.fix;
   return null;
 }

@@ -39,6 +39,8 @@ import {
 import { OptionsEditor, StockGrid, type PhotoChoice } from "./options-editor";
 import { DEFAULT_FOCUS, type PhotoFocus } from "@/components/photo/focused-photo";
 import { AdjustPhotoDialog } from "./adjust-photo";
+import { ItemExtrasForm } from "./item-extras-form";
+import { ItemVideo } from "./item-video";
 import { PhotoViewer } from "./photo-viewer";
 import { PhotosEditor, prepareOne, shownPhotos, type PendingPhoto } from "./photos-editor";
 import { QuickStock } from "./quick-stock";
@@ -472,6 +474,17 @@ export function ItemEditor({
         )}
       </Card>
 
+      {/* ---------- Video (existing items) ---------- */}
+      <Card title={inv.video.title}>
+        <ItemVideo
+          shopId={data.shopId}
+          productId={form.id}
+          isNew={isNew}
+          video={item?.video ?? null}
+          photoCount={photos.length}
+        />
+      </Card>
+
       {/* ---------- Options + stock ---------- */}
       <Card title={o.title} intro={o.intro}>
         <OptionsEditor
@@ -502,6 +515,11 @@ export function ItemEditor({
             </div>
           </details>
         )}
+      </Card>
+
+      {/* ---------- Shop page extras (Step 10.1) ---------- */}
+      <Card title={inv.extras.title}>
+        <ItemExtrasForm form={form} setForm={setForm} errors={errors} items={data.items} />
       </Card>
 
       {/* ---------- Buttons ---------- */}

@@ -1,4 +1,5 @@
 import type { PhotoFocus } from "@/components/photo/focused-photo";
+import type { Lang, Localized } from "@/lib/i18n/owner-text";
 
 // Shapes of the public catalog data used by the storefront.
 // Safe to import from both server and client code.
@@ -32,6 +33,19 @@ export type StoreShop = {
   shareImageUrl: string | null; // link preview picture
   instagram: string | null;
   facebook: string | null;
+  // Step 10.1: checkout options + shop info
+  giftWrapOn: boolean;
+  giftWrapPrice: number; // 0 = free
+  giftWrapLabel: Localized | null;
+  giftMessageOn: boolean;
+  dayChoiceOn: boolean;
+  dayTodayUntil: number | null;
+  dayMaxAhead: number;
+  landmarkOn: boolean;
+  whatsappFloatOn: boolean;
+  lbpRate: number | null; // null = don't show LBP
+  languages: Lang[];
+  defaultLanguage: Lang;
   primaryColor: string | null; // shop's own colors (null = platform colors)
   accentColor: string | null;
 };
@@ -61,7 +75,8 @@ export type StoreProduct = {
   name: string;
   description: string | null;
   price: number;
-  salePrice: number | null;
+  salePrice: number | null; // null when there's no sale or it ended
+  saleEndsAt: string | null; // ISO time (countdown in 10.3)
   photos: string[]; // full URLs, in order
   photoFocus: PhotoFocus[]; // same order: what shows on 4:5 cards (seller's "Adjust")
   code: string | null;

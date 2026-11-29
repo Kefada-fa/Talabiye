@@ -6,6 +6,7 @@ import { RECEIPT_COOKIE, decodeReceipt } from "@/lib/checkout/receipt";
 import { buildWhatsappLink } from "@/lib/checkout/whatsapp";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
+import { formatDay } from "@/lib/checkout/days";
 import { ClearCart } from "@/components/storefront/clear-cart";
 import { OrderTotals } from "@/components/storefront/cart-view";
 
@@ -104,7 +105,14 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           deliveryFee={receipt.deliveryFee}
           free={receipt.freeDelivery}
           hideDelivery={receipt.method === "pickup"}
+          extras={receipt.extraFees ?? []}
         />
+        {receipt.fulfilDate && (
+          <p className="text-sm text-zinc-600">
+            {fill(receipt.method === "pickup" ? t.order.pickupDay : t.order.deliveryDay, { day: formatDay(receipt.fulfilDate) })}
+          </p>
+        )}
+        {receipt.giftMessage && <p className="text-sm text-zinc-600">{fill(t.order.giftMessage, { text: receipt.giftMessage })}</p>}
         <p className="text-sm text-zinc-600">
           {receipt.method === "delivery"
             ? fill(t.order.deliveryTo, { place: receipt.place ?? "" })

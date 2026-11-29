@@ -129,6 +129,55 @@ FEATURES only, never for product rules.**
 
 ## Storefront
 
+**Step 10 = 4 parts: 10.1 data + forms + checkout options (done), 10.2 themes +
+palettes + Shop page editor, 10.3 the shop page itself, 10.4 subdomains +
+extras + demo shops.** ("10b" is the later Restaurant mode.)
+
+- **Languages (en main; ar/fr later):** older text columns (shop name, item
+  name, description, policy…) hold the shop's DEFAULT language; each table's
+  `translations` jsonb holds the others (`{"ar": {"name": "…"}, "fr": {…},
+  "_auto": {"fr": ["name"]}}` — `_auto` = machine-translated, for a future
+  auto-translate). Newer owner texts are stored as `{en, ar, fr}` objects
+  (about/contact, details rows, In the box, badge text, gift wrap label,
+  section texts). ALWAYS read owner texts with `ownerText()`
+  (`lib/i18n/owner-text.ts`): falls back to the default language, never
+  blank. Forms edit English only for now (`withText()` keeps the others).
+  Shops: `languages` (en/ar/fr) + `default_language`; orders save
+  `customer_language`. Customer-typed text is stored exactly as typed.
+  Search: `matchesSearch()` / `normalizeSearch()` (`lib/i18n/search.ts`:
+  Arabic letter variants, tashkeel, Latin accents, Arabic digits).
+  New storefront CSS uses logical properties (ms/me/ps/pe/start/end).
+- **Content safety** (TS `lib/storefront/safety.ts` = SQL helpers): links
+  only internal paths ("/…", not "//") or https:// (`is_safe_link`); texts
+  must not contain HTML tags (`has_html_tag`: "<script", "</div>"… —
+  "<3" and "< $10" are fine); always rendered as text, never HTML.
+  Section photos only from the shop's own `shop-assets/<shop>/section-…`,
+  videos only `shop-media/<shop>/hero/…`; review_highlight only an APPROVED
+  review of the shop. Sections are saved ONLY via `save_shop_sections()`
+  (owners; `private.sections_problem` checks; max 30, known types).
+- **Shop columns (10.1):** theme (atelier|glow|pulse|menu|bloom, default
+  atelier), theme_settings, sections (null = theme defaults),
+  whatsapp_float_on, lbp_on + lbp_rate (display only "≈ … LBP"),
+  landmark_on, about_text, contact_text, gift_wrap_on/price/label,
+  gift_message_on, day_choice_on + day_today_until (hour, null = never same
+  day) + day_max_ahead. Settings pages "Gifts & checkout" and "Shop info".
+- **Items (10.1):** details rows, in_the_box, badge (new/bestseller/custom),
+  related (none/collection/picked ≤ 8, same shop only), `sale_ends_at`
+  (after it the sale price stops EVERYWHERE: storefront data, cart,
+  place_order's price check), video (upload in `shop-media/<shop>/items/
+  <product>/…` max 30 s / 15 MB, OR an Instagram/TikTok/YouTube https link;
+  `video_poster`, `video_position`), `translations`. Option values:
+  `swatch` (#RRGGBB) for colour dots + the shade finder.
+  `plan_limits.max_videos` (null = no limit).
+- **Checkout options:** place_order's `p_extras` = {gift_wrap, gift_message,
+  day, landmark, language}; each only if the shop turned it on. Gift wrap
+  with a price = an `extra_fees` line (not counted in sales). Day: today
+  (only before day_today_until, Beirut) … today + day_max_ahead; label
+  "Delivery day" / "Pickup day". Saved on the order: gift_wrap,
+  gift_message, fulfil_date, landmark, customer_language.
+- **Best sellers:** `shop_best_sellers(shop, limit)` (public): item ids only,
+  paid + pending of the last 90 days, never the numbers.
+
 - Routes: `/[slug]` (shop + products), `/[slug]/p/[productId]`,
   `/[slug]/cart`, `/[slug]/checkout`, `/[slug]/order/[orderNumber]`.
 - **All UI text lives in `lib/i18n/en.ts`** (use `t` and `fill()` from

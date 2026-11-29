@@ -186,8 +186,20 @@ begin
          delivery_fixed = 4, free_delivery_on = true, free_delivery_above = 60,
          policy_on = true, reviews_on = false, reviews_need_approval = true,
          accepting_orders = true, closed_message = null, min_order_amount = null, max_pieces = 20,
-         pickup_note = null, logo_path = null, share_image_path = null
+         pickup_note = null, logo_path = null, share_image_path = null,
+         theme = 'atelier', theme_settings = '{}', sections = null, whatsapp_float_on = true,
+         lbp_on = false, lbp_rate = null, landmark_on = false, about_text = null, contact_text = null,
+         gift_wrap_on = false, gift_wrap_price = 0, gift_wrap_label = null, gift_message_on = false,
+         day_choice_on = false, day_today_until = 14, day_max_ahead = 7,
+         languages = '{en}', default_language = 'en', translations = '{}'
    where id = v_shop;
+  update public.plan_limits set max_videos = null;
+  update public.products
+     set video_kind = null, video_path = null, video_url = null, video_poster = null, video_duration = null,
+         sale_ends_at = null, related_ids = '{}', related_mode = 'collection', badge_type = null, badge_text = null,
+         details = '[]', in_the_box = '[]'
+   where shop_id = v_shop;
+  update public.product_option_values set swatch = null where shop_id = v_shop;
 
   insert into public.shop_delivery_fees (shop_id, governorate, fee)
   select v_shop, g.name,
@@ -421,6 +433,77 @@ as $f$
     p.shop_id || '/' || p.id || '/' || p_file)
   from public.products p where p.name = p_product
 $f$;
+
+-- ---- Storefront data helpers (Step 10.1) ----
+-- SQL text: save_shop_sections for the demo shop.
+create or replace function pg_temp.sections_call(p_json text)
+returns text
+language sql
+as $f$
+  select format($s$select public.save_shop_sections((select id from public.shops where slug = 'kefada-demo'), %L::jsonb)$s$, p_json)
+$f$;
+
+-- Two sections (hero + promo banner) with the given links, photo file and text.
+create or replace function pg_temp.sections_json(p_link1 text, p_link2 text, p_photo text, p_text text)
+returns text
+language sql
+as $f$
+  select jsonb_build_array(
+    jsonb_build_object('id', 'hero-1', 'type', 'hero', 'visible', true, 'content', jsonb_build_object(
+      'headline', jsonb_build_object('en', p_text), 'button_link', p_link1,
+      'photo', (select id::text from public.shops where slug = 'kefada-demo') || '/' || p_photo)),
+    jsonb_build_object('id', 'promo-1', 'type', 'promo_banner', 'visible', false, 'content', jsonb_build_object(
+      'text', jsonb_build_object('en', 'Free gift wrap'), 'link', p_link2))
+  )::text
+$f$;
+
+-- The option types / variants of a demo item as save_product data (keeps them).
+create or replace function pg_temp.whey_like_types(p_name text)
+returns text
+language sql
+as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'values',
+    (select jsonb_agg(jsonb_build_object('key', v.id, 'id', v.id, 'value', v.value) order by v.position)
+     from public.product_option_values v where v.option_type_id = t.id)) order by t.position), '[]'::jsonb)::text
+  from public.product_option_types t join public.products p on p.id = t.product_id where p.name = p_name
+$f$;
+create or replace function pg_temp.whey_like_variants(p_name text)
+returns text
+language sql
+as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('v1', pv.value1_id, 'v2', pv.value2_id, 'stock', pv.stock, 'price', pv.price_override)), '[]'::jsonb)::text
+  from public.product_variants pv join public.products p on p.id = pv.product_id where p.name = p_name
+$f$;
+
+-- SQL text: a file in the shop-media bucket (hero/… or items/<product>/…).
+create or replace function pg_temp.media_file(p_kind text, p_product text, p_file text)
+returns text
+language sql
+as $f$
+  select format($s$insert into storage.objects (bucket_id, name) values ('shop-media', %L)$s$,
+    (select id::text from public.shops where slug = 'kefada-demo') || '/' || p_kind || '/'
+    || case when p_product is null then '' else (select id::text from public.products where name = p_product) || '/' end
+    || p_file)
+$f$;
+
+-- An order of the Building Blocks Set with order options (gift wrap, day…).
+create or replace function pg_temp.order_extras(p_extras text, p_method text default 'delivery')
+returns jsonb
+language sql
+as $f$
+  select public.place_order('kefada-demo', 'Test', '70123456', p_method,
+    case when p_method = 'delivery' then 'Beirut' end, case when p_method = 'delivery' then 'Beirut' end,
+    case when p_method = 'delivery' then 'Achrafieh' end, null, case when p_method = 'delivery' then 'Street 1' end, null, null,
+    jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'),
+                                         'variant_id', null, 'quantity', 1)),
+    true, p_extras::jsonb)
+$f$;
+
+-- A date in Beirut, N days from today, as text (YYYY-MM-DD).
+create or replace function pg_temp.beirut_day(p_offset integer)
+returns text
+language sql
+as $f$ select ((now() at time zone 'Asia/Beirut')::date + p_offset)::text $f$;
 
 -- Ids used below:
 --   00000000-0000-4000-8000-000000000001  logged-in user, member of NO shop
@@ -2230,6 +2313,387 @@ insert into sec_results (who, test, result) values
     p_setup => pg_temp.photo_row('photo-1')));
 
 -- =====================================================================
+-- P. STOREFRONT DATA (Step 10.1): plain text, safe links, sections,
+--    theme, item extras, swatches, videos, best sellers, gift options
+--   ...0002 = owner   ...0003 = staff   ...0004 = owner of ANOTHER shop
+-- =====================================================================
+insert into sec_results (who, test, result) values
+-- ---- plain text: "<3" is fine, HTML tags are not ----
+('validation', 'normal "<" texts are fine ("I <3 you", "Orders < $10")',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set about_text = '{"en": "We <3 our customers. Orders < $10 ship tomorrow."}' where slug = 'kefada-demo'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'HTML tag in an owner text refused (<script>)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set about_text = '{"en": "Hi <script>alert(1)</script>"}' where slug = 'kefada-demo'$q$, 'error', 'shops_about_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'HTML tag in a translation refused (</div>, <img>)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set translations = '{"ar": {"name": "<img src=x onerror=1>"}}' where slug = 'kefada-demo'$q$, 'error', 'shops_translations_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'translations: unknown language refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set translations = '{"de": {"name": "Laden"}}' where slug = 'kefada-demo'$q$, 'error', 'shops_translations_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'translations in Arabic + French saved (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set translations = '{"ar": {"name": "كفادا"}, "fr": {"name": "Kefada"}, "_auto": {"fr": ["name"]}}',
+         languages = '{en,ar,fr}', default_language = 'en' where slug = 'kefada-demo'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'languages: only en / ar / fr',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set languages = '{en,de}' where slug = 'kefada-demo'$q$, 'error', 'shops_languages_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'default language must be one of the offered languages',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set default_language = 'ar' where slug = 'kefada-demo'$q$, 'error', 'shops_default_language_offered',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+
+-- ---- theme + shop toggles (owners only) ----
+('owner', 'owner CAN pick a theme (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme = 'pulse' where slug = 'kefada-demo'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'unknown theme refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme = 'neon' where slug = 'kefada-demo'$q$, 'error', 'violates check constraint',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff change the theme / floating WhatsApp / gift options',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shops set theme = 'glow', whatsapp_float_on = false, gift_wrap_on = true where slug = 'kefada-demo'$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'LBP display needs a rate',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set lbp_on = true, lbp_rate = null where slug = 'kefada-demo'$q$, 'error', 'shops_lbp_needs_rate',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'gift wrap price over $1000 refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set gift_wrap_price = 1001 where slug = 'kefada-demo'$q$, 'error', 'shops_gift_wrap_price_range',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'delivery-day range over 60 days refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set day_max_ahead = 61 where slug = 'kefada-demo'$q$, 'error', 'shops_day_max_range',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('anon', 'CAN read the public shop settings (theme, gift options…) (control)',
+  pg_temp.sec_check('anon', null,
+    $q$select theme, sections, gift_wrap_on, gift_wrap_price, languages, about_text from public.shops where slug = 'kefada-demo'$q$, 'rows')),
+
+-- ---- page sections: owners only, safe content only ----
+('owner', 'save page sections (safe links, own photo) (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call(pg_temp.sections_json('/toys', 'https://instagram.com/kefada', 'section-abc.webp', 'Big sale <3'))
+    || $q$; select 1 from public.shops where slug = 'kefada-demo' and jsonb_array_length(sections) = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'section link javascript: refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call(pg_temp.sections_json('javascript:alert(1)', 'https://x.com', 'section-abc.webp', 'Hi')),
+    'error', 'Links must be',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'section link http:// refused (https only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call(pg_temp.sections_json('/toys', 'http://example.com', 'section-abc.webp', 'Hi')),
+    'error', 'Links must be',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'section link data: / //other-site refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call(pg_temp.sections_json('//evil.com', 'data:text/html,hi', 'section-abc.webp', 'Hi')),
+    'error', 'Links must be',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'section photo from ANOTHER shop''s folder refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call(replace(pg_temp.sections_json('/toys', 'https://x.com', 'section-abc.webp', 'Hi'),
+      (select id::text from public.shops where slug = 'kefada-demo'), '11111111-1111-4111-8111-111111111111')),
+    'error', 'Photos must be uploaded',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'HTML in a section text refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call(pg_temp.sections_json('/toys', 'https://x.com', 'section-abc.webp', '<a href=x>click</a>')),
+    'error', 'HTML',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'unknown section type refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call('[{"id": "x1", "type": "iframe", "visible": true, "content": {}}]'),
+    'error', 'Unknown or broken section',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'more than 30 sections refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call((select jsonb_agg(jsonb_build_object('id', 's' || g, 'type', 'steps', 'visible', true, 'content', '{}'::jsonb))::text
+                           from generate_series(1, 31) g)),
+    'error', 'at most 30 sections',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'two sections with the same id refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call('[{"id": "a", "type": "steps", "visible": true, "content": {}}, {"id": "a", "type": "about", "visible": true, "content": {}}]'),
+    'error', 'same id',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'review highlight: a review that isn''t approved is refused (no fake reviews)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.sections_call('[{"id": "r1", "type": "review_highlight", "visible": true, "content": {"review_id": "11111111-1111-4111-8111-111111111111"}}]'),
+    'error', 'approved reviews',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff save page sections',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.sections_call('[]'), 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('other owner', 'save ANOTHER shop''s page sections',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    pg_temp.sections_call('[]'), 'denied', p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('owner', 'change sections directly (skipping the checks)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set sections = '[]' where slug = 'kefada-demo'$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('anon', 'save page sections',
+  pg_temp.sec_check('anon', null, pg_temp.sections_call('[]'), 'denied')),
+
+-- ---- item extras ----
+('staff', 'staff CAN save details rows, In the box and a badge (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.save_call('null', '{"name": "Perfume", "price": 40, "badge_type": "custom", "badge_text": {"en": "Limited"},
+       "details": [{"label": {"en": "Top notes"}, "value": {"en": "Bergamot, pink pepper"}}],
+       "in_the_box": [{"en": "50 ml bottle"}, {"en": "Gift box"}]}')
+    || $q$; select 1 from public.products where name = 'Perfume' and jsonb_array_length(details) = 1
+          and jsonb_array_length(in_the_box) = 2 and badge_text ->> 'en' = 'Limited'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'more than 20 details rows refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.save_call('null', (select jsonb_build_object('name', 'X', 'price', 1, 'details',
+       jsonb_agg(jsonb_build_object('label', jsonb_build_object('en', 'L' || g), 'value', jsonb_build_object('en', 'V'))))::text
+       from generate_series(1, 21) g)), 'error', 'products_details_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'HTML in a details row refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.save_call('null', '{"name": "X", "price": 1, "details": [{"label": {"en": "Size"}, "value": {"en": "<iframe src=x>"}}]}'),
+    'error', 'products_details_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'custom badge without text refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.save_call('null', '{"name": "X", "price": 1, "badge_type": "custom"}'), 'error', 'products_custom_badge_needs_text',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'related items: other shops'' items and the item itself are dropped',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.save_product((select id from public.shops where slug = 'kefada-demo'),
+         (select id from public.products where name = 'Cotton T-Shirt'),
+         jsonb_build_object('name', 'Cotton T-Shirt', 'price', 12, 'sale_price', 10, 'related_mode', 'picked',
+           'related_ids', jsonb_build_array((select id from public.products where name = 'Cotton T-Shirt'),
+                                            (select id from public.products where name = 'Other shop item'),
+                                            (select id from public.products where name = 'Building Blocks Set')),
+           'types', pg_temp.whey_like_types('Cotton T-Shirt')::jsonb,
+           'variants', pg_temp.whey_like_variants('Cotton T-Shirt')::jsonb));
+       select 1 from public.products where name = 'Cotton T-Shirt'
+          and related_ids = array[(select id from public.products where name = 'Building Blocks Set')]$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.add_other_shop_owner();
+      insert into public.products (shop_id, name, price) select id, 'Other shop item', 5 from public.shops where slug = 'other-test-shop'$q$)),
+('validation', 'more than 8 related items refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.save_call('null', format('{"name": "X", "price": 1, "related_ids": %s}',
+      (select jsonb_agg(gen_random_uuid())::text from generate_series(1, 9)))), 'error', 'at most 8 related',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'swatch colour saved on an option value',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.product_option_values set swatch = '#B03A6E' where value = 'Red'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'swatch that is not #RRGGBB refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.product_option_values set swatch = 'red' where value = 'Red'$q$, 'error', 'violates check constraint',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('anon', 'CAN read swatches of a visible item (control)',
+  pg_temp.sec_check('anon', null, $q$select swatch from public.product_option_values where value = 'Red' and swatch is not null$q$, 'rows',
+    p_setup => $q$update public.product_option_values set swatch = '#B03A6E' where value = 'Red'$q$)),
+
+-- ---- item video ----
+('staff', 'video link (YouTube) accepted',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'link', video_url = 'https://youtu.be/dQw4w9WgXcQ' where name = 'Building Blocks Set'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'video links: Instagram Reel + TikTok accepted',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'link', video_url = 'https://www.instagram.com/reel/C9abcdEFgh1/' where name = 'Building Blocks Set';
+       update public.products set video_kind = 'link', video_url = 'https://www.tiktok.com/@kefada.lb/video/7301234567890123456' where name = 'Kids Hoodie'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'video link from another site refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'link', video_url = 'https://vimeo.com/123456' where name = 'Building Blocks Set'$q$,
+    'error', 'products_video_link', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'video link javascript: / http:// refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'link', video_url = 'http://youtu.be/dQw4w9WgXcQ' where name = 'Building Blocks Set'$q$,
+    'error', 'products_video_link', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'video link javascript: refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'link', video_url = 'javascript:alert(1)' where name = 'Building Blocks Set'$q$,
+    'error', 'products_video_link', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'uploaded video in the item''s own folder (20 s) accepted',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4', video_duration = 20
+       where name = 'Building Blocks Set'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'uploaded video over 30 seconds refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4', video_duration = 31
+       where name = 'Building Blocks Set'$q$, 'error', 'products_video_upload',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'uploaded video in ANOTHER shop''s folder refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'upload', video_path = '11111111-1111-4111-8111-111111111111/items/' || id || '/vid-1.mp4', video_duration = 10
+       where name = 'Building Blocks Set'$q$, 'error', 'products_video_upload',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'plan video limit (1): a second video refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = 'link', video_url = 'https://youtu.be/dQw4w9WgXcQ' where name = 'Kids Hoodie'$q$,
+    'error', 'allows 1 videos',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      update public.plan_limits set max_videos = 1;
+      update public.products set video_kind = 'link', video_url = 'https://youtu.be/dQw4w9WgXcQ' where name = 'Building Blocks Set'$q$)),
+('owner', 'owner changes the video limit',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.plan_limits set max_videos = 100$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+
+-- ---- storage: shop-media + section photos ----
+('config', 'bucket shop-media: public read, 15 MB, videos + poster images only',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from storage.buckets where id = 'shop-media' and public and file_size_limit = 15728640
+       and allowed_mime_types @> array['video/mp4', 'video/quicktime', 'video/webm', 'image/jpeg', 'image/webp', 'image/png']
+       and cardinality(allowed_mime_types) = 6$q$, 'rows')),
+('staff', 'staff CAN upload an item video into the item''s folder (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.mp4'), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('other owner', 'upload a video into ANOTHER shop''s item folder',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.mp4'), 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('anon', 'upload a video',
+  pg_temp.sec_check('anon', null, pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.mp4'), 'denied')),
+('staff', 'staff upload a HERO video (owners only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.media_file('hero', null, 'hero-1.mp4'), 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'owner CAN upload a hero video (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.media_file('hero', null, 'hero-1.mp4'), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'upload a file with a bad name into shop-media (.exe)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.exe'), 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'owner CAN upload a section photo (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.asset_insert('section-abc.webp'), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff upload a section photo',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.asset_insert('section-abc.webp'), 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+
+-- ---- best sellers (public: which items, never how many) ----
+('anon', 'best sellers: a pending order counts',
+  pg_temp.sec_check('anon', null,
+    format($q$select 1 from public.shop_best_sellers(%L) b where b.product_id = (select id from public.products where name = 'Building Blocks Set')$q$,
+      (select id from public.shops where slug = 'kefada-demo')), 'rows',
+    p_setup => $q$select pg_temp.demo_order(); update public.orders set status = 'pending' where id = pg_temp.last_order_id()$q$)),
+('anon', 'best sellers: unconfirmed / cancelled orders don''t count',
+  pg_temp.sec_check('anon', null,
+    format($q$select * from public.shop_best_sellers(%L)$q$, (select id from public.shops where slug = 'kefada-demo')), 'empty',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.demo_order('Whey Protein 1kg', 1, p_variant => 'Chocolate');
+      update public.orders set status = 'cancelled', cancel_reason = 'x' where id = pg_temp.last_order_id()$q$)),
+('database', 'best sellers return only the item, never a number',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from pg_proc p where p.proname = 'shop_best_sellers' and p.proargnames @> array['product_id']
+       and cardinality(p.proallargtypes) = 3$q$, 'rows')),
+
+-- ---- place_order: gift options, day, landmark, language, sale end ----
+('place_order', 'gift wrap when the shop doesn''t offer it: refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_extras('{"gift_wrap": true}')$q$, 'error', 'doesn''t offer gift wrap')),
+('place_order', 'gift wrap $2: added as an extra fee line, in the total',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_extras('{"gift_wrap": true}');
+       select 1 from public.orders where id = pg_temp.last_order_id()
+         and gift_wrap and total = subtotal + delivery_fee + 2
+         and extra_fees = '[{"label": "Gift wrap", "amount": 2}]'::jsonb$q$, 'rows',
+    p_setup => $q$update public.shops set gift_wrap_on = true, gift_wrap_price = 2 where slug = 'kefada-demo'$q$)),
+('place_order', 'free gift wrap: no fee line',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_extras('{"gift_wrap": true}');
+       select 1 from public.orders where id = pg_temp.last_order_id() and gift_wrap and extra_fees = '[]'::jsonb
+         and total = subtotal + delivery_fee$q$, 'rows',
+    p_setup => $q$update public.shops set gift_wrap_on = true, gift_wrap_price = 0 where slug = 'kefada-demo'$q$)),
+('place_order', 'gift message when not offered: refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_extras('{"gift_message": "Happy birthday!"}')$q$, 'error', 'doesn''t offer gift messages')),
+('place_order', 'gift message over 140 characters refused',
+  pg_temp.sec_check(null, null, format($q$select pg_temp.order_extras(%L)$q$, jsonb_build_object('gift_message', repeat('a', 141))),
+    'error', 'gift message is too long',
+    p_setup => $q$update public.shops set gift_message_on = true where slug = 'kefada-demo'$q$)),
+('place_order', 'gift message saved exactly as typed (Arabic too)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_extras('{"gift_message": "عيد ميلاد سعيد يا Rana!"}');
+       select 1 from public.orders where id = pg_temp.last_order_id() and gift_message = 'عيد ميلاد سعيد يا Rana!'$q$, 'rows',
+    p_setup => $q$update public.shops set gift_message_on = true where slug = 'kefada-demo'$q$)),
+('place_order', 'delivery day on: no day chosen refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_extras('{}')$q$, 'error', 'Please choose a delivery day',
+    p_setup => $q$update public.shops set day_choice_on = true where slug = 'kefada-demo'$q$)),
+('place_order', 'pickup: the message says "pickup day"',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_extras('{}', 'pickup')$q$, 'error', 'Please choose a pickup day',
+    p_setup => $q$update public.shops set day_choice_on = true, pickup_on = true where slug = 'kefada-demo'$q$)),
+('place_order', 'a day in the past refused',
+  pg_temp.sec_check(null, null, format($q$select pg_temp.order_extras(%L)$q$, jsonb_build_object('day', pg_temp.beirut_day(-1))),
+    'error', 'between today and the next',
+    p_setup => $q$update public.shops set day_choice_on = true where slug = 'kefada-demo'$q$)),
+('place_order', 'a day further than allowed (7) refused',
+  pg_temp.sec_check(null, null, format($q$select pg_temp.order_extras(%L)$q$, jsonb_build_object('day', pg_temp.beirut_day(8))),
+    'error', 'between today and the next',
+    p_setup => $q$update public.shops set day_choice_on = true where slug = 'kefada-demo'$q$)),
+('place_order', '"today" when the shop never does same-day: refused',
+  pg_temp.sec_check(null, null, format($q$select pg_temp.order_extras(%L)$q$, jsonb_build_object('day', pg_temp.beirut_day(0))),
+    'error', 'Same-day delivery is not available',
+    p_setup => $q$update public.shops set day_choice_on = true, day_today_until = null where slug = 'kefada-demo'$q$)),
+('place_order', '"today" allowed until midnight (24): accepted',
+  pg_temp.sec_check(null, null,
+    format($q$select pg_temp.order_extras(%L); select 1 from public.orders where id = pg_temp.last_order_id() and fulfil_date = %L::date$q$,
+      jsonb_build_object('day', pg_temp.beirut_day(0)), pg_temp.beirut_day(0)), 'rows',
+    p_setup => $q$update public.shops set day_choice_on = true, day_today_until = 24 where slug = 'kefada-demo'$q$)),
+('place_order', 'tomorrow saved as the delivery day',
+  pg_temp.sec_check(null, null,
+    format($q$select pg_temp.order_extras(%L); select 1 from public.orders where id = pg_temp.last_order_id() and fulfil_date = %L::date$q$,
+      jsonb_build_object('day', pg_temp.beirut_day(1)), pg_temp.beirut_day(1)), 'rows',
+    p_setup => $q$update public.shops set day_choice_on = true where slug = 'kefada-demo'$q$)),
+('place_order', 'landmark saved when the shop asks for it',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_extras('{"landmark": "Near the blue pharmacy"}');
+       select 1 from public.orders where id = pg_temp.last_order_id() and landmark = 'Near the blue pharmacy'$q$, 'rows',
+    p_setup => $q$update public.shops set landmark_on = true where slug = 'kefada-demo'$q$)),
+('place_order', 'landmark ignored when the shop doesn''t ask for it',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_extras('{"landmark": "Near the blue pharmacy"}');
+       select 1 from public.orders where id = pg_temp.last_order_id() and landmark is null$q$, 'rows')),
+('place_order', 'the customer''s language is saved (offered language)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_extras('{"language": "ar"}');
+       select 1 from public.orders where id = pg_temp.last_order_id() and customer_language = 'ar'$q$, 'rows',
+    p_setup => $q$update public.shops set languages = '{en,ar}' where slug = 'kefada-demo'$q$)),
+('place_order', 'a language the shop doesn''t offer falls back to the default',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_extras('{"language": "fr"}');
+       select 1 from public.orders where id = pg_temp.last_order_id() and customer_language = 'en'$q$, 'rows')),
+('place_order', 'sale ended: the normal price is charged (and checked)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (pg_temp.order_with(jsonb_build_array(jsonb_build_object(
+         'product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+         'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id
+                        where p.name = 'Cotton T-Shirt' and v.label = '4Y'),
+         'quantity', 1, 'expected_price', 10))) ->> 'error') = 'prices'$q$, 'rows',
+    p_setup => $q$update public.products set sale_ends_at = now() - interval '1 minute' where name = 'Cotton T-Shirt'$q$)),
+('place_order', 'sale still running: the sale price is charged (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (pg_temp.order_with(jsonb_build_array(jsonb_build_object(
+         'product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+         'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id
+                        where p.name = 'Cotton T-Shirt' and v.label = '4Y'),
+         'quantity', 1, 'expected_price', 10))) ->> 'ok')::boolean$q$, 'rows',
+    p_setup => $q$update public.products set sale_ends_at = now() + interval '1 day' where name = 'Cotton T-Shirt'$q$));
+
+-- =====================================================================
 -- G. CONFIGURATION checks (run as admin; each must find 0 problems)
 -- =====================================================================
 insert into sec_results (who, test, result) values
@@ -2243,11 +2707,12 @@ insert into sec_results (who, test, result) values
 -- (trigger / event-trigger functions are skipped: they can't be called
 --  directly, only by the database itself — e.g. Supabase's own
 --  rls_auto_enable() behind the "auto-enable RLS" setting)
-('config', 'anon can run NO public function at all',
+('config', 'anon can run NO public function except shop_best_sellers',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'public'::regnamespace
        and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
-       and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),
+       and has_function_privilege('anon', p.oid, 'EXECUTE')
+       and p.proname not in ('shop_best_sellers')$q$, 'empty')),
 ('config', 'logged-in users can run only the allowed public functions',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'public'::regnamespace
@@ -2258,7 +2723,8 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'save_product', 'set_value_photos', 'change_stock', 'product_buyers')$q$, 'empty')),
+                             'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
+                             'save_shop_sections', 'shop_best_sellers')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),

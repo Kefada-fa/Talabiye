@@ -58,7 +58,7 @@ export function InventoryList({ data }: { data: InventoryData }) {
       if (expiring && expiryState(it.expiryDate, data.today) === null) return false;
       return true;
     });
-    const price = (it: InvItem) => it.salePrice ?? it.price;
+    const price = (it: InvItem) => (it.saleActive ? it.salePrice : null) ?? it.price;
     const sorters: Record<Sort, (a: InvItem, b: InvItem) => number> = {
       newest: (a, b) => b.createdAt.localeCompare(a.createdAt),
       name: (a, b) => a.name.localeCompare(b.name),
@@ -217,7 +217,7 @@ function ItemCard({ item, data, onQuick }: { item: InvItem; data: InventoryData;
   const status = stockStatus(item, data.lowStockAt);
   const totals = stockTotals(item);
   const expiry = expiryState(item.expiryDate, data.today);
-  const onSale = item.salePrice !== null;
+  const onSale = item.saleActive;
 
   return (
     <li className="flex flex-col overflow-hidden rounded-bo-card border border-bo-border bg-bo-card">
@@ -248,7 +248,7 @@ function ItemCard({ item, data, onQuick }: { item: InvItem; data: InventoryData;
           <p className="line-clamp-2 text-sm font-semibold text-bo-ink group-hover:underline">{item.name}</p>
           <p className="text-xs text-bo-muted">{item.code ?? inv.noCode}</p>
           <p className="mt-auto flex flex-wrap items-baseline gap-x-1.5 pt-1 text-sm font-semibold">
-            {formatPrice(item.salePrice ?? item.price)}
+            {formatPrice((onSale ? item.salePrice : null) ?? item.price)}
             {onSale && <span className="text-xs font-normal text-bo-muted line-through">{formatPrice(item.price)}</span>}
           </p>
           <p className="text-xs text-bo-muted">
