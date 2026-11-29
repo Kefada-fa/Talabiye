@@ -1,5 +1,7 @@
 // Shape of everything the Settings page shows. Safe for client code.
 import type { Lang, Localized } from "@/lib/i18n/owner-text";
+import type { ThemeId } from "@/lib/storefront/themes";
+import type { ThemeSettings } from "@/lib/storefront/theme-settings";
 
 export type CatalogLabel = {
   id: string;
@@ -21,8 +23,9 @@ export type ShopSettings = {
   whatsapp: string | null;
   instagram: string | null;
   facebook: string | null;
-  primaryColor: string | null;
-  accentColor: string | null;
+  theme: ThemeId;
+  themeSettings: ThemeSettings;
+  sections: unknown; // raw saved list (null = theme defaults); read with readSections()
   logoPath: string | null;
   logoUrl: string | null;
   // link preview

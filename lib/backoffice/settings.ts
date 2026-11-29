@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { shopAssetUrl } from "@/lib/storefront/photos";
 import type { CatalogLabel, ShopSettings } from "@/lib/settings/types";
 import { isLang, type Localized } from "@/lib/i18n/owner-text";
+import { DEFAULT_THEME, isThemeId } from "@/lib/storefront/themes";
+import { parseThemeSettings } from "@/lib/storefront/theme-settings";
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
@@ -16,7 +18,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     supabase
       .from("shops")
       .select(
-        "id, slug, name, tagline, hero_text, whatsapp_number, instagram, facebook, primary_color, accent_color, " +
+        "id, slug, name, tagline, hero_text, whatsapp_number, instagram, facebook, theme, theme_settings, sections, " +
           "logo_path, logo_url, description, share_image_path, accepting_orders, closed_message, min_order_amount, " +
           "max_pieces, delivery_on, delivery_mode, delivery_fixed, free_delivery_on, free_delivery_above, " +
           "delivery_note, pickup_on, pickup_note, description_on, low_stock_at, policy_on, policy_text, " +
@@ -78,8 +80,9 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     whatsapp: (s.whatsapp_number as string | null) ?? null,
     instagram: (s.instagram as string | null) ?? null,
     facebook: (s.facebook as string | null) ?? null,
-    primaryColor: (s.primary_color as string | null) ?? null,
-    accentColor: (s.accent_color as string | null) ?? null,
+    theme: isThemeId(s.theme) ? s.theme : DEFAULT_THEME,
+    themeSettings: parseThemeSettings(s.theme_settings),
+    sections: s.sections ?? null,
     logoPath,
     logoUrl: shopAssetUrl(logoPath) ?? ((s.logo_url as string | null) || null),
     description: (s.description as string | null) ?? null,

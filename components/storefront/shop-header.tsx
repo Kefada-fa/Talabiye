@@ -1,9 +1,11 @@
 import Link from "next/link";
+import type { Lang } from "@/lib/i18n/owner-text";
 import type { StoreShop } from "@/lib/storefront/types";
 import { CartLink } from "./cart-link";
+import { LanguageSwitcher } from "./language-switcher";
 
 /** The shop's own name + logo (not the platform's), with the cart button. */
-export function ShopHeader({ shop }: { shop: StoreShop }) {
+export function ShopHeader({ shop, lang }: { shop: StoreShop; lang: Lang }) {
   return (
     <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between gap-3 px-4">
@@ -21,7 +23,11 @@ export function ShopHeader({ shop }: { shop: StoreShop }) {
           )}
           <span className="truncate text-lg font-semibold text-zinc-900">{shop.name}</span>
         </Link>
-        <CartLink slug={shop.slug} />
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Hidden while the shop offers only one language. */}
+          <LanguageSwitcher slug={shop.slug} languages={shop.languages} current={lang} />
+          <CartLink slug={shop.slug} />
+        </div>
       </div>
     </header>
   );

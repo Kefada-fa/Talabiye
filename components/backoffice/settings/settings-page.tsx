@@ -3,6 +3,9 @@
 import { t } from "@/lib/i18n";
 import type { SettingsSectionSlug } from "@/lib/settings/sections";
 import type { ShopSettings } from "@/lib/settings/types";
+import type { DesignData } from "@/lib/backoffice/design";
+import { ThemeSection } from "./theme-section";
+import { PageSectionsEditor } from "./page-sections";
 import { AccountSection } from "./account-section";
 import { Note, SettingsProvider } from "./kit";
 import { CatalogListsSection, PresetsSection } from "./list-sections";
@@ -20,7 +23,9 @@ import {
 
 const s = t.backoffice.settings;
 
-const VIEWS: Record<Exclude<SettingsSectionSlug, "account">, React.ComponentType<{ settings: ShopSettings }>> = {
+const VIEWS: Record<Exclude<SettingsSectionSlug, "account">, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
+  theme: ThemeSection,
+  "page-sections": PageSectionsEditor,
   profile: ProfileSection,
   "link-preview": LinkPreviewSection,
   ordering: OrderingSection,
@@ -44,11 +49,13 @@ export function SettingsSectionView({
   settings,
   readOnly,
   email,
+  design,
 }: {
   section: SettingsSectionSlug;
   settings: ShopSettings;
   readOnly: boolean;
   email: string | null;
+  design?: DesignData;
 }) {
   if (section === "account") return <AccountSection email={email} />;
   const View = VIEWS[section];
@@ -56,7 +63,7 @@ export function SettingsSectionView({
     <SettingsProvider readOnly={readOnly}>
       <div className="flex flex-col gap-4">
         {readOnly && <Note tone="warning">{s.readOnly}</Note>}
-        <View settings={settings} />
+        <View settings={settings} design={design} />
       </div>
     </SettingsProvider>
   );

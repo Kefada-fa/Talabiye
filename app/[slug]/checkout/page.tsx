@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { createFormToken } from "@/lib/checkout/form-token";
 import Link from "next/link";
 import { getDeliveryAreas, getShopBySlug } from "@/lib/storefront/data";
+import { getShopLanguage } from "@/lib/storefront/shop-language-server";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { CheckoutForm } from "@/components/storefront/checkout-form";
 
@@ -47,5 +48,6 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   await connection();
   const formToken = createFormToken();
 
-  return <CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} />;
+  const language = await getShopLanguage(shop);
+  return <CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} />;
 }

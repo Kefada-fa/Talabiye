@@ -3,6 +3,8 @@ import { cache } from "react";
 import { createPublicClient } from "@/lib/supabase/public";
 import { DEFAULT_FOCUS } from "@/components/photo/focused-photo";
 import { isLang, type Localized } from "@/lib/i18n/owner-text";
+import { DEFAULT_THEME, isThemeId } from "./themes";
+import { parseThemeSettings } from "./theme-settings";
 import { photoUrl, shopAssetUrl } from "./photos";
 import type {
   DeliveryArea,
@@ -38,7 +40,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "delivery_fixed, free_delivery_on, free_delivery_above, delivery_note, description_on, " +
         "policy_on, policy_text, low_stock_at, hero_text, tagline, pickup_note, logo_path, share_image_path, " +
         "accepting_orders, closed_message, min_order_amount, max_pieces, instagram, facebook, " +
-        "primary_color, accent_color, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
+        "theme, theme_settings, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
         "languages, default_language",
     )
@@ -90,8 +92,8 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     lbpRate: s.lbp_on && s.lbp_rate ? Number(s.lbp_rate) : null,
     languages: ((s.languages as string[] | null) ?? ["en"]).filter(isLang),
     defaultLanguage: isLang(s.default_language) ? s.default_language : "en",
-    primaryColor: (s.primary_color as string | null) ?? null,
-    accentColor: (s.accent_color as string | null) ?? null,
+    theme: isThemeId(s.theme) ? s.theme : DEFAULT_THEME,
+    themeSettings: parseThemeSettings(s.theme_settings),
   };
 });
 

@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { brand } from "@/config/brand";
 import { saveProfileAction } from "@/app/dashboard/settings/actions";
-import { fill, t } from "@/lib/i18n";
-import { contrastRatio, MIN_CONTRAST } from "@/lib/settings/contrast";
+import { t } from "@/lib/i18n";
 import type { ShopSettings } from "@/lib/settings/types";
-import { HEX_RE, validateProfile } from "@/lib/settings/validate";
+import { validateProfile } from "@/lib/settings/validate";
+import { SETTINGS_BASE } from "@/lib/settings/sections";
+import Link from "next/link";
 import { ImagePicker, saveImageChoice, type ImageChoice } from "./image-picker";
 import { Field, inputClass, Note, SectionCard, secondaryButton, TextField, useReadOnly, useSection } from "./kit";
 
@@ -28,8 +29,6 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
     whatsapp: localPhone(settings.whatsapp),
     instagram: settings.instagram ?? "",
     facebook: settings.facebook ?? "",
-    primaryColor: settings.primaryColor ?? "",
-    accentColor: settings.accentColor ?? "",
   });
   const [logo, setLogo] = useState<ImageChoice>({ kind: "keep" });
   const [copied, setCopied] = useState(false);
@@ -104,94 +103,11 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
         readOnly={readOnly}
       />
 
-      <div className="flex flex-col gap-4">
-        <span className="text-sm font-semibold text-bo-ink">{p.colors}</span>
-        <div className="grid gap-5 md:grid-cols-2">
-          <ColorField label={p.primary} value={v.primaryColor} fallback={brand.colors.primary} error={e.primaryColor} onChange={(x) => sec.update("primaryColor", x)} />
-          <ColorField label={p.accent} value={v.accentColor} fallback={brand.colors.accent} error={e.accentColor} onChange={(x) => sec.update("accentColor", x)} />
-        </div>
-        <ColorPreview
-          name={v.name || settings.name}
-          logoInitial={(v.name || settings.name).trim().charAt(0).toUpperCase()}
-          primary={HEX_RE.test(v.primaryColor) ? v.primaryColor : brand.colors.primary}
-          accent={HEX_RE.test(v.accentColor) ? v.accentColor : brand.colors.accent}
-        />
-      </div>
+      {/* Colours moved to Settings → Theme & colours (one place for colours). */}
+      <Note>
+        {p.colorsMoved}{" "}
+        <Link href={`${SETTINGS_BASE}/theme`} className="font-semibold text-bo-accent underline">{p.colorsMovedLink}</Link>
+      </Note>
     </SectionCard>
-  );
-}
-
-function ColorField({
-  label,
-  value,
-  fallback,
-  error,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  fallback: string;
-  error?: string;
-  onChange: (v: string) => void;
-}) {
-  const shown = HEX_RE.test(value) ? value : fallback;
-  const ratio = contrastRatio(shown, "#FFFFFF");
-  const id = `color-${label.replace(/\W+/g, "-").toLowerCase()}`;
-  return (
-    <div className="flex flex-col gap-2">
-      <Field label={label} hint={p.colorHint} error={error} htmlFor={id}>
-        <div className="flex gap-2">
-          <input
-            type="color"
-            aria-label={label}
-            value={shown.toLowerCase()}
-            onChange={(e) => onChange(e.target.value.toUpperCase())}
-            className="h-11 w-14 shrink-0 cursor-pointer rounded-xl border border-bo-border bg-white p-1"
-          />
-          <input
-            id={id}
-            value={value}
-            placeholder={fallback}
-            maxLength={7}
-            onChange={(e) => onChange(e.target.value.trim())}
-            aria-invalid={!!error}
-            className={`${inputClass} font-mono uppercase`}
-          />
-          {value && (
-            <button type="button" onClick={() => onChange("")} className={secondaryButton}>
-              {p.resetColor}
-            </button>
-          )}
-        </div>
-      </Field>
-      {ratio !== null && ratio < MIN_CONTRAST && (
-        <Note tone="warning">{fill(p.contrastWarning, { ratio: ratio.toFixed(1) })}</Note>
-      )}
-    </div>
-  );
-}
-
-/** Mini preview: a shop header and a button in the chosen colors. */
-function ColorPreview({ name, logoInitial, primary, accent }: { name: string; logoInitial: string; primary: string; accent: string }) {
-  return (
-    <div aria-label={p.preview} className="overflow-hidden rounded-xl border border-bo-border bg-zinc-50">
-      <p className="border-b border-bo-border bg-white px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-bo-muted">
-        {p.preview}
-      </p>
-      <div className="flex items-center gap-3 border-b border-zinc-200 bg-white px-4 py-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-full text-base font-bold text-white" style={{ backgroundColor: primary }}>
-          {logoInitial || "?"}
-        </span>
-        <span className="truncate font-semibold text-zinc-900">{name}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-3 p-4">
-        <span className="rounded-full px-2.5 py-1 text-xs font-semibold text-white" style={{ backgroundColor: accent }}>
-          {p.previewSale}
-        </span>
-        <span className="rounded-full px-5 py-2.5 text-sm font-semibold text-white" style={{ backgroundColor: primary }}>
-          {p.previewButton}
-        </span>
-      </div>
-    </div>
   );
 }

@@ -1,5 +1,7 @@
 import type { PhotoFocus } from "@/components/photo/focused-photo";
 import type { Lang, Localized } from "@/lib/i18n/owner-text";
+import type { ThemeId } from "@/lib/storefront/themes";
+import type { ThemeSettings } from "@/lib/storefront/theme-settings";
 
 // Shapes of the public catalog data used by the storefront.
 // Safe to import from both server and client code.
@@ -46,8 +48,8 @@ export type StoreShop = {
   lbpRate: number | null; // null = don't show LBP
   languages: Lang[];
   defaultLanguage: Lang;
-  primaryColor: string | null; // shop's own colors (null = platform colors)
-  accentColor: string | null;
+  theme: ThemeId; // Step 10.2
+  themeSettings: ThemeSettings; // palette / custom colours
 };
 
 export type StoreOptionValue = { id: string; value: string };

@@ -1,8 +1,12 @@
 import { Suspense } from "react";
 import { brand } from "@/config/brand";
 import { fill, t } from "@/lib/i18n";
-import { contrastRatio } from "@/lib/settings/contrast";
+import { HEX, paletteCss, readableShade, textOn } from "@/lib/storefront/palette";
 import { getShopBySlug } from "@/lib/storefront/data";
+import { resolveShopPalette } from "@/lib/storefront/theme-settings";
+import { currentThemePreview, type ThemePreview } from "@/lib/storefront/theme-preview";
+import { getShopLanguage } from "@/lib/storefront/shop-language-server";
+import { themeOf } from "@/lib/storefront/themes";
 import type { StoreShop } from "@/lib/storefront/types";
 import { ShopHeader, ShopHeaderSkeleton } from "@/components/storefront/shop-header";
 
@@ -31,32 +35,45 @@ async function HeaderLoader({ params }: { params: LayoutProps<"/[slug]">["params
   const { slug } = await params;
   const shop = await getShopBySlug(slug);
   // Unknown shop: no header; the page itself shows the friendly 404.
-  return shop ? (
+  if (!shop) return null;
+  const [preview, lang] = await Promise.all([currentThemePreview(shop.id), getShopLanguage(shop)]);
+  return (
     <>
-      <ShopColors shop={shop} />
-      <ShopHeader shop={shop} />
+      <ShopColors shop={shop} preview={preview} />
+      {preview && <PreviewBanner slug={shop.slug} preview={preview} />}
+      <ShopHeader shop={shop} lang={lang} />
     </>
-  ) : null;
+  );
 }
 
-const HEX = /^#[0-9A-Fa-f]{6}$/;
-
 /**
- * The shop's own colors (Settings → Shop profile) replace the platform's
- * on this shop's pages. Text on the main color is white or near-black,
- * whichever is easier to read. Colors are checked (#RRGGBB) by the
- * database and again here, so nothing else can get into the CSS.
+ * The shop's palette (Settings → Theme & colours), or the owner's private
+ * "Try on my shop" preview:
+ *   --sf-* = all the colour tokens (the new shop page, 10.3);
+ *   --brand-* = what today's simple page uses, on its light background —
+ *     always a readable shade (never unreadable text).
+ * Colours are #RRGGBB only (checked), so nothing else can reach the CSS.
  */
-function ShopColors({ shop }: { shop: StoreShop }) {
-  const primary = shop.primaryColor && HEX.test(shop.primaryColor) ? shop.primaryColor : null;
-  const accent = shop.accentColor && HEX.test(shop.accentColor) ? shop.accentColor : null;
-  if (!primary && !accent) return null;
+function ShopColors({ shop, preview }: { shop: StoreShop; preview: ThemePreview | null }) {
+  const theme = preview?.theme ?? shop.theme;
+  const { palette } = resolveShopPalette(theme, preview?.settings ?? shop.themeSettings);
+  const primary = readableShade(palette.accent, ["#FFFFFF", "#FAFAFA"]);
+  const accent = readableShade(palette.accent2, ["#FFFFFF", "#FAFAFA"]);
+  if (![primary, accent].every((c) => HEX.test(c))) return null;
+  const css =
+    `html { ${paletteCss(palette)} ` +
+    `--brand-primary: ${primary} !important; --brand-on-primary: ${textOn(primary)} !important; --brand-accent: ${accent} !important; }`;
+  return <style>{css}</style>;
+}
 
-  const vars: string[] = [];
-  if (primary) {
-    const onPrimary = (contrastRatio(primary, "#FFFFFF") ?? 21) >= (contrastRatio(primary, "#111111") ?? 0) ? "#FFFFFF" : "#111111";
-    vars.push(`--brand-primary: ${primary} !important;`, `--brand-on-primary: ${onPrimary} !important;`);
-  }
-  if (accent) vars.push(`--brand-accent: ${accent} !important;`);
-  return <style>{`html { ${vars.join(" ")} }`}</style>;
+function PreviewBanner({ slug, preview }: { slug: string; preview: ThemePreview }) {
+  return (
+    <div role="status" className="bg-zinc-900 px-4 py-2 text-center text-sm text-white">
+      {fill(t.shop.previewBanner, { theme: themeOf(preview.theme).name })}{" "}
+      {/* A plain link: it goes to a route that clears the preview cookie. */}
+      <a href={`/${slug}/try/end`} className="inline-flex min-h-11 items-center font-semibold underline">
+        {t.shop.previewEnd}
+      </a>
+    </div>
+  );
 }

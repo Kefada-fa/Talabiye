@@ -130,7 +130,7 @@ FEATURES only, never for product rules.**
 ## Storefront
 
 **Step 10 = 4 parts: 10.1 data + forms + checkout options (done), 10.2 themes +
-palettes + Shop page editor, 10.3 the shop page itself, 10.4 subdomains +
+palettes + Shop page editor (done), 10.3 the shop page itself, 10.4 subdomains +
 extras + demo shops.** ("10b" is the later Restaurant mode.)
 
 - **Languages (en main; ar/fr later):** older text columns (shop name, item
@@ -177,6 +177,46 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
   gift_message, fulfil_date, landmark, customer_language.
 - **Best sellers:** `shop_best_sellers(shop, limit)` (public): item ids only,
   paid + pending of the last 90 days, never the numbers.
+- **Themes (10.2): ONE config file** `lib/storefront/themes.ts`: 5 themes
+  (name + "Best for" texts in en.ts, tags, fonts heading/body + an `arabic`
+  slot = null until the translation step, 4–5 palettes, default sections,
+  `unused` section types). Fonts: `lib/storefront/fonts.ts` (next/font,
+  preload false; every option written out — no spread). New shops = Atelier,
+  first palette, sections null (= theme defaults).
+- **Colour TOKENS only** in theme components: `bg-sf-bg`, `bg-sf-surface`,
+  `text-sf-text`, `text-sf-muted`, `bg-sf-accent` + `text-sf-on-accent`,
+  `bg-sf-accent-2` + `text-sf-on-accent-2`, `text-sf-accent-text` (accent
+  as readable TEXT), `border-sf-border`; fonts `font-sf-heading/body`
+  (globals.css). Palette maths: `lib/storefront/palette.ts`
+  (`resolveTokens` repairs any unreadable pair; `TEXT_PAIRS` = every pair
+  that carries text, 4.5:1). Unit test: every preset passes AS WRITTEN.
+- **shops.theme_settings** = `{palette: id|"custom", custom: {mode, main,
+  accent}}` (`lib/storefront/theme-settings.ts`; DB shape check
+  `private.theme_settings_ok`). ONE custom palette per shop, kept when the
+  theme or preset changes. Step 8 primary/accent colours MOVED here (columns
+  dropped). Custom colours that can't be read as text → the page uses the
+  nearest readable shade (`customAdvice` warns + offers it).
+- **Settings → Theme & colours / Page sections** (owners edit, staff view):
+  actions in `app/dashboard/settings/design-actions.ts`; extra data
+  (items, approved reviews, option types with swatches) from
+  `lib/backoffice/design.ts`. Sections: `lib/storefront/section-types.ts`
+  (16 types, content shapes, LIMITS, `checkSection`, `resetSections` keeps
+  content). Texts saved as `{en, ar, fr}` (English edited now). Section
+  photos `shop-assets/<shop>/section-<uuid>`, hero video
+  `shop-media/<shop>/hero/<uuid>` (8 MB); unused ones are deleted on the
+  next save (old page's files at once, never-saved uploads after 30 min).
+  Switching theme never deletes sections: `unused` types stay saved, hidden.
+- **"Try on my shop":** `create_theme_preview()` (owners) →
+  `shop_theme_previews` row (30 min; RLS: only its creator, while still an
+  owner) → `/<shop>/try/<id>` (route handler) sets the httpOnly `sf_try`
+  cookie for that shop's path → the shop layout re-checks the row with the
+  user's session and shows a banner + "End preview" (`/<shop>/try/end`).
+  10.4 (subdomains) must move this cookie to the shop's subdomain.
+- **Language switcher (wired, hidden):** `components/storefront/
+  language-switcher.tsx` in the shop header; renders nothing while the shop
+  offers one language. Choice = `sf_lang` cookie on the shop's path;
+  `getShopLanguage()` (server) / `pickShopLanguage()`; checkout sends it
+  as the order's language. 10.3 uses it for `ownerText` + `dir`.
 
 - Routes: `/[slug]` (shop + products), `/[slug]/p/[productId]`,
   `/[slug]/cart`, `/[slug]/checkout`, `/[slug]/order/[orderNumber]`.
@@ -208,10 +248,10 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
   max_pieces, reviews_on. Per-governorate fees: `shop_delivery_fees` (no row /
   null = no delivery). The shop page's `generateMetadata` builds the link
   preview (Open Graph) from description + share image (or logo).
-- Shop colors: `app/[slug]/layout.tsx` (`ShopColors`) overrides the
-  `--brand-primary` / `--brand-accent` / `--brand-on-primary` variables on
-  that shop's pages (text on the main color: white or near-black, whichever
-  reads better). No colors set → platform colors from `config/brand.ts`.
+- Shop colors: `app/[slug]/layout.tsx` (`ShopColors`) sets the palette's
+  `--sf-*` tokens (or the owner's private preview) and, for today's simple
+  light page, `--brand-primary/-accent/-on-primary` as READABLE shades of the
+  palette accents (until 10.3 rebuilds the page on the tokens).
 - Closed shop: the shop page shows the message on top, cart/checkout are
   blocked (`lib/storefront/ordering.ts`), and place_order refuses.
 - Product photos: `product_photos.storage_path` → `lib/storefront/photos.ts`
@@ -409,6 +449,8 @@ Plan (no redesign needed):
 - `npm run dev` — start the dev server at http://localhost:3000
 - `npm run build` — production build (also catches type errors)
 - `npm run lint` — check code style
+- `npm test` — unit tests (`tests/*.test.ts`, run with tsx + node:test:
+  palettes/contrast, sections, theme form, language)
 
 ## Rules (always follow)
 

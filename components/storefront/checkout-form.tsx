@@ -9,7 +9,7 @@ import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
 import { checkoutBlock } from "@/lib/storefront/ordering";
 import { dayChoices } from "@/lib/checkout/days";
-import { ownerText } from "@/lib/i18n/owner-text";
+import { ownerText, type Lang } from "@/lib/i18n/owner-text";
 import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
 import { OrderTotals } from "./cart-view";
 
@@ -25,10 +25,12 @@ export function CheckoutForm({
   shop,
   areas,
   formToken,
+  language,
 }: {
   shop: StoreShop;
   areas: DeliveryArea[];
   formToken: string;
+  language: Lang;
 }) {
   const slug = shop.slug;
   const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges } = useCart(slug);
@@ -119,8 +121,8 @@ export function CheckoutForm({
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="cart" value={cartPayload} />
       <input type="hidden" name="form_token" value={formToken} />
-      {/* The language the customer is reading the shop in (English for now). */}
-      <input type="hidden" name="language" value="en" />
+      {/* The language the customer is reading the shop in (saved on the order). */}
+      <input type="hidden" name="language" value={language} />
 
       {/* Honeypot: hidden from people, tempting for bots. Must stay empty. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">

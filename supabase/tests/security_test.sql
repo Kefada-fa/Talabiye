@@ -2791,6 +2791,137 @@ insert into sec_results (who, test, result) values
     p_setup => $q$update public.products set sale_ends_at = now() + interval '1 day' where name = 'Cotton T-Shirt'$q$));
 
 -- =====================================================================
+-- H. STEP 10.2: themes, palettes, "Try on my shop" previews
+-- =====================================================================
+insert into sec_results (who, test, result) values
+-- ---- theme_settings: owners only, exact shape ----
+('owner', 'owner CAN choose a preset palette (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme = 'pulse', theme_settings = '{"palette": "arctic"}' where slug = 'kefada-demo'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'owner CAN save their own colours (custom palette) (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme_settings = '{"palette": "custom", "custom": {"mode": "dark", "main": "#C6FF3D", "accent": "#3de0ff"}}'
+        where slug = 'kefada-demo'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff change the colours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shops set theme_settings = '{"palette": "noir"}' where slug = 'kefada-demo'$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'staff CAN read the theme and colours (view only) (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select theme, theme_settings, sections from public.shops where slug = 'kefada-demo'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'unknown key in theme settings refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme_settings = '{"palette": "rose", "css": "body{display:none}"}' where slug = 'kefada-demo'$q$,
+    'error', 'shops_theme_settings_shape', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'a colour that isn''t #RRGGBB refused (no CSS tricks)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme_settings = '{"palette": "custom", "custom": {"main": "red;background:url(x)"}}' where slug = 'kefada-demo'$q$,
+    'error', 'shops_theme_settings_shape', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'custom mode other than light/dark refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme_settings = '{"palette": "custom", "custom": {"mode": "neon"}}' where slug = 'kefada-demo'$q$,
+    'error', 'shops_theme_settings_shape', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'palette id with strange characters refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme_settings = '{"palette": "<script>"}' where slug = 'kefada-demo'$q$,
+    'error', 'violates check constraint', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'a colour as a number refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set theme_settings = '{"palette": "custom", "custom": {"main": 123456}}' where slug = 'kefada-demo'$q$,
+    'error', 'shops_theme_settings_shape', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('config', 'Step 8 colour columns are gone (colours live only in the theme settings)',
+  pg_temp.sec_check(null, null,
+    $q$select column_name from information_schema.columns
+        where table_schema = 'public' and table_name = 'shops' and column_name in ('primary_color', 'accent_color')$q$, 'empty')),
+('anon', 'CAN read the shop''s palette (the public page needs it) (control)',
+  pg_temp.sec_check('anon', null,
+    $q$select theme_settings from public.shops where slug = 'kefada-demo'$q$, 'rows')),
+
+-- ---- "Try on my shop": private 30-minute previews ----
+('owner', 'owner CAN make a preview link and open it (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.create_theme_preview((select id from public.shops where slug = 'kefada-demo'), 'bloom', '{"palette": "candy"}');
+       select 1 from public.shop_theme_previews where theme = 'bloom' and expires_at > now() + interval '29 minutes'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff make a preview link',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.create_theme_preview((select id from public.shops where slug = 'kefada-demo'), 'bloom', '{}')$q$, 'error', 'Not allowed',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('other owner', 'make a preview link for ANOTHER shop',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.create_theme_preview((select id from public.shops where slug = 'kefada-demo'), 'bloom', '{}')$q$, 'error', 'Not allowed',
+    p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('anon', 'make a preview link',
+  pg_temp.sec_check('anon', null,
+    $q$select public.create_theme_preview((select id from public.shops where slug = 'kefada-demo'), 'bloom', '{}')$q$, 'error', 'permission denied')),
+('validation', 'preview with broken colour settings refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.create_theme_preview((select id from public.shops where slug = 'kefada-demo'), 'glow', '{"palette": "custom", "custom": {"main": "red"}}')$q$,
+    'error', 'Broken colour settings', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'preview with an unknown theme refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.create_theme_preview((select id from public.shops where slug = 'kefada-demo'), 'neon', '{}')$q$, 'error', 'Unknown theme', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'owner CAN read their own live preview (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select * from public.shop_theme_previews$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+      insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
+      values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() + interval '30 minutes')$q$)),
+('owner', 'an EXPIRED preview can''t be opened, even by its owner',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select * from public.shop_theme_previews$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+      insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
+      values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() - interval '1 minute')$q$)),
+('staff', 'open the owner''s preview',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select * from public.shop_theme_previews$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+      insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
+      values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() + interval '30 minutes'); select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'a SECOND owner opens the first owner''s preview link',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000005',
+    $q$select * from public.shop_theme_previews$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+      insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
+      values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() + interval '30 minutes'); select pg_temp.add_member('00000000-0000-4000-8000-000000000005', 'owner')$q$)),
+('other owner', 'open another shop''s preview',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select * from public.shop_theme_previews$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+      insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
+      values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() + interval '30 minutes'); select pg_temp.add_other_shop_owner()$q$)),
+('anon', 'open a preview',
+  pg_temp.sec_check('anon', null,
+    $q$select * from public.shop_theme_previews$q$, 'error', 'permission denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+      insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
+      values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() + interval '30 minutes')$q$)),
+('owner', 'owner writes a preview row directly (only through the function)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$insert into public.shop_theme_previews (shop_id, created_by, theme) values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow')$q$,
+    'error', 'permission denied', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'owner makes a preview last longer than 30 minutes',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_theme_previews set expires_at = now() + interval '30 days'$q$, 'error', 'permission denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+      insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
+      values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() + interval '30 minutes')$q$)),
+('owner', 'a former owner can''t open their old preview',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select * from public.shop_theme_previews$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+      insert into public.shop_theme_previews (shop_id, created_by, theme, theme_settings, expires_at)
+      values ((select id from public.shops where slug = 'kefada-demo'), '00000000-0000-4000-8000-000000000002', 'glow', '{"palette": "noir"}', now() + interval '30 minutes'); update public.shop_members set role = 'staff'
+      where user_id = '00000000-0000-4000-8000-000000000002'$q$)),
+('config', 'previews are never granted to anon',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where has_table_privilege('anon', 'public.shop_theme_previews', 'SELECT, INSERT, UPDATE, DELETE')$q$, 'empty'));
+
+-- =====================================================================
 -- G. CONFIGURATION checks (run as admin; each must find 0 problems)
 -- =====================================================================
 insert into sec_results (who, test, result) values
@@ -2821,7 +2952,7 @@ insert into sec_results (who, test, result) values
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
-                             'save_shop_sections', 'shop_best_sellers')$q$, 'empty')),
+                             'save_shop_sections', 'shop_best_sellers', 'create_theme_preview')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { getShopSettings } from "@/lib/backoffice/settings";
+import { getDesignData } from "@/lib/backoffice/design";
 import { findSettingsSection, SETTINGS_BASE } from "@/lib/settings/sections";
 import { PageTitle } from "@/components/backoffice/ui";
 import { SettingsSectionView } from "@/components/backoffice/settings/settings-page";
@@ -38,7 +39,11 @@ async function SectionLoader({ params }: { params: PageProps<"/dashboard/setting
   const ctx = await getDashboardContext();
   if (!ctx.current) return null; // the layout shows "No shop yet"
   // Read with the user's own session: members can read, only owners can save.
-  const settings = await getShopSettings(ctx.current.id);
+  const [settings, design] = await Promise.all([
+    getShopSettings(ctx.current.id),
+    // Theme + Page sections also need the items, approved reviews, colour dots.
+    section.slug === "theme" || section.slug === "page-sections" ? getDesignData(ctx.current.id) : undefined,
+  ]);
   if (!settings) return null;
 
   return (
@@ -51,6 +56,7 @@ async function SectionLoader({ params }: { params: PageProps<"/dashboard/setting
         settings={settings}
         readOnly={ctx.current.role !== "owner"}
         email={ctx.user.email}
+        design={design}
       />
     </>
   );

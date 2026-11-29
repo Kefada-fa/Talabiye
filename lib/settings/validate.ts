@@ -88,8 +88,6 @@ export type ProfileInput = {
   whatsapp: string;
   instagram: string;
   facebook: string;
-  primaryColor: string;
-  accentColor: string;
 };
 export type ProfileValue = {
   name: string;
@@ -98,8 +96,6 @@ export type ProfileValue = {
   whatsapp_number: string | null;
   instagram: string | null;
   facebook: string | null;
-  primary_color: string | null;
-  accent_color: string | null;
 };
 
 export function validateProfile(input: Partial<ProfileInput>): Result<ProfileValue> {
@@ -121,13 +117,6 @@ export function validateProfile(input: Partial<ProfileInput>): Result<ProfileVal
   const facebook = cleanFacebook(str(input.facebook)) || null;
   if (facebook && !FACEBOOK_RE.test(facebook)) errors.facebook = s.profile.errors.facebook;
 
-  const color = (field: string, v: unknown) => {
-    const c = str(v).trim();
-    if (!c) return null;
-    if (!HEX_RE.test(c)) errors[field] = s.profile.errors.color;
-    return c.toUpperCase();
-  };
-
   return {
     value: {
       name,
@@ -136,8 +125,6 @@ export function validateProfile(input: Partial<ProfileInput>): Result<ProfileVal
       whatsapp_number: whatsapp,
       instagram,
       facebook,
-      primary_color: color("primaryColor", input.primaryColor),
-      accent_color: color("accentColor", input.accentColor),
     },
     errors,
   };
