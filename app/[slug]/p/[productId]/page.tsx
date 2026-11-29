@@ -55,7 +55,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
   const skin = SKINS[theme];
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-4 pb-28 pt-4">
+    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-12 px-4 pb-28 pt-4">
       <Link href={`/${shop.slug}`} className="inline-flex min-h-11 w-fit items-center text-sm text-sf-muted hover:text-sf-text">
         <span aria-hidden className="me-1 rtl:rotate-180">←</span> {t.common.backToShop}
       </Link>

@@ -3,6 +3,7 @@
  *   - "logo":  fits inside 512 × 512 (keeps its shape)
  *   - "share": cropped to exactly 1200 × 630 (link previews)
  *   - "product": fits inside 1200 × 1200 (product photos)
+ *   - "section": fits inside 1600 × 1600 (hero / section / About photos)
  * Output: WebP (JPEG if the browser can't make WebP), under 300 KB.
  */
 import { t } from "@/lib/i18n";
@@ -12,7 +13,13 @@ const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 export const ACCEPT_ATTR = ACCEPTED.join(",");
 const MAX_INPUT_BYTES = 15 * 1024 * 1024;
 
-export type PreparedImage = { blob: Blob; ext: "webp" | "jpg"; type: string; url: string };
+export type PreparedImage = {
+  blob: Blob;
+  ext: "webp" | "jpg";
+  type: string;
+  url: string;
+  sourceWidth: number; // width of the ORIGINAL photo (for "small photo" warnings)
+};
 
 export class ImageError extends Error {}
 
@@ -20,7 +27,7 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promi
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
-export async function prepareImage(file: File, kind: "logo" | "share" | "product"): Promise<PreparedImage> {
+export async function prepareImage(file: File, kind: "logo" | "share" | "product" | "section"): Promise<PreparedImage> {
   const m = t.backoffice.settings.image;
   if (!ACCEPTED.includes(file.type)) throw new ImageError(m.badType);
   if (file.size > MAX_INPUT_BYTES) throw new ImageError(m.tooBig);
@@ -36,8 +43,9 @@ export async function prepareImage(file: File, kind: "logo" | "share" | "product
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new ImageError(m.cantRead);
 
-  if (kind === "logo" || kind === "product") {
-    const scale = Math.min(1, (kind === "logo" ? 512 : 1200) / Math.max(bitmap.width, bitmap.height));
+  const sourceWidth = bitmap.width;
+  if (kind === "logo" || kind === "product" || kind === "section") {
+    const scale = Math.min(1, (kind === "logo" ? 512 : kind === "section" ? 1600 : 1200) / Math.max(bitmap.width, bitmap.height));
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
@@ -59,7 +67,7 @@ export async function prepareImage(file: File, kind: "logo" | "share" | "product
       const blob = await toBlob(canvas, type, quality);
       if (!blob || blob.type !== type) break; // this browser can't make this type
       if (blob.size <= MAX_ASSET_BYTES) {
-        return { blob, type, ext: type === "image/webp" ? "webp" : "jpg", url: URL.createObjectURL(blob) };
+        return { blob, type, ext: type === "image/webp" ? "webp" : "jpg", url: URL.createObjectURL(blob), sourceWidth };
       }
     }
   }

@@ -6,6 +6,7 @@ import type { ShopSettings } from "@/lib/settings/types";
 import type { DesignData } from "@/lib/backoffice/design";
 import { ThemeSection } from "./theme-section";
 import { PageSectionsEditor } from "./page-sections";
+import { FiltersSection } from "./filters-section";
 import { AccountSection } from "./account-section";
 import { Note, SettingsProvider } from "./kit";
 import { CatalogListsSection, PresetsSection } from "./list-sections";
@@ -26,6 +27,7 @@ const s = t.backoffice.settings;
 const VIEWS: Record<Exclude<SettingsSectionSlug, "account">, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
   theme: ThemeSection,
   "page-sections": PageSectionsEditor,
+  filters: FiltersSection,
   profile: ProfileSection,
   "link-preview": LinkPreviewSection,
   ordering: OrderingSection,

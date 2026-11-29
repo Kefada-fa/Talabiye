@@ -165,8 +165,25 @@ body {
 .sf-scroller::-webkit-scrollbar { display: none; }
 .sf-scroller > * { scroll-snap-align: start; }
 
+@keyframes sf-drawer-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes sf-drawer-in-rtl { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes sf-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sf-bounce {
+  0%, 100% { transform: none; }
+  30% { transform: translateY(-5px) scale(1.18); }
+  60% { transform: translateY(1px) scale(0.95); }
+}
+.sf-drawer { animation: sf-drawer-in 0.28s cubic-bezier(.3,.7,.2,1) both; }
+[dir="rtl"] .sf-drawer, .sf-drawer[dir="rtl"] { animation-name: sf-drawer-in-rtl; }
+.sf-fade { animation: sf-fade-in 0.25s ease-out; }
+.sf-bounce { animation: sf-bounce 0.5s ease-out 1; }
+
+/* Owner-typed text can be one very long word or link: it always wraps,
+   so no section is ever wider than the screen. */
+.sf-root { overflow-wrap: anywhere; }
+
 @media (prefers-reduced-motion: reduce) {
-  .sf-anim, .sf-marquee, .sf-blob, .sf-rise, .sf-highlight, .sf-pulse-dot { animation: none !important; }
+  .sf-anim, .sf-marquee, .sf-blob, .sf-rise, .sf-highlight, .sf-pulse-dot, .sf-drawer, .sf-fade, .sf-bounce { animation: none !important; }
   .sf-highlight { outline: 4px solid var(--sf-accent); outline-offset: 4px; }
   html { scroll-behavior: auto !important; }
 }

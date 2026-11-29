@@ -1,6 +1,10 @@
 import type { PhotoFocus } from "@/components/photo/focused-photo";
 import type { Lang, Localized, Translations } from "@/lib/i18n/owner-text";
 import type { ThemeId } from "@/lib/storefront/themes";
+import type { NewMode } from "@/lib/storefront/new-badge";
+import type { ShopTypeId } from "@/lib/storefront/shopTypes";
+import type { FilterDef } from "@/lib/storefront/filters";
+import type { Hours } from "@/lib/storefront/hours";
 import type { ThemeSettings } from "@/lib/storefront/theme-settings";
 
 // Shapes of the public catalog data used by the storefront.
@@ -55,7 +59,15 @@ export type StoreShop = {
   aboutText: Localized | null;
   contactText: Localized | null;
   reviewsOn: boolean;
-  mapsUrl: string | null; // "Directions" (https link)
+  mapsUrl: string | null; // "Get directions": Google Maps / Waze only
+  shopType: ShopTypeId;
+  filters: FilterDef[]; // shop page filters, in order (Settings → Filters)
+  hours: Hours | null; // opening hours (Contact page)
+  addressText: Localized | null;
+  tiktok: string | null;
+  xHandle: string | null;
+  callNumber: string | null; // +961…; null = call the WhatsApp number
+  aboutPhotoUrl: string | null;
   translations: Translations | null; // name / tagline / hero text… in other languages
 };
 
@@ -104,6 +116,8 @@ export type StoreProduct = {
   collection: string | null;
   categories: string[];
   createdAt: string;
+  newMode: NewMode; // "New" badge: auto (20 days) / on / off
+  isNew: boolean; // shows the New badge now
   translations: Translations | null;
   details: { label: Localized; value: Localized }[];
   inTheBox: Localized[];

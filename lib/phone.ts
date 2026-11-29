@@ -24,3 +24,25 @@ export function normalizeLebanesePhone(input: string): string | null {
 export function toWhatsappDigits(phone: string): string {
   return phone.replace(/[^0-9]/g, "");
 }
+
+/**
+ * The shop's CALL number (Settings → Shop info): a Lebanese mobile OR a
+ * landline (01, 04, 05, 06, 07, 08, 09 + 6 digits) → "+961…".
+ * Customers' phones stay mobile-only (normalizeLebanesePhone).
+ */
+export function normalizeLebaneseCallNumber(input: string): string | null {
+  const mobile = normalizeLebanesePhone(input);
+  if (mobile) return mobile;
+  let d = (input ?? "").replace(/[^0-9]/g, "");
+  if (d.startsWith("00961")) d = d.slice(5);
+  else if (d.startsWith("961") && d.length >= 10) d = d.slice(3);
+  if (d.startsWith("0")) d = d.slice(1);
+  return /^[14-9][0-9]{6}$/.test(d) ? "+961" + d : null;
+}
+
+/** "+96170123456" → "70 123 456", "+9611123456" → "01 123 456" (how people write it). */
+export function formatLebanesePhone(e164: string | null | undefined): string {
+  if (!e164) return "";
+  const d = e164.replace(/^\+961/, "");
+  return d.length === 7 ? `0${d.slice(0, 1)} ${d.slice(1, 4)} ${d.slice(4)}` : `${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5)}`;
+}

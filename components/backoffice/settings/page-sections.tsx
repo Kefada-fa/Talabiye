@@ -15,6 +15,7 @@ import {
   MAX_SECTIONS,
   newSection,
   newSectionId,
+  pinFooter,
   readSections,
   resetSections,
   SECTION_TYPES,
@@ -22,6 +23,7 @@ import {
   type SectionType,
 } from "@/lib/storefront/section-types";
 import { sectionStatus, type SectionStatus, type StatusContext } from "@/lib/storefront/section-status";
+import { isNew } from "@/lib/storefront/new-badge";
 import { resolveShopPalette } from "@/lib/storefront/theme-settings";
 import { themeShows, THEMES } from "@/lib/storefront/themes";
 import { SectionForm, type FormContext } from "./section-forms";
@@ -43,7 +45,18 @@ const hasText = (v: Localized | null) => !!v && Object.values(v).some((x) => !!x
 /** What the completeness rules need, from this shop's settings + data. */
 function statusContext(settings: ShopSettings, design: DesignData, now: number): StatusContext {
   return {
-    products: design.products.map((p) => ({ id: p.id, salePrice: p.salePrice, saleEndsAt: p.saleEndsAt, collection: p.collection })),
+    products: design.products.map((p) => {
+      // Same rules as the shop page: a sale that ended is no sale.
+      const saleOn = p.salePrice !== null && p.salePrice < p.price && (!p.saleEndsAt || Date.parse(p.saleEndsAt) > now);
+      return {
+        id: p.id,
+        salePrice: saleOn ? p.salePrice : null,
+        saleEndsAt: p.saleEndsAt,
+        collection: p.collection,
+        isNew: isNew(p.newMode, p.createdAt, now),
+        onSale: saleOn,
+      };
+    }),
     // Customers see reviews only while reviews are on (same as the shop page).
     reviewIds: new Set(settings.reviewsOn ? design.reviews.map((r) => r.id) : []),
     swatchOptions: design.swatchOptions,
@@ -169,7 +182,7 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
   const palette = useMemo(() => resolveShopPalette(settings.theme, settings.themeSettings).palette, [settings.theme, settings.themeSettings]);
 
   const setList = (next: AnySection[]) => {
-    sec.setValue({ list: next });
+    sec.setValue({ list: pinFooter(next) }); // the footer always stays last
     sec.setSavedAt(0);
   };
   const replace = (s: AnySection) => setList(list.map((x) => (x.id === s.id ? s : x)));
@@ -253,10 +266,11 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
           const isOpen = open === s.id;
           const error = sec.errors[s.id];
           const info = sp.types[s.type];
+          const pinned = s.type === "footer_links";
           return (
             <li
               key={s.id}
-              draggable={!readOnly}
+              draggable={!readOnly && !pinned}
               onDragStart={(e) => {
                 setDragId(s.id);
                 e.dataTransfer.effectAllowed = "move";
@@ -275,7 +289,7 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
             >
               <div className="flex flex-col md:flex-row md:items-center">
                 <div className="flex min-w-0 flex-1 items-center">
-                  {!readOnly && (
+                  {!readOnly && !pinned && (
                     <span aria-hidden title={sp.drag} className="hidden cursor-grab select-none ps-2 text-xl text-bo-muted md:inline">⠿</span>
                   )}
                   {/* Tapping the card opens (or closes) its form. */}
@@ -292,21 +306,25 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
                       <span className={`font-semibold leading-tight ${status.state === "live" || status.state === "needs" ? "" : "text-bo-muted"}`}>
                         {i + 1}. {info.name}
                       </span>
-                      <span className="line-clamp-1 text-xs text-bo-muted">{info.hint}</span>
+                      <span className="line-clamp-1 text-xs text-bo-muted">{pinned ? sp.footerPinned : info.hint}</span>
                       <StatusChip status={status} themeName={theme.name} />
                     </span>
                   </button>
                 </div>
                 {!readOnly && (
                   <div className="flex items-center gap-1 border-t border-bo-border px-2.5 py-1.5 md:border-t-0 md:pe-2.5">
-                    <button type="button" className={`${secondaryButton} min-w-11 px-2`} aria-label={`${sp.moveUp}: ${info.name}`} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
-                    <button type="button" className={`${secondaryButton} min-w-11 px-2`} aria-label={`${sp.moveDown}: ${info.name}`} disabled={i === list.length - 1} onClick={() => move(i, i + 1)}>↓</button>
+                    {!pinned && (
+                      <>
+                        <button type="button" className={`${secondaryButton} min-w-11 px-2`} aria-label={`${sp.moveUp}: ${info.name}`} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
+                        <button type="button" className={`${secondaryButton} min-w-11 px-2`} aria-label={`${sp.moveDown}: ${info.name}`} disabled={i === list.length - 1 || list[i + 1]?.type === "footer_links"} onClick={() => move(i, i + 1)}>↓</button>
+                      </>
+                    )}
                     <span className="ms-auto md:ms-1">
                       <MoreMenu
                         name={info.name}
                         visible={s.visible}
                         canShow={shows}
-                        canDuplicate={list.length < MAX_SECTIONS}
+                        canDuplicate={list.length < MAX_SECTIONS && !pinned}
                         onToggle={() => replace({ ...s, visible: !s.visible } as AnySection)}
                         onDuplicate={() => duplicate(i)}
                         onRemove={() => remove(s)}

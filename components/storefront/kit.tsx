@@ -76,7 +76,7 @@ function CardBadge({ product, reader, bestseller }: { product: StoreProduct; rea
     label = t.product.sale;
     tone = "bg-sf-accent text-sf-on-accent";
   } else if (product.badge?.type === "custom") label = txt(product.badge.text, reader) || null;
-  else if (product.badge?.type === "new") label = t.shop.newBadge;
+  else if (product.isNew) label = t.shop.newBadge;
   else if (product.badge?.type === "bestseller" || bestseller) label = t.shop.bestsellerBadge;
   if (!label) return null;
   return <span className={`absolute start-2 top-2 z-[1] rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone}`}>{label}</span>;

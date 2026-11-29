@@ -42,7 +42,13 @@ type L = Localized | null;
 
 export type SectionContent = {
   announcement: { texts: L[]; speed: "slow" | "normal" | "fast" };
-  highlights: { items: { title: L; photo: string | null; target: LinkTarget }[] };
+  highlights: {
+    items: { title: L; photo: string | null; target: LinkTarget }[];
+    auto_new: boolean; // automatic "New in" circle (items with the New badge)
+    auto_sale: boolean; // automatic "Sale" circle (items on sale)
+    new_photo: string | null; // its cover (null = newest item's photo)
+    sale_photo: string | null;
+  };
   hero: { photo: string | null; video: string | null; label: L; headline: L; button: L; target: LinkTarget };
   category_tiles: { title: L; tiles: { label: L; photo: string | null; target: LinkTarget }[] };
   product_row: {
@@ -52,6 +58,7 @@ export type SectionContent = {
     product_ids: string[];
     count: number;
     layout: "grid" | "scroll";
+    autoplay: boolean; // swipe rows only: slow auto-scroll (default on)
   };
   lookbook: { title: L; items: { title: L; photo: string | null; target: LinkTarget }[] };
   promo_banner: { text: L; button: L; photo: string | null; target: LinkTarget };
@@ -109,10 +116,10 @@ const NONE: LinkTarget = { to: "none" };
 export function emptyContent<T extends SectionType>(type: T): SectionContent[T] {
   const c: { [K in SectionType]: SectionContent[K] } = {
     announcement: { texts: [], speed: "normal" },
-    highlights: { items: [] },
+    highlights: { items: [], auto_new: true, auto_sale: true, new_photo: null, sale_photo: null },
     hero: { photo: null, video: null, label: null, headline: null, button: null, target: NONE },
     category_tiles: { title: null, tiles: [] },
-    product_row: { title: null, source: "new", collection: null, product_ids: [], count: 8, layout: "scroll" },
+    product_row: { title: null, source: "new", collection: null, product_ids: [], count: 8, layout: "scroll", autoplay: true },
     lookbook: { title: null, items: [] },
     promo_banner: { text: null, button: null, photo: null, target: NONE },
     occasions: { title: null, chips: [] },
@@ -140,7 +147,7 @@ export function newSection<T extends SectionType>(type: T, random: () => string)
 
 /** The theme's default page (ids are stable so React keys don't jump). */
 export function defaultSections(types: readonly SectionType[]): AnySection[] {
-  return types.map((type, i) => ({ id: `d-${i}-${type.replace(/_/g, "-")}`.slice(0, 40), type, visible: true, content: emptyContent(type) }) as AnySection);
+  return pinFooter(types.map((type, i) => ({ id: `d-${i}-${type.replace(/_/g, "-")}`.slice(0, 40), type, visible: true, content: emptyContent(type) }) as AnySection));
 }
 
 /**
@@ -190,7 +197,13 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
   const o = obj(raw);
   const r: { [K in SectionType]: () => SectionContent[K] } = {
     announcement: () => ({ texts: arr(o.texts).map(loc), speed: oneOf(o.speed, ["slow", "normal", "fast"] as const, "normal") }),
-    highlights: () => ({ items: arr(o.items).map((i) => ({ title: loc(obj(i).title), photo: str(obj(i).photo), target: target(obj(i).target) })) }),
+    highlights: () => ({
+      items: arr(o.items).map((i) => ({ title: loc(obj(i).title), photo: str(obj(i).photo), target: target(obj(i).target) })),
+      auto_new: o.auto_new !== false,
+      auto_sale: o.auto_sale !== false,
+      new_photo: str(o.new_photo),
+      sale_photo: str(o.sale_photo),
+    }),
     hero: () => ({ photo: str(o.photo), video: str(o.video), label: loc(o.label), headline: loc(o.headline), button: loc(o.button), target: target(o.target) }),
     category_tiles: () => ({ title: loc(o.title), tiles: arr(o.tiles).map((i) => ({ label: loc(obj(i).label), photo: str(obj(i).photo), target: target(obj(i).target) })) }),
     product_row: () => ({
@@ -200,6 +213,7 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
       product_ids: arr(o.product_ids).filter((x): x is string => typeof x === "string"),
       count: typeof o.count === "number" && Number.isFinite(o.count) ? Math.round(o.count) : 8,
       layout: oneOf(o.layout, ["grid", "scroll"] as const, "scroll"),
+      autoplay: o.autoplay !== false,
     }),
     lookbook: () => ({ title: loc(o.title), items: arr(o.items).map((i) => ({ title: loc(obj(i).title), photo: str(obj(i).photo), target: target(obj(i).target) })) }),
     promo_banner: () => ({ text: loc(o.text), button: loc(o.button), photo: str(o.photo), target: target(o.target) }),
@@ -234,7 +248,15 @@ export function readSections(raw: unknown, themeDefaults: readonly SectionType[]
     ids.add(o.id);
     out.push({ id: o.id, type: o.type, visible: o.visible !== false, content: normalizeContent(o.type, o.content) } as AnySection);
   }
-  return out;
+  return pinFooter(out);
+}
+
+/** The footer is always the LAST section (nothing can go below it). */
+export function pinFooter(list: AnySection[]): AnySection[] {
+  const footers = list.filter((s) => s.type === "footer_links");
+  return footers.length === 0 || list.at(-1)?.type === "footer_links" && footers.length === 1
+    ? list
+    : [...list.filter((s) => s.type !== "footer_links"), ...footers];
 }
 
 // --------------------------------------------------------------- checks
@@ -291,6 +313,8 @@ export function checkSection(s: AnySection, productIds?: Set<string>): string[] 
         checkTarget(i.target, f().opens, out);
         if (i.target.to === "product") ownProduct(i.target.product_id);
       });
+      checkPhoto(s.content.new_photo, out);
+      checkPhoto(s.content.sale_photo, out);
       break;
     case "hero":
       checkText(s.content.label, LIMITS.heroLabel, f().label, out);

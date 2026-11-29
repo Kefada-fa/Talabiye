@@ -22,7 +22,7 @@ export type ImageChoice = { kind: "keep" } | { kind: "new"; image: PreparedImage
  */
 export async function saveImageChoice(
   shopId: string,
-  kind: "logo" | "share",
+  kind: "logo" | "share" | "about",
   choice: ImageChoice,
 ): Promise<SaveResult> {
   if (choice.kind === "keep") return { ok: true };
@@ -54,7 +54,7 @@ export function ImagePicker({
   removeLabel,
   readOnly,
 }: {
-  kind: "logo" | "share";
+  kind: "logo" | "share" | "about";
   label: string;
   hint: string;
   currentUrl: string | null;
@@ -77,7 +77,7 @@ export function ImagePicker({
     setError(null);
     setBusy(true);
     try {
-      onChange({ kind: "new", image: await prepareImage(file, kind) });
+      onChange({ kind: "new", image: await prepareImage(file, kind === "about" ? "section" : kind) });
     } catch (e) {
       setError(e instanceof ImageError ? e.message : m.cantRead);
     } finally {

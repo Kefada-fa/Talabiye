@@ -11,7 +11,7 @@ import { mediaUrl, SHOP_ASSETS_BUCKET, SHOP_MEDIA_BUCKET, shopAssetUrl } from "@
 import { HERO_VIDEO_MAX_BYTES } from "@/lib/storefront/safety";
 import { LIMITS, TRUST_BADGES, type AnySection, type LinkTarget, type SectionContent, type TrustBadge } from "@/lib/storefront/section-types";
 import { randomId } from "@/lib/random-id";
-import { Choice, dangerButton, Field, inputClass, Note, secondaryButton, TextField, useReadOnly } from "./kit";
+import { Choice, dangerButton, Field, inputClass, Note, secondaryButton, TextField, Toggle, useReadOnly } from "./kit";
 
 const sp = t.backoffice.shopPage;
 const fl = sp.fields;
@@ -89,6 +89,7 @@ function PhotoField({ value, onChange, ctx }: { value: string | null; onChange: 
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [small, setSmall] = useState<number | null>(null); // width of a just-chosen small photo
   const url = shopAssetUrl(value);
 
   async function onFile(file: File | undefined) {
@@ -96,7 +97,8 @@ function PhotoField({ value, onChange, ctx }: { value: string | null; onChange: 
     setError(null);
     setBusy(true);
     try {
-      const img = await prepareImage(file, "product");
+      const img = await prepareImage(file, "section"); // up to 1600 px
+      setSmall(img.sourceWidth < 1000 ? img.sourceWidth : null);
       const path = `${ctx.shopId}/section-${randomId()}.${img.ext}`;
       const { error: up } = await createClient().storage.from(SHOP_ASSETS_BUCKET).upload(path, img.blob, { contentType: img.type, cacheControl: "31536000", upsert: false });
       if (up) throw new Error(up.message);
@@ -133,6 +135,7 @@ function PhotoField({ value, onChange, ctx }: { value: string | null; onChange: 
           </div>
         )}
       </div>
+      {small !== null && url && <Note tone="warning">{fill(sp.photoSmall, { width: small })}</Note>}
       {error ? <p role="alert" className="text-sm font-medium text-status-refused-fg">{error}</p> : <p className="text-sm text-bo-muted">{sp.photoHint}</p>}
     </div>
   );
@@ -261,6 +264,24 @@ function AnnouncementForm({ content: c, set }: Props<"announcement">) {
 
 function HighlightsForm({ content: c, set, ctx }: Props<"highlights">) {
   return (
+    <>
+    <div className="flex flex-col gap-3 rounded-xl border border-bo-border p-3">
+      <p className="text-sm text-bo-muted">{sp.autoHint}</p>
+      <Toggle label={sp.autoNew} checked={c.auto_new} onChange={(v) => set({ ...c, auto_new: v })} />
+      {c.auto_new && (
+        <div className="border-s-4 border-bo-border ps-3">
+          <span className="text-sm font-semibold">{sp.autoCover}</span>
+          <PhotoField value={c.new_photo} onChange={(new_photo) => set({ ...c, new_photo })} ctx={ctx} />
+        </div>
+      )}
+      <Toggle label={sp.autoSale} checked={c.auto_sale} onChange={(v) => set({ ...c, auto_sale: v })} />
+      {c.auto_sale && (
+        <div className="border-s-4 border-bo-border ps-3">
+          <span className="text-sm font-semibold">{sp.autoCover}</span>
+          <PhotoField value={c.sale_photo} onChange={(sale_photo) => set({ ...c, sale_photo })} ctx={ctx} />
+        </div>
+      )}
+    </div>
     <ListEditor items={c.items} max={LIMITS.highlights} onChange={(items) => set({ ...c, items })} make={() => ({ title: null, photo: null, target: NONE })}
       render={(x, s) => (
         <>
@@ -269,6 +290,7 @@ function HighlightsForm({ content: c, set, ctx }: Props<"highlights">) {
           <TargetPicker label={fl.opens} value={x.target} onChange={(target) => s({ ...x, target })} ctx={ctx} />
         </>
       )} />
+    </>
   );
 }
 
@@ -335,6 +357,7 @@ function ProductRowForm({ content: c, set, ctx }: Props<"product_row">) {
         <TextField label={fl.count} value={String(c.count)} type="number" inputMode="numeric" onChange={(x) => set({ ...c, count: Number(x) || 0 })} hint={fill(sp.errors.count, { min: 2, max: LIMITS.rowProducts })} />
       )}
       <Choice label={fl.layout} value={c.layout} options={(["scroll", "grid"] as const).map((x) => ({ value: x, label: sp.layouts[x] }))} onChange={(layout) => set({ ...c, layout })} />
+      {c.layout === "scroll" && <Toggle label={sp.autoplay} hint={sp.autoplayHint} checked={c.autoplay} onChange={(autoplay) => set({ ...c, autoplay })} />}
     </>
   );
 }

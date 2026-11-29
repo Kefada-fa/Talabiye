@@ -17,6 +17,7 @@ import {
   type SectionError,
 } from "@/lib/storefront/section-types";
 import { createClient } from "@/lib/supabase/server";
+import { MAX_FILTERS, parseFilters } from "@/lib/storefront/filters";
 
 /*
  * Theme & colours + Page sections. Like every settings action:
@@ -74,6 +75,21 @@ export async function startThemePreviewAction(
   });
   if (error || typeof data !== "string") return { ok: false, error: error ? friendly(error) : s.theme.errors.tryFailed };
   return { ok: true, url: `/${owner.slug}/try/${data}` };
+}
+
+// ---------------------------------------------------------- filters
+/** Settings → Filters: which filters the shop page shows, in order. */
+export async function saveFiltersAction(raw: unknown): Promise<SaveResult> {
+  if (!Array.isArray(raw) || raw.length > MAX_FILTERS) return { ok: false, error: s.filters.tooMany.replace("{max}", String(MAX_FILTERS)) };
+  const list = parseFilters(raw);
+  if (list.length !== raw.length) return { ok: false, error: s.errors.generic }; // broken or duplicate entry
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  const { data, error } = await owner.supabase.from("shops").update({ filters: list }).eq("id", owner.shopId).select("id");
+  if (error) return { ok: false, error: friendly(error) };
+  if (!data?.length) return NOT_OWNER;
+  refresh();
+  return { ok: true };
 }
 
 // --------------------------------------------------------- sections

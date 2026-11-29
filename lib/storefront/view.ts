@@ -6,6 +6,7 @@ import { ownerText, type Lang, type Localized } from "../i18n/owner-text";
 import type { SectionContent, LinkTarget } from "./section-types";
 import type { StatusContext } from "./section-status";
 import type { DeliveryArea, StoreProduct, StoreReview, StoreShop } from "./types";
+import { isOnSale } from "./pricing";
 
 export type Reader = { lang: Lang; def: Lang };
 
@@ -77,7 +78,7 @@ export function storeStatusContext(
   now: number,
 ): StatusContext {
   return {
-    products: products.map((p) => ({ id: p.id, salePrice: p.salePrice, saleEndsAt: p.saleEndsAt, collection: p.collection })),
+    products: products.map((p) => ({ id: p.id, salePrice: p.salePrice, saleEndsAt: p.saleEndsAt, collection: p.collection, isNew: p.isNew, onSale: isOnSale(p) })),
     reviewIds: new Set(shop.reviewsOn ? reviews.map((r) => r.id) : []),
     swatchOptions: swatchOptionNames(products),
     hasAbout: hasText(shop.aboutText),
@@ -100,7 +101,7 @@ export function rowProducts(c: SectionContent["product_row"], products: StorePro
     const rest = products.filter((p) => !best.includes(p));
     return [...best, ...rest].slice(0, count);
   }
-  return products.slice(0, count); // newest first
+  return products.filter((p) => p.isNew).slice(0, count); // "New items" = the New badge
 }
 
 /** Related items for a product page (same shop only, max 8). */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { newUntil } from "@/lib/storefront/new-badge";
 import { fill, t } from "@/lib/i18n";
 import { withText, type Localized } from "@/lib/i18n/owner-text";
 import { matchesSearch } from "@/lib/i18n/search";
@@ -31,6 +32,7 @@ export function ItemExtrasForm({
   items: InvItem[]; // the shop's items (for "related")
 }) {
   const set = <K extends keyof ItemForm>(k: K, v: ItemForm[K]) => setForm({ ...form, [k]: v });
+  const [now] = useState(() => Date.now()); // the time the form opened
   const [query, setQuery] = useState("");
   const hasSale = form.salePrice.trim() !== "";
   const others = items.filter((it) => it.id !== form.id);
@@ -59,6 +61,30 @@ export function ItemExtrasForm({
         <p className="text-sm text-bo-muted">{hasSale ? x.saleEndsHint : x.saleEndsNeedsSale}</p>
       </div>
 
+      {/* ---- "New" badge: automatic for 20 days, or the owner's choice ---- */}
+      <div className="flex flex-col gap-2">
+        <Choice
+          label={x.newMode}
+          value={form.newMode}
+          onChange={(v) => set("newMode", v as ItemForm["newMode"])}
+          options={[
+            { value: "auto", label: x.newAuto },
+            { value: "on", label: x.newOn },
+            { value: "off", label: x.newOff },
+          ]}
+        />
+        <p className="text-sm text-bo-muted">
+          {form.newMode === "auto" && (
+            (() => {
+              const until = newUntil(form.createdAt ?? new Date(now).toISOString());
+              const date = until.toLocaleDateString(t.locale, { timeZone: "Asia/Beirut", day: "numeric", month: "short", year: "numeric" });
+              return until.getTime() > now ? fill(x.newUntil, { date }) : fill(x.newEnded, { date });
+            })()
+          )}{" "}
+          {x.newHint}
+        </p>
+      </div>
+
       {/* ---- Badge ---- */}
       <div className="flex flex-col gap-3">
         <Choice
@@ -67,7 +93,6 @@ export function ItemExtrasForm({
           onChange={(v) => set("badgeType", v === "none" ? "" : (v as ItemForm["badgeType"]))}
           options={[
             { value: "none", label: x.badgeNone },
-            { value: "new", label: x.badgeNew },
             { value: "bestseller", label: x.badgeBestseller },
             { value: "custom", label: x.badgeCustom },
           ]}

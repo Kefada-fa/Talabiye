@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { brand } from "@/config/brand";
 import { fill, t } from "@/lib/i18n";
 import { HEX, paletteCss, readableShade, textOn } from "@/lib/storefront/palette";
 import { THEME_FONT_VARS } from "@/lib/storefront/fonts";
@@ -7,6 +6,12 @@ import { getShopView, type ShopView } from "@/lib/storefront/shop-view";
 import { themeOf } from "@/lib/storefront/themes";
 import { ShopHeader, ShopHeaderSkeleton } from "@/components/storefront/shop-header";
 import { FloatingWhatsApp } from "@/components/storefront/floating-whatsapp";
+import { ShopFooter } from "@/components/storefront/shop-footer";
+import { CartDrawer } from "@/components/storefront/cart-drawer";
+import { getDeliveryAreas } from "@/lib/storefront/data";
+import { closedMessage } from "@/lib/storefront/ordering";
+import { readSections, type Section } from "@/lib/storefront/section-types";
+import { SKINS } from "@/lib/storefront/skins";
 
 /**
  * Frame for every page of one shop, in the shop's theme: colours (palette
@@ -37,6 +42,11 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
   // Unknown shop: the page itself shows the friendly 404.
   if (!view) return <div className="flex min-h-full flex-1 flex-col bg-sf-bg text-sf-text">{children}</div>;
   const { shop, theme, reader, dir } = view;
+  const areas = await getDeliveryAreas(shop);
+  // The owner's own footer links (Page sections → Footer links), if shown.
+  const footer = readSections(shop.sections, themeOf(theme).defaultSections).find(
+    (s): s is Section<"footer_links"> => s.type === "footer_links" && s.visible,
+  );
   const fonts = themeOf(theme).fonts;
   const fontVars = { "--sf-font-heading": `var(${fonts.heading.cssVar})`, "--sf-font-body": `var(${fonts.body.cssVar})` } as React.CSSProperties;
 
@@ -45,16 +55,23 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
       dir={dir}
       lang={reader.lang}
       data-theme={theme}
-      className={`${THEME_FONT_VARS[theme]} relative isolate flex min-h-full flex-1 flex-col bg-sf-bg font-sf-body text-sf-text`}
+      className={`${THEME_FONT_VARS[theme]} sf-root relative isolate flex min-h-full flex-1 flex-col overflow-x-clip bg-sf-bg font-sf-body text-sf-text`}
       style={fontVars}
     >
       <ShopColors view={view} />
       {theme === "glow" && <GlowBlobs />}
       {view.preview && <PreviewBanner slug={shop.slug} themeName={themeOf(view.preview.theme).name} />}
       <ShopHeader shop={shop} theme={theme} reader={reader} />
-      <main className="flex w-full flex-1 flex-col">{children}</main>
-      <footer className="py-8 text-center text-xs text-sf-muted">{fill(t.common.poweredBy, { brand: brand.name })}</footer>
+      <main className="flex w-full min-w-0 flex-1 flex-col">{children}</main>
+      <ShopFooter shop={shop} reader={reader} areas={areas} links={footer?.content.links ?? []} sectionId={footer?.id} />
       {shop.whatsappFloatOn && shop.whatsappNumber && <FloatingWhatsApp number={shop.whatsappNumber} />}
+      <CartDrawer
+        slug={shop.slug}
+        dir={dir}
+        closedMessage={shop.acceptingOrders ? null : closedMessage(shop)}
+        minOrder={shop.minOrder}
+        button={SKINS[theme].button}
+      />
     </div>
   );
 }

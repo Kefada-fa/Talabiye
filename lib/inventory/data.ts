@@ -10,7 +10,7 @@ const num = (v: unknown): number | null => (v === null || v === undefined ? null
 
 const ITEM_COLUMNS =
   "id, name, code, description, price, sale_price, sale_ends_at, collection, categories, is_active, brand, expiry_date, " +
-  "barcode, weight, stock, created_at, details, in_the_box, badge_type, badge_text, related_mode, related_ids, " +
+  "barcode, weight, stock, created_at, new_mode, details, in_the_box, badge_type, badge_text, related_mode, related_ids, " +
   "video_kind, video_path, video_url, video_poster, video_duration, video_position, " +
   "product_photos (id, storage_path, position, created_at, focus_x, focus_y, zoom), " +
   "product_option_types (id, name, position, product_option_values (id, value, position, photo_id, swatch)), " +
@@ -27,6 +27,7 @@ type Row = {
   details: DetailRow[] | null;
   in_the_box: Localized[] | null;
   badge_type: InvItem["badgeType"];
+  new_mode: string | null;
   badge_text: Localized | null;
   related_mode: InvItem["relatedMode"];
   related_ids: string[] | null;
@@ -123,6 +124,7 @@ function toItem(r: Row, costs: Map<string, number>, now: number): InvItem {
     details: r.details ?? [],
     inTheBox: r.in_the_box ?? [],
     badgeType: r.badge_type,
+    newMode: r.new_mode === "on" || r.new_mode === "off" ? r.new_mode : "auto",
     badgeText: r.badge_text,
     relatedMode: r.related_mode ?? "collection",
     relatedIds: r.related_ids ?? [],

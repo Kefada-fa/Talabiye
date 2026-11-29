@@ -1,0 +1,60 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { t } from "@/lib/i18n";
+
+/**
+ * An item ROW (never a grid): swipe on phones, arrows on computers, and a
+ * slow auto-scroll that loops. It pauses on hover / touch / keyboard focus
+ * and never runs for reduced-motion users or when the owner turned it off.
+ */
+export function RowCarousel({ autoplay, children, label }: { autoplay: boolean; children: React.ReactNode; label: string }) {
+  const box = useRef<HTMLUListElement>(null);
+  const paused = useRef(false);
+  const [edges, setEdges] = useState({ start: true, end: false });
+
+  const measure = () => {
+    const el = box.current;
+    if (!el) return;
+    const left = Math.abs(el.scrollLeft);
+    setEdges({ start: left < 4, end: left + el.clientWidth >= el.scrollWidth - 4 });
+  };
+
+  function step(dir: 1 | -1) {
+    const el = box.current;
+    if (!el) return;
+    const rtl = getComputedStyle(el).direction === "rtl";
+    const card = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? el.clientWidth / 2;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: dir * (rtl ? -1 : 1) * (card + 12), behavior: reduced ? "auto" : "smooth" });
+  }
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    measure();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!autoplay || reduced || el.scrollWidth <= el.clientWidth + 8) return;
+    const id = window.setInterval(() => {
+      if (paused.current || document.hidden) return;
+      const atEnd = Math.abs(el.scrollLeft) + el.clientWidth >= el.scrollWidth - 4;
+      if (atEnd) el.scrollTo({ left: 0, behavior: "smooth" }); // loop back to the start
+      else step(1);
+    }, 3500);
+    return () => window.clearInterval(id);
+  }, [autoplay]);
+
+  const pause = () => (paused.current = true);
+  const resume = () => (paused.current = false);
+  const arrow =
+    "absolute top-[38%] z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-sf-border bg-sf-surface/90 text-xl text-sf-text shadow-md backdrop-blur transition-opacity hover:border-sf-text disabled:pointer-events-none disabled:opacity-0 md:flex";
+  return (
+    <div className="relative" onMouseEnter={pause} onMouseLeave={resume} onFocusCapture={pause} onBlurCapture={resume} onTouchStart={pause}>
+      <ul ref={box} onScroll={measure} aria-label={label} className="sf-scroller -mx-4 flex gap-3 overflow-x-auto scroll-px-4 px-4 pb-2">
+        {children}
+      </ul>
+      <button type="button" aria-label={t.shop.scrollBack} disabled={edges.start} onClick={() => step(-1)} className={`${arrow} start-0 -ms-2 rtl:rotate-180`}>‹</button>
+      <button type="button" aria-label={t.shop.scrollForward} disabled={edges.end} onClick={() => step(1)} className={`${arrow} end-0 -me-2 rtl:rotate-180`}>›</button>
+    </div>
+  );
+}

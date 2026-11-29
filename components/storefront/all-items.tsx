@@ -9,9 +9,10 @@ import { SKINS } from "@/lib/storefront/skins";
 import type { ThemeId } from "@/lib/storefront/themes";
 import type { StoreProduct } from "@/lib/storefront/types";
 import { productText, type Reader } from "@/lib/storefront/view";
+import { filterChoices, filterKey, passes, type FilterDef, type FilterState } from "@/lib/storefront/filters";
+import { isOnSale } from "@/lib/storefront/pricing";
 import { ProductCard, type CardData } from "./kit";
 
-type Filter = { kind: "all" } | { kind: "collection"; name: string } | { kind: "category"; name: string };
 
 /**
  * All the shop's items with search (Arabic + Latin, accents ignored),
@@ -25,35 +26,50 @@ export function AllItems({
   theme,
   reader,
   shopName,
+  filters,
 }: {
   products: StoreProduct[];
   cards: Record<string, CardData>;
   theme: ThemeId;
   reader: Reader;
   shopName: string;
+  filters: FilterDef[]; // the owner's filters, in order (Settings → Filters)
 }) {
   const skin = SKINS[theme];
   const params = useSearchParams();
   const searchId = useId();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"new" | "low" | "high">("new");
-  const [filter, setFilter] = useState<Filter>({ kind: "all" });
+  const [state, setState] = useState<FilterState>({});
+  const [show, setShow] = useState<"new" | "sale" | null>(null); // "New in" / "Sale" circles
 
-  // A tile / chip link (?collection=Boys) chooses the filter.
+  // Links from tiles / chips / circles (?collection=Boys, ?category=…, ?show=new) choose the filters.
   useEffect(() => {
     const c = params.get("collection");
     const cat = params.get("category");
+    const sh = params.get("show");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the address bar
-    setFilter(c ? { kind: "collection", name: c } : cat ? { kind: "category", name: cat } : { kind: "all" });
+    setState({ ...(c ? { collection: c } : {}), ...(cat ? { category: cat } : {}) });
+    setShow(sh === "new" || sh === "sale" ? sh : null);
   }, [params]);
 
   const collections = useMemo(() => [...new Set(products.map((p) => p.collection).filter((c): c is string => !!c))], [products]);
-  const categories = useMemo(() => [...new Set(products.flatMap((p) => p.categories))], [products]);
+  // Only the owner's filters that have data; a link may also choose a
+  // collection / category even when that filter isn't shown.
+  const shownFilters = useMemo(() => filters.map((fd) => ({ def: fd, choices: filterChoices(fd, products) })).filter((x) => x.choices.length > 0), [filters, products]);
+  const active = useMemo(() => {
+    const extra: FilterDef[] = [];
+    if (state.collection && !filters.some((x) => x.kind === "collection")) extra.push({ kind: "collection" });
+    if (state.category && !filters.some((x) => x.kind === "category")) extra.push({ kind: "category" });
+    return [...filters, ...extra];
+  }, [filters, state]);
+  const anyOn = Object.values(state).some(Boolean) || show !== null;
 
   const shown = useMemo(() => {
     const list = products.filter((p) => {
-      if (filter.kind === "collection" && p.collection !== filter.name) return false;
-      if (filter.kind === "category" && !p.categories.includes(filter.name)) return false;
+      if (!passes(p, active, state)) return false;
+      if (show === "new" && !p.isNew) return false;
+      if (show === "sale" && !isOnSale(p)) return false;
       if (!query.trim()) return true;
       const opts = p.optionTypes.flatMap((o) => o.values.map((v) => v.value));
       return matchesSearch(query, productText(p, "name", reader), p.name, p.brand, p.code, p.collection, ...p.categories, ...opts);
@@ -61,7 +77,7 @@ export function AllItems({
     if (sort === "low") list.sort((a, b) => priceRange(a).min - priceRange(b).min);
     if (sort === "high") list.sort((a, b) => priceRange(b).min - priceRange(a).min);
     return list;
-  }, [products, filter, query, sort, reader]);
+  }, [products, active, state, show, query, sort, reader]);
 
   const chip = (on: boolean) => `${on ? skin.chipOn : skin.chip} shrink-0`;
   const grid = (list: StoreProduct[]) => (
@@ -75,7 +91,7 @@ export function AllItems({
   );
 
   // ---- Menu: sticky tabs + one block per collection
-  if (theme === "menu" && collections.length > 0 && !query.trim()) {
+  if (theme === "menu" && collections.length > 0 && !query.trim() && !anyOn) {
     const groups = [...collections.map((c) => ({ id: `menu-${c}`, name: c, items: products.filter((p) => p.collection === c) }))];
     const other = products.filter((p) => !p.collection);
     if (other.length) groups.push({ id: "menu-other", name: t.shop.all, items: other });
@@ -120,34 +136,56 @@ export function AllItems({
           </select>
         </label>
       </div>
-      {(collections.length > 0 || categories.length > 0) && (
-        <div className="sf-scroller -mx-4 scroll-px-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label={t.shop.allItems}>
-          <button type="button" aria-pressed={filter.kind === "all"} onClick={() => setFilter({ kind: "all" })} className={chip(filter.kind === "all")}>
-            {t.shop.all}
-          </button>
-          {collections.map((c) => {
-            const on = filter.kind === "collection" && filter.name === c;
+      {(shownFilters.length > 0 || show) && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t.shop.filters}>
+          {show && (
+            <button type="button" aria-pressed onClick={() => setShow(null)} className={chip(true)}>
+              {show === "new" ? t.shop.newIn : t.shop.onSale} <span aria-hidden className="ms-1">×</span>
+            </button>
+          )}
+          {shownFilters.map(({ def, choices }) => {
+            const key = filterKey(def);
+            const label = def.kind === "option" ? def.name : t.shop.filterLabels[def.kind];
+            if (def.kind === "in_stock" || def.kind === "on_sale") {
+              const on = state[key] === "yes";
+              return (
+                <button key={key} type="button" aria-pressed={on} onClick={() => setState({ ...state, [key]: on ? "" : "yes" })} className={chip(on)}>
+                  {label}
+                </button>
+              );
+            }
+            const on = !!state[key];
             return (
-              <button key={`c-${c}`} type="button" aria-pressed={on} onClick={() => setFilter(on ? { kind: "all" } : { kind: "collection", name: c })} className={chip(on)}>
-                {c}
-              </button>
+              <label key={key} className={`${chip(on)} relative gap-1 pe-8`}>
+                <span className="sr-only">{label}</span>
+                <select
+                  value={state[key] ?? ""}
+                  onChange={(e) => setState({ ...state, [key]: e.target.value })}
+                  className="max-w-48 cursor-pointer appearance-none truncate bg-transparent pe-1 text-inherit outline-none"
+                >
+                  <option value="">{label}: {t.shop.filterAll}</option>
+                  {choices.map((c) => (
+                    <option key={c} value={c}>
+                      {label}: {def.kind === "price" ? t.shop.priceBands[c as keyof typeof t.shop.priceBands] : c}
+                    </option>
+                  ))}
+                </select>
+                <span aria-hidden className="pointer-events-none absolute end-3 text-xs">▾</span>
+              </label>
             );
           })}
-          {categories.map((c) => {
-            const on = filter.kind === "category" && filter.name === c;
-            return (
-              <button key={`k-${c}`} type="button" aria-pressed={on} onClick={() => setFilter(on ? { kind: "all" } : { kind: "category", name: c })} className={chip(on)}>
-                {c}
-              </button>
-            );
-          })}
+          {anyOn && (
+            <button type="button" onClick={() => { setState({}); setShow(null); }} className="inline-flex min-h-11 items-center px-2 text-sm font-semibold underline underline-offset-4">
+              {t.shop.clearFilters}
+            </button>
+          )}
         </div>
       )}
       <p className="text-sm text-sf-muted" aria-live="polite">{fill(t.shop.itemsCount, { count: shown.length })}</p>
       {shown.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-12 text-center">
           <p className="text-sf-muted">{t.shop.noMatch}</p>
-          <button type="button" className={skin.ghost} onClick={() => { setQuery(""); setFilter({ kind: "all" }); }}>
+          <button type="button" className={skin.ghost} onClick={() => { setQuery(""); setState({}); setShow(null); }}>
             {t.shop.clearFilters}
           </button>
         </div>

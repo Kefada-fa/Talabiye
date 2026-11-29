@@ -7,6 +7,12 @@ import { formatPrice } from "@/lib/format";
 import type { ShopSettings } from "@/lib/settings/types";
 import { validateCheckoutOptions, validateShopInfo } from "@/lib/settings/validate";
 import { inputClass, moneyText, Note, SectionCard, TextField, Toggle, useReadOnly, useSection } from "./kit";
+import { useState } from "react";
+import { formatLebanesePhone } from "@/lib/phone";
+import { isDirectionsLink } from "@/lib/storefront/directions";
+import { DAYS, type Day, type Hours } from "@/lib/storefront/hours";
+import { SHOP_TYPE_LIST } from "@/lib/storefront/shopTypes";
+import { ImagePicker, saveImageChoice, type ImageChoice } from "./image-picker";
 
 const s = t.backoffice.settings;
 const en = (l: Localized | null | undefined) => l?.en ?? "";
@@ -84,11 +90,20 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
     lbpOn: settings.lbpOn,
     lbpRate: moneyText(settings.lbpRate),
     mapsUrl: settings.mapsUrl ?? "",
+    shopType: settings.shopType as string,
+    callNumber: formatLebanesePhone(settings.callNumber),
+    tiktok: settings.tiktok ?? "",
+    xHandle: settings.xHandle ?? "",
+    addressText: settings.addressText,
+    hours: (settings.hours ?? {}) as Hours,
     languages: settings.languages as string[],
     defaultLanguage: settings.defaultLanguage as string,
   });
   const v = sec.value;
   const e = sec.errors;
+  const [aboutPhoto, setAboutPhoto] = useState<ImageChoice>({ kind: "keep" });
+  // An older saved map link that isn't Google Maps / Waze: hidden on the shop.
+  const oldMapLink = !!settings.mapsUrl && !isDirectionsLink(settings.mapsUrl) && v.mapsUrl === settings.mapsUrl;
   const rate = Number(v.lbpRate.replace(/[ ,]/g, ""));
   const example = 10;
 
@@ -103,19 +118,67 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
       id="shop-info"
       title={i.title}
       intro={i.intro}
-      dirty={sec.dirty}
       pending={sec.pending}
       error={sec.error}
       savedAt={sec.savedAt}
-      onSave={() => sec.save(saveShopInfoAction, (x) => validateShopInfo(x).errors)}
+      dirty={sec.dirty || aboutPhoto.kind !== "keep"}
+      onSave={() =>
+        sec.save(
+          async (value) => {
+            // About photo first (upload + save its path), then the fields.
+            const img = await saveImageChoice(settings.shopId, "about", aboutPhoto);
+            if (!img.ok) return img;
+            if (aboutPhoto.kind !== "keep") setAboutPhoto({ kind: "keep" });
+            return saveShopInfoAction(value);
+          },
+          (x) => validateShopInfo(x).errors,
+        )
+      }
     >
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="shop-type" className="text-sm font-semibold">{i.shopType}</label>
+        <select id="shop-type" value={v.shopType} onChange={(x) => sec.update("shopType", x.target.value)} className={`${inputClass} max-w-sm`}>
+          {SHOP_TYPE_LIST.map((st) => (
+            <option key={st.id} value={st.id}>{st.label}</option>
+          ))}
+        </select>
+        <p className="text-sm text-bo-muted">{i.shopTypeHint}</p>
+      </div>
+
       <TextField label={i.about} hint={i.aboutHint} value={en(v.aboutText)} max={2000} multiline rows={5}
         onChange={(x) => sec.update("aboutText", withText(v.aboutText, "en", x))} error={e.aboutText} />
       <TextField label={i.contact} hint={i.contactHint} value={en(v.contactText)} max={1000} multiline rows={3}
         onChange={(x) => sec.update("contactText", withText(v.contactText, "en", x))} error={e.contactText} />
+      <TextField label={i.address} hint={i.addressHint} value={en(v.addressText)} max={300} multiline rows={2}
+        onChange={(x) => sec.update("addressText", withText(v.addressText, "en", x))} error={e.addressText} />
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <TextField label={i.callNumber} hint={i.callNumberHint} value={v.callNumber} onChange={(x) => sec.update("callNumber", x)}
+          error={e.callNumber} type="tel" inputMode="tel" placeholder="01 123 456" />
+        <div className="hidden md:block" />
+        <TextField label={i.tiktok} hint={i.tiktokHint} value={v.tiktok} onChange={(x) => sec.update("tiktok", x)} error={e.tiktok} prefix="@" />
+        <TextField label={i.x} hint={i.xHint} value={v.xHandle} onChange={(x) => sec.update("xHandle", x)} error={e.xHandle} prefix="@" />
+      </div>
+      <p className="-mt-3 text-sm text-bo-muted">{i.socialNote}</p>
+
+      <HoursEditor hours={v.hours} errors={e} onChange={(h) => sec.update("hours", h)} />
+
+      <ImagePicker
+        kind="about"
+        label={i.aboutPhoto}
+        hint={i.aboutPhotoHint}
+        currentUrl={settings.aboutPhotoUrl}
+        choice={aboutPhoto}
+        onChange={setAboutPhoto}
+        chooseLabel={i.aboutPhotoChoose}
+        changeLabel={i.aboutPhotoChange}
+        removeLabel={i.aboutPhotoRemove}
+        readOnly={readOnly}
+      />
 
       <TextField label={i.maps} hint={i.mapsHint} value={v.mapsUrl} onChange={(x) => sec.update("mapsUrl", x.trim())} error={e.mapsUrl}
         type="url" inputMode="url" placeholder="https://maps.app.goo.gl/…" />
+      {oldMapLink && <Note tone="warning">{i.mapsOld}</Note>}
 
       <Toggle label={i.whatsappFloat} hint={i.whatsappFloatHint} checked={v.whatsappFloatOn} onChange={(x) => sec.update("whatsappFloatOn", x)} />
 
@@ -158,5 +221,58 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
         </div>
       )}
     </SectionCard>
+  );
+}
+
+/** Opening hours per day: not shown / open from–to / closed. */
+function HoursEditor({ hours, errors, onChange }: { hours: Hours; errors: Record<string, string>; onChange: (h: Hours) => void }) {
+  const i = s.shopInfo;
+  const days = t.shop.days;
+  const setDay = (d: Day, v: Hours[Day] | undefined) => {
+    const next = { ...hours };
+    if (v) next[d] = v;
+    else delete next[d];
+    onChange(next);
+  };
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-sm font-semibold">{i.hours}</legend>
+      <p className="text-sm text-bo-muted">{i.hoursHint}</p>
+      <ul className="flex flex-col divide-y divide-bo-border rounded-xl border border-bo-border">
+        {DAYS.map((d) => {
+          const h = hours[d];
+          const state = !h ? "unset" : h.open ? "open" : "closed";
+          const err = errors[`hours.${d}`];
+          return (
+            <li key={d} className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <span className="w-24 shrink-0 text-sm font-semibold">{days[d]}</span>
+              <select
+                aria-label={days[d]}
+                value={state}
+                onChange={(x) => setDay(d, x.target.value === "open" ? { open: true, from: h?.from ?? "09:00", to: h?.to ?? "18:00" } : x.target.value === "closed" ? { open: false } : undefined)}
+                className={`${inputClass} w-auto min-w-32`}
+              >
+                <option value="unset">{i.hoursUnset}</option>
+                <option value="open">{i.hoursOpen}</option>
+                <option value="closed">{i.hoursClosed}</option>
+              </select>
+              {h?.open && (
+                <span className="flex items-center gap-2">
+                  <label className="sr-only" htmlFor={`from-${d}`}>{`${days[d]} ${i.hoursFrom}`}</label>
+                  <input id={`from-${d}`} type="time" value={h.from ?? ""} onChange={(x) => setDay(d, { ...h, from: x.target.value })} className={`${inputClass} w-auto`} />
+                  <span aria-hidden>–</span>
+                  <label className="sr-only" htmlFor={`to-${d}`}>{`${days[d]} ${i.hoursTo}`}</label>
+                  <input id={`to-${d}`} type="time" value={h.to ?? ""} onChange={(x) => setDay(d, { ...h, to: x.target.value })} className={`${inputClass} w-auto`} />
+                </span>
+              )}
+              {err && <p className="basis-full text-sm font-medium text-status-refused-fg">{err}</p>}
+            </li>
+          );
+        })}
+      </ul>
+      {Object.keys(hours).length > 0 && (
+        <button type="button" className="w-fit text-sm font-semibold text-bo-accent underline" onClick={() => onChange({})}>{i.hoursClear}</button>
+      )}
+    </fieldset>
   );
 }

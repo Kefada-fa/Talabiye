@@ -169,11 +169,11 @@ export async function saveShopInfoAction(input: unknown): Promise<SaveResult> {
 }
 
 // ------------------------------------------------------- logo + share image
-const ASSET_FIELDS = { logo: "logo_path", share: "share_image_path" } as const;
+const ASSET_FIELDS = { logo: "logo_path", share: "share_image_path", about: "about_photo_path" } as const;
 
 /** Saves the path of a picture the browser just uploaded (or null = remove). */
-export async function saveShopImageAction(kind: "logo" | "share", path: string | null): Promise<SaveResult> {
-  if (kind !== "logo" && kind !== "share") return { ok: false, error: s.errors.generic };
+export async function saveShopImageAction(kind: "logo" | "share" | "about", path: string | null): Promise<SaveResult> {
+  if (kind !== "logo" && kind !== "share" && kind !== "about") return { ok: false, error: s.errors.generic };
   const owner = await requireOwner();
   if (!owner) return NOT_OWNER;
   const { supabase, shopId } = owner;

@@ -93,8 +93,9 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
 
   // Only COMPLETE sections show — the same rules as the editor's chips.
   const status = storeStatusContext(shop, products, reviews, areas, requestNow());
+  // (Footer links are drawn inside the shop footer, always last.)
   const sections = readSections(shop.sections, themeOf(theme).defaultSections).filter(
-    (s) => sectionStatus(s, theme, status).state === "live",
+    (s) => s.type !== "footer_links" && sectionStatus(s, theme, status).state === "live",
   );
   const lead = sections[0]?.type === "announcement" ? sections[0] : null;
   const rest = lead ? sections.slice(1) : sections;
@@ -122,7 +123,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
 
       <div className={`flex flex-col pt-6 ${skin.sectionGap}`}>
         {!shop.acceptingOrders && (
-          <div className="mx-auto w-full max-w-6xl px-4">
+          <div className="mx-auto w-full max-w-[1200px] px-4">
             <div role="status" className={`p-4 ${skin.card} border-sf-accent`}>
               <p className="font-semibold">{t.shop.closedTitle}</p>
               <p className="text-sm text-sf-muted">{closedMessage(shop)}</p>
@@ -132,8 +133,8 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
 
         {/* Menu: Call / Directions / WhatsApp right at the top. */}
         {theme === "menu" && (
-          <div className="mx-auto w-full max-w-6xl px-4">
-            <ContactButtons shop={shop} theme={theme} call />
+          <div className="mx-auto w-full max-w-[1200px] px-4">
+            <ContactButtons shop={shop} theme={theme} directions />
           </div>
         )}
 
@@ -146,12 +147,12 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
           </Fragment>
         ))}
 
-        <section id="all-items" className="mx-auto flex w-full max-w-6xl scroll-mt-20 flex-col gap-5 px-4">
+        <section id="all-items" className="mx-auto flex w-full max-w-[1200px] scroll-mt-20 flex-col gap-5 px-4">
           <SectionTitle theme={theme} title={t.shop.allItems} />
           {products.length === 0 ? (
             <p className="py-16 text-center text-sf-muted">{t.shop.noProducts}</p>
           ) : (
-            <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} />
+            <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} />
           )}
           <div className="flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-muted">
             {delivery && <p>{delivery}</p>}
@@ -166,7 +167,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
 
 function HomeSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6" aria-label={t.common.loading}>
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6" aria-label={t.common.loading}>
       <div className="mb-6 aspect-[4/3] w-full animate-pulse rounded-2xl bg-sf-border/60 sm:aspect-[21/9]" />
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {Array.from({ length: 8 }).map((_, i) => (

@@ -7,7 +7,10 @@
  * ready to save, `errors` maps a field name to a message (empty = OK).
  */
 import { fill, t } from "@/lib/i18n";
-import { normalizeLebanesePhone } from "@/lib/phone";
+import { normalizeLebaneseCallNumber, normalizeLebanesePhone } from "@/lib/phone";
+import { isDirectionsLink } from "@/lib/storefront/directions";
+import { hoursProblems, parseHours, type Hours } from "@/lib/storefront/hours";
+import { isShopType } from "@/lib/storefront/shopTypes";
 import { isLang, type Localized } from "@/lib/i18n/owner-text";
 import { hasHtmlTag, isSafeLink } from "@/lib/storefront/safety";
 
@@ -380,6 +383,12 @@ export type ShopInfoInput = {
   languages: string[];
   defaultLanguage: string;
   mapsUrl: string;
+  shopType: string;
+  callNumber: string;
+  tiktok: string;
+  xHandle: string;
+  addressText: Localized | null;
+  hours: Hours;
 };
 export function validateShopInfo(input: Partial<ShopInfoInput>) {
   const errors: FieldErrors = {};
@@ -398,7 +407,23 @@ export function validateShopInfo(input: Partial<ShopInfoInput>) {
     errors.lbpRate = s.shopInfo.errors.rate;
   }
   const maps = str(input.mapsUrl).trim() || null;
-  if (maps && (!/^https:\/\//i.test(maps) || !isSafeLink(maps))) errors.mapsUrl = s.shopInfo.errors.maps;
+  if (maps && (!isDirectionsLink(maps) || !isSafeLink(maps))) errors.mapsUrl = s.shopInfo.errors.maps;
+  const shopType = isShopType(input.shopType) ? input.shopType : null;
+  if (!shopType) errors.shopType = s.shopInfo.errors.shopType;
+  let callNumber: string | null = null;
+  if (str(input.callNumber).trim()) {
+    callNumber = normalizeLebaneseCallNumber(str(input.callNumber));
+    if (!callNumber) errors.callNumber = s.shopInfo.errors.callNumber;
+  }
+  const tiktok = str(input.tiktok).trim().replace(/^@/, "") || null;
+  if (tiktok && !/^[A-Za-z0-9._]{2,24}$/.test(tiktok)) errors.tiktok = s.shopInfo.errors.tiktok;
+  const xHandle = str(input.xHandle).trim().replace(/^@/, "") || null;
+  if (xHandle && !/^[A-Za-z0-9_]{1,15}$/.test(xHandle)) errors.xHandle = s.shopInfo.errors.x;
+  const address = localizedField(errors, "addressText", input.addressText, 300);
+  const hoursIn: Hours = input.hours && typeof input.hours === "object" ? input.hours : {};
+  const hp = hoursProblems(hoursIn);
+  for (const [day, p] of Object.entries(hp)) errors[`hours.${day}`] = p === "same" ? s.shopInfo.errors.hoursSame : s.shopInfo.errors.hoursTime;
+  const hours = Object.keys(hp).length ? null : parseHours(hoursIn);
   const langs = Array.isArray(input.languages) ? [...new Set(input.languages.filter(isLang))] : [];
   if (langs.length === 0) errors.languages = s.shopInfo.errors.languages;
   const def = isLang(input.defaultLanguage) && langs.includes(input.defaultLanguage) ? input.defaultLanguage : null;
@@ -411,6 +436,12 @@ export function validateShopInfo(input: Partial<ShopInfoInput>) {
       lbp_on: lbpOn,
       lbp_rate: rate,
       maps_url: errors.mapsUrl ? null : maps,
+      shop_type: shopType ?? "other",
+      call_number: callNumber,
+      tiktok,
+      x_handle: xHandle,
+      address_text: address,
+      hours,
       languages: (["en", "ar", "fr"] as const).filter((l) => langs.includes(l)), // always en, ar, fr order
       default_language: def ?? "en",
     },

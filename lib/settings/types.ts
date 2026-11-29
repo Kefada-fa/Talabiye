@@ -2,6 +2,9 @@
 import type { Lang, Localized } from "@/lib/i18n/owner-text";
 import type { ThemeId } from "@/lib/storefront/themes";
 import type { ThemeSettings } from "@/lib/storefront/theme-settings";
+import type { ShopTypeId } from "@/lib/storefront/shopTypes";
+import type { FilterDef } from "@/lib/storefront/filters";
+import type { Hours } from "@/lib/storefront/hours";
 
 export type CatalogLabel = {
   id: string;
@@ -26,7 +29,15 @@ export type ShopSettings = {
   theme: ThemeId;
   themeSettings: ThemeSettings;
   sections: unknown; // raw saved list (null = theme defaults); read with readSections()
-  mapsUrl: string | null; // "Directions" link (https)
+  mapsUrl: string | null; // "Get directions" link (Google Maps / Waze)
+  shopType: ShopTypeId;
+  filters: FilterDef[]; // shop page filters, in order
+  hours: Hours | null; // opening hours (Contact page)
+  addressText: Localized | null;
+  tiktok: string | null;
+  xHandle: string | null;
+  callNumber: string | null; // +961…, landline allowed
+  aboutPhotoUrl: string | null;
   logoPath: string | null;
   logoUrl: string | null;
   // link preview

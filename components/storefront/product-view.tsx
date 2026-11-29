@@ -20,6 +20,7 @@ import type { ThemeId } from "@/lib/storefront/themes";
 import { MAX_CART_LINES, type StoreOptionType, type StoreProduct } from "@/lib/storefront/types";
 import { lbpAmount, videoEmbed } from "@/lib/storefront/view";
 import { PhotoViewer } from "@/components/photo/photo-viewer";
+import { flyToCart } from "@/lib/cart/ui";
 import { ShopImage } from "./shop-image";
 import { Stars } from "./kit";
 import { QuantityPicker } from "./quantity-picker";
@@ -143,6 +144,8 @@ export function ProductView({
       qty,
     );
     setMessage(ok ? "added" : "full");
+    // A small copy of the photo flies to the cart (none for reduced motion).
+    if (ok) flyToCart((track.current?.children[current] as HTMLElement | undefined) ?? null, product.photos[0] ?? null);
   }
 
   // ---- sticky bar: shows when the main button scrolls out of view
@@ -243,9 +246,10 @@ export function ProductView({
           const chosenValue = type.values.find((v) => v.id === chosen[type.id]);
           return (
             <fieldset key={type.id}>
+              {/* The seller's own option name ("Colour", "Size"…) + the chosen value. */}
               <legend className="mb-2 text-sm font-semibold">
-                {fill(t.product.choose, { option: type.name })}
-                {chosenValue && <span className="ms-2 font-normal text-sf-muted">{chosenValue.value}</span>}
+                {type.name}
+                {chosenValue && <span className="font-normal text-sf-muted">: {chosenValue.value}</span>}
               </legend>
               <div className="flex flex-wrap gap-2">
                 {type.values.map((v) => {
@@ -323,7 +327,7 @@ export function ProductView({
       {/* ---------------- sticky add-to-cart bar ---------------- */}
       {!soldOut && sticky && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-sf-border bg-sf-bg/95 px-4 py-3 backdrop-blur" style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}>
-          <div className="mx-auto flex max-w-6xl items-center gap-3">
+          <div className="mx-auto flex max-w-[1200px] items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold">{name}</p>
               <p className="truncate text-xs text-sf-muted">{chosenText ? fill(t.product.stickyChosen, { options: chosenText, price: priceText }) : priceText}</p>

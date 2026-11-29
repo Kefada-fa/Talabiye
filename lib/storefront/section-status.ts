@@ -11,7 +11,14 @@ import type { Localized } from "../i18n/owner-text";
 
 /** What the rules need to know about the shop. */
 export type StatusContext = {
-  products: { id: string; salePrice: number | null; saleEndsAt: string | null; collection: string | null }[];
+  products: {
+    id: string;
+    salePrice: number | null;
+    saleEndsAt: string | null;
+    collection: string | null;
+    isNew: boolean; // shows the New badge now (lib/storefront/new-badge.ts)
+    onSale: boolean; // on sale now
+  }[];
   reviewIds: Set<string>; // approved reviews of this shop
   swatchOptions: string[]; // option type names that have colour dots
   hasAbout: boolean; // Shop info → About text
@@ -22,7 +29,7 @@ export type StatusContext = {
 };
 
 export type Need =
-  | "message" | "photo" | "items" | "collectionItems" | "pickedItems" | "text" | "chip"
+  | "message" | "photo" | "items" | "newItems" | "collectionItems" | "pickedItems" | "text" | "chip"
   | "swatchOption" | "saleItem" | "step" | "badge" | "review" | "about" | "contact" | "link";
 
 export type SectionStatus =
@@ -42,7 +49,12 @@ export function sectionNeed(s: AnySection, ctx: StatusContext): Need | null {
     case "announcement":
       return s.content.texts.some(has) ? null : "message";
     case "highlights":
-      return s.content.items.some((i) => i.photo) ? null : "photo";
+      // Owner circles with a photo, or an automatic circle that has items.
+      return s.content.items.some((i) => i.photo) ||
+        (s.content.auto_new && ctx.products.some((p) => p.isNew)) ||
+        (s.content.auto_sale && ctx.products.some((p) => p.onSale))
+        ? null
+        : "photo";
     case "hero":
       return s.content.photo ? null : "photo";
     case "category_tiles":
@@ -51,6 +63,7 @@ export function sectionNeed(s: AnySection, ctx: StatusContext): Need | null {
       const c = s.content;
       if (c.source === "picked") return c.product_ids.some((id) => ids.has(id)) ? null : "pickedItems";
       if (c.source === "collection") return c.collection && ctx.products.some((p) => p.collection === c.collection) ? null : "collectionItems";
+      if (c.source === "new") return ctx.products.some((p) => p.isNew) ? null : "newItems";
       return ctx.products.length > 0 ? null : "items";
     }
     case "lookbook":

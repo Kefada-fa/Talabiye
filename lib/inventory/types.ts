@@ -1,3 +1,4 @@
+import type { NewMode } from "@/lib/storefront/new-badge";
 // Shapes of the inventory data. Safe for client code.
 // Product-neutral: option types are named by the seller.
 
@@ -59,6 +60,7 @@ export type InvItem = {
   details: DetailRow[];
   inTheBox: Localized[];
   badgeType: "new" | "bestseller" | "custom" | null;
+  newMode: NewMode; // "New" badge: auto (20 days) / on / off
   badgeText: Localized | null;
   relatedMode: "none" | "collection" | "picked";
   relatedIds: string[];

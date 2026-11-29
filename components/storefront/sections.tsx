@@ -6,13 +6,18 @@ import type { AnySection, LinkTarget, Section, TrustBadge } from "@/lib/storefro
 import { SKINS } from "@/lib/storefront/skins";
 import type { ThemeId } from "@/lib/storefront/themes";
 import type { StoreProduct, StoreReview, StoreShop } from "@/lib/storefront/types";
-import { deliversEverywhere, isExternal, productText, rowProducts, targetHref, txt, type Reader } from "@/lib/storefront/view";
+import { deliversEverywhere, isExternal, productText, rowProducts, shopText, targetHref, txt, type Reader } from "@/lib/storefront/view";
 import type { DeliveryArea } from "@/lib/storefront/types";
 import { ProductCard, SectionTitle, Stars, type CardData } from "./kit";
 import { ShopImage } from "./shop-image";
 import { HeroVideo } from "./hero-video";
 import { Countdown, UntilEnd } from "./countdown";
 import { ShadeFinder, type Shade } from "./shade-finder";
+import { RowCarousel } from "./row-carousel";
+import { badgeColumns } from "@/lib/storefront/layout-rules";
+import { SocialIcons } from "./shop-footer";
+import { HERO_SCRIM_MAX, HERO_SCRIM_MIN } from "@/lib/storefront/hero";
+import { isOnSale } from "@/lib/storefront/pricing";
 
 /** Everything a section may need to draw itself. */
 export type PageCtx = {
@@ -27,7 +32,7 @@ export type PageCtx = {
 };
 
 const Wrap = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
-  <div className={`mx-auto w-full max-w-6xl px-4 ${className}`}>{children}</div>
+  <div className={`mx-auto w-full max-w-[1200px] px-4 ${className}`}>{children}</div>
 );
 
 /** A link (internal = next/link, https = new tab) or plain content. */
@@ -75,19 +80,40 @@ function Announcement({ s, ctx }: { s: Section<"announcement">; ctx: PageCtx }) 
 // ------------------------------------------------------------------ 2
 function Highlights({ s, ctx }: { s: Section<"highlights">; ctx: PageCtx }) {
   const skin = SKINS[ctx.theme];
-  const items = s.content.items.filter((i) => i.photo);
+  const c = s.content;
+  // Automatic circles first (only while such items exist), then the owner's.
+  // Cover: the newest such item WITH a photo (any one if none has a photo).
+  const pick = (ok: (p: (typeof ctx.products)[number]) => boolean) => ctx.products.find((p) => ok(p) && p.photos[0]) ?? ctx.products.find(ok);
+  const newest = pick((p) => p.isNew);
+  const sale = pick((p) => isOnSale(p));
+  const auto = [
+    c.auto_new && newest && { key: "new", title: t.shop.newIn, photo: photoOf(c.new_photo) ?? newest.photos[0] ?? null, href: `/${ctx.shop.slug}?show=new#all-items` },
+    c.auto_sale && sale && { key: "sale", title: t.shop.onSale, photo: photoOf(c.sale_photo) ?? sale.photos[0] ?? null, href: `/${ctx.shop.slug}?show=sale#all-items` },
+  ].filter(Boolean) as { key: string; title: string; photo: string | null; href: string }[];
+  const items = c.items.filter((i) => i.photo);
+  const circle = (photo: string | null, title: string) => (
+    <>
+      <span className={`block ${skin.circle}`}>
+        <ShopImage src={photo} alt="" sizes="80px" className="h-[68px] w-[68px] rounded-full border-2 border-sf-bg" />
+      </span>
+      {title && <span className="line-clamp-2 text-xs font-medium leading-tight">{title}</span>}
+    </>
+  );
   return (
     <Wrap>
-      <ul className="sf-scroller -mx-4 scroll-px-4 flex gap-4 overflow-x-auto px-4 pb-1">
+      {/* py: room for the ring + shadow (never cut at the top). */}
+      <ul className="sf-scroller -mx-4 flex gap-4 overflow-x-auto scroll-px-4 px-4 py-2">
+        {auto.map((a) => (
+          <li key={a.key} className="w-20 shrink-0">
+            <Link href={a.href} className="flex flex-col items-center gap-1.5 text-center">{circle(a.photo, a.title)}</Link>
+          </li>
+        ))}
         {items.map((i, n) => {
           const title = txt(i.title, ctx.reader);
           return (
             <li key={n} className="w-20 shrink-0">
               <Go to={i.target} slug={ctx.shop.slug} className="flex flex-col items-center gap-1.5 text-center" label={title || undefined}>
-                <span className={`block ${skin.circle}`}>
-                  <ShopImage src={photoOf(i.photo)} alt="" sizes="80px" className="h-[68px] w-[68px] rounded-full border-2 border-sf-bg" />
-                </span>
-                {title && <span className="line-clamp-2 text-xs font-medium leading-tight">{title}</span>}
+                {circle(photoOf(i.photo), title)}
               </Go>
             </li>
           );
@@ -105,63 +131,29 @@ function Hero({ s, ctx }: { s: Section<"hero">; ctx: PageCtx }) {
   const headline = txt(c.headline, ctx.reader);
   const button = txt(c.button, ctx.reader);
   const href = targetHref(ctx.shop.slug, c.target);
-  const media = (cls: string) => (
-    <div className={`relative overflow-hidden ${cls}`}>
-      <ShopImage src={photoOf(c.photo)} alt={headline} sizes="100vw" preload className="absolute inset-0 h-full w-full" />
-      {c.video && <HeroVideo src={mediaUrl(c.video)} poster={photoOf(c.photo)} />}
-    </div>
-  );
-  // Empty text → no text box at all (never an empty card).
   const hasText = !!(label || headline || (button && href));
-  const text = !hasText ? null : (
-    <div className="flex flex-col items-start gap-4">
-      {label && <p className={skin.eyebrow}>{label}</p>}
-      {headline && <h1 className={skin.display}>{headline}</h1>}
-      {button && href && (
-        <Go to={c.target} slug={ctx.shop.slug} className={ctx.theme === "atelier" ? skin.ghost : skin.button}>
-          {button}
-        </Go>
-      )}
-    </div>
-  );
-
-  if (ctx.theme === "glow") {
-    return (
-      <Wrap>
-        <div className={`relative overflow-hidden ${skin.hero}`}>
-          {media("aspect-[4/5] w-full sm:aspect-[16/8]")}
-          {text && (
-            <div className="absolute inset-x-3 bottom-3 rounded-3xl border border-sf-border/60 bg-sf-surface/75 p-5 backdrop-blur-md sm:inset-x-auto sm:bottom-6 sm:start-6 sm:max-w-md">
-              {text}
-            </div>
-          )}
-        </div>
-      </Wrap>
-    );
-  }
-  if (ctx.theme === "pulse") {
-    return (
-      <div className="sf-grid-lines border-y border-sf-border">
-        <Wrap className="grid items-center gap-6 py-8 md:grid-cols-2 md:py-14">
-          {text}
-          {media(`aspect-square w-full ${skin.hero} border border-sf-accent shadow-[0_0_40px_-12px_var(--sf-accent)]`)}
-        </Wrap>
-      </div>
-    );
-  }
-  if (ctx.theme === "atelier") {
-    return (
-      <div className="flex flex-col gap-6">
-        {media("aspect-[4/5] w-full sm:aspect-[21/9]")}
-        {text && <Wrap>{text}</Wrap>}
-      </div>
-    );
-  }
-  // Menu + Bloom: framed photo, text under it.
+  const frame = ctx.theme === "pulse" ? "border border-sf-accent shadow-[0_0_40px_-12px_var(--sf-accent)]" : ctx.theme === "bloom" ? "border-2 border-sf-text shadow-[6px_6px_0_0_var(--sf-text)]" : "";
   return (
-    <Wrap className="flex flex-col gap-5">
-      {media(`aspect-[4/3] w-full sm:aspect-[21/9] ${skin.hero}`)}
-      {text}
+    <Wrap>
+      <div className={`relative isolate aspect-[4/5] w-full overflow-hidden rounded-3xl sm:aspect-[16/9] md:aspect-auto md:h-[70vh] md:max-h-[70vh] md:min-h-[420px] ${frame}`}>
+        <ShopImage src={photoOf(c.photo)} alt={headline} sizes="(min-width: 1200px) 1200px, 100vw" preload className="absolute inset-0 h-full w-full" />
+        {c.video && <HeroVideo src={mediaUrl(c.video)} poster={photoOf(c.photo)} />}
+        {hasText && (
+          <>
+            {/* Scrim: at least ${HERO_SCRIM_MIN} black under the text (white text stays 4.5:1 even on a white photo). */}
+            <div aria-hidden className="absolute inset-x-0 bottom-0 h-[70%]" style={{ background: `linear-gradient(to top, rgba(0,0,0,${HERO_SCRIM_MAX}) 0%, rgba(0,0,0,${HERO_SCRIM_MIN}) 55%, rgba(0,0,0,0) 100%)` }} />
+            <div className="absolute inset-x-0 bottom-0 flex max-h-[55%] flex-col items-start gap-3 overflow-hidden p-5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,.35)] md:p-10">
+              {label && <p className="text-xs font-semibold uppercase tracking-[0.2em]">{label}</p>}
+              {headline && <h1 className={`${skin.display} line-clamp-4 max-w-3xl text-white`}>{headline}</h1>}
+              {button && href && (
+                <Go to={c.target} slug={ctx.shop.slug} className={`${skin.button} [text-shadow:none]`}>
+                  {button}
+                </Go>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </Wrap>
   );
 }
@@ -213,13 +205,13 @@ function ProductRow({ s, ctx }: { s: Section<"product_row">; ctx: PageCtx }) {
     <Wrap className="flex flex-col gap-5">
       <SectionTitle theme={ctx.theme} title={title} />
       {c.layout === "scroll" ? (
-        <ul className="sf-scroller -mx-4 scroll-px-4 flex gap-3 overflow-x-auto px-4 pb-2">
+        <RowCarousel autoplay={c.autoplay} label={title}>
           {items.map((p) => (
             <li key={p.id} className="w-[46%] shrink-0 sm:w-[31%] lg:w-[23%]">
               <ProductCard product={p} data={{ ...ctx.card(p), bestseller: c.source === "bestsellers" && best.has(p.id) }} sizes="(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw" />
             </li>
           ))}
-        </ul>
+        </RowCarousel>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {items.map((p) => (
@@ -396,6 +388,12 @@ const BADGE_ICON: Record<TrustBadge, string> = {
   gift_wrap: "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-3-5-3-5-1s3 1 5 1Zm0 0c2-3 5-3 5-1s-3 1-5 1Z",
 };
 
+const COLS = ["", "grid-cols-1", "grid-cols-2", "grid-cols-3"];
+const MD = ["", "md:grid-cols-1", "md:grid-cols-2", "md:grid-cols-3", "md:grid-cols-4", "md:grid-cols-5", "md:grid-cols-6"];
+const badgeGrid = (n: number) => `${COLS[badgeColumns(n, false)]} ${MD[badgeColumns(n, true)]}`;
+// 3 per row on phones = compact: icon above the text, centred.
+const badgeCell = (n: number) => (badgeColumns(n, false) === 3 ? "flex-col text-center md:flex-row md:text-start" : "");
+
 function TrustBadges({ s, ctx }: { s: Section<"trust_badges">; ctx: PageCtx }) {
   const skin = SKINS[ctx.theme];
   const everywhere = deliversEverywhere(ctx.shop, ctx.areas);
@@ -403,9 +401,9 @@ function TrustBadges({ s, ctx }: { s: Section<"trust_badges">; ctx: PageCtx }) {
   const own = s.content.custom.map((x) => txt(x, ctx.reader)).filter(Boolean);
   return (
     <Wrap>
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <ul className={`grid gap-3 ${badgeGrid(badges.length + own.length)}`}>
         {badges.map((b) => (
-          <li key={b} className={`flex items-center gap-3 p-3 ${skin.card}`}>
+          <li key={b} className={`flex items-center gap-3 p-3 ${badgeCell(badges.length + own.length)} ${skin.card}`}>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sf-accent-2 text-sf-on-accent-2">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d={BADGE_ICON[b]} />
@@ -415,7 +413,7 @@ function TrustBadges({ s, ctx }: { s: Section<"trust_badges">; ctx: PageCtx }) {
           </li>
         ))}
         {own.map((x, i) => (
-          <li key={`own-${i}`} className={`flex items-center gap-3 p-3 ${skin.card}`}>
+          <li key={`own-${i}`} className={`flex items-center gap-3 p-3 ${badgeCell(badges.length + own.length)} ${skin.card}`}>
             <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sf-accent-2 text-lg text-sf-on-accent-2">✓</span>
             <span className="text-sm font-semibold leading-tight">{x}</span>
           </li>
@@ -458,20 +456,23 @@ function About({ s, ctx }: { s: Section<"about">; ctx: PageCtx }) {
   return (
     <Wrap className="flex max-w-3xl flex-col gap-3">
       <SectionTitle theme={ctx.theme} title={txt(s.content.title, ctx.reader) || t.shop.defaults.about} />
-      <p className="whitespace-pre-line leading-relaxed text-sf-text/90">{text}</p>
+      <p className="line-clamp-[8] whitespace-pre-line leading-relaxed text-sf-text/90">{text}</p>
+      <Link href={`/${ctx.shop.slug}/about`} className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-sf-accent-text underline underline-offset-4">
+        {t.shop.footer.about} →
+      </Link>
     </Wrap>
   );
 }
 
-export function ContactButtons({ shop, theme, call = false }: { shop: StoreShop; theme: ThemeId; call?: boolean }) {
+/** Call / (Directions) / WhatsApp buttons. Directions only where asked (Menu, Contact page). */
+export function ContactButtons({ shop, theme, directions = false }: { shop: StoreShop; theme: ThemeId; directions?: boolean }) {
   const skin = SKINS[theme];
+  const callTo = shop.callNumber ?? shop.whatsappNumber;
   const wa = shop.whatsappNumber?.replace(/\D/g, "");
   const links = [
-    call && shop.whatsappNumber && { href: `tel:${shop.whatsappNumber}`, label: t.shop.call, ext: false },
-    shop.mapsUrl && { href: shop.mapsUrl, label: t.shop.directions, ext: true },
+    callTo && { href: `tel:${callTo}`, label: t.shop.call, ext: false },
+    directions && shop.mapsUrl && { href: shop.mapsUrl, label: t.shop.contactPage.directions, ext: true },
     wa && { href: `https://wa.me/${wa}`, label: t.shop.whatsapp, ext: true },
-    shop.instagram && { href: `https://instagram.com/${shop.instagram}`, label: t.shop.instagram, ext: true },
-    shop.facebook && { href: shop.facebook, label: t.shop.facebook, ext: true },
   ].filter(Boolean) as { href: string; label: string; ext: boolean }[];
   if (links.length === 0) return null;
   return (
@@ -493,30 +494,12 @@ function Contact({ s, ctx }: { s: Section<"contact">; ctx: PageCtx }) {
     <Wrap className="flex max-w-3xl flex-col gap-4">
       <SectionTitle theme={ctx.theme} title={txt(s.content.title, ctx.reader) || t.shop.defaults.contact} />
       {text && <p className="whitespace-pre-line leading-relaxed">{text}</p>}
-      <ContactButtons shop={ctx.shop} theme={ctx.theme} call />
+      <ContactButtons shop={ctx.shop} theme={ctx.theme} />
+      <SocialIcons shop={ctx.shop} name={shopText(ctx.shop, "name", ctx.reader)} />
+      <Link href={`/${ctx.shop.slug}/contact`} className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-sf-accent-text underline underline-offset-4">
+        {t.shop.footer.contact} →
+      </Link>
     </Wrap>
-  );
-}
-
-// ------------------------------------------------------------------ 16
-function FooterLinks({ s, ctx }: { s: Section<"footer_links">; ctx: PageCtx }) {
-  const links = s.content.links.filter((l) => txt(l.label, ctx.reader) && l.link);
-  return (
-    <div className="border-t border-sf-border bg-sf-surface">
-      <Wrap className="py-6">
-        <nav aria-label={t.shop.footerLinks}>
-          <ul className="flex flex-wrap gap-x-6 gap-y-1">
-            {links.map((l, i) => (
-              <li key={i}>
-                <Go to={{ to: "link", link: l.link }} slug={ctx.shop.slug} className="inline-flex min-h-11 items-center text-sm font-medium hover:underline">
-                  {txt(l.label, ctx.reader)}
-                </Go>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </Wrap>
-    </div>
   );
 }
 
@@ -538,6 +521,6 @@ export function RenderSection({ section, ctx }: { section: AnySection; ctx: Page
     case "review_highlight": return <ReviewHighlight s={section} ctx={ctx} />;
     case "about": return <About s={section} ctx={ctx} />;
     case "contact": return <Contact s={section} ctx={ctx} />;
-    case "footer_links": return <FooterLinks s={section} ctx={ctx} />;
+    case "footer_links": return null; // drawn inside the shop footer (always last)
   }
 }

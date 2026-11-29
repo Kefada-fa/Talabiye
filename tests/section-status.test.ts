@@ -15,7 +15,7 @@ let n = 0;
 const rnd = () => `abcdef${(n++).toString(16).padStart(2, "0")}`;
 
 const ctx = (over: Partial<StatusContext> = {}): StatusContext => ({
-  products: [{ id: P1, salePrice: 8, saleEndsAt: "2026-12-02T00:00:00Z", collection: "Boys" }],
+  products: [{ id: P1, salePrice: 8, saleEndsAt: "2026-12-02T00:00:00Z", collection: "Boys", isNew: false, onSale: false }],
   reviewIds: new Set([REVIEW]),
   swatchOptions: ["Shade"],
   hasAbout: true,
@@ -30,7 +30,8 @@ const sec = <T extends SectionType>(type: T, content: Partial<AnySection["conten
 const photo = `${SHOP}/section-a.webp`;
 
 test("a brand-new empty section is never live (except ones filled from the shop)", () => {
-  const fromShop = new Set<SectionType>(["product_row", "trust_badges", "about", "contact"]);
+  // (item rows default to "New items": with no New item they wait too)
+  const fromShop = new Set<SectionType>(["trust_badges", "about", "contact"]);
   for (const type of SECTION_TYPES) {
     const need = sectionNeed(sec(type), ctx());
     if (fromShop.has(type)) assert.equal(need, null, `${type} uses shop data / defaults`);
@@ -64,7 +65,9 @@ test("texts count in any language, blank ones don't", () => {
 });
 
 test("item rows: newest needs items; collection needs items in it; picked needs existing items", () => {
-  assert.equal(sectionNeed(sec("product_row"), ctx({ products: [] })), "items");
+  assert.equal(sectionNeed(sec("product_row"), ctx({ products: [] })), "newItems");
+  assert.equal(sectionNeed(sec("product_row", { source: "bestsellers" }), ctx({ products: [] })), "items");
+  assert.equal(sectionNeed(sec("product_row", { source: "bestsellers" }), ctx()), null);
   assert.equal(sectionNeed(sec("product_row", { source: "collection", collection: "Girls" }), ctx()), "collectionItems");
   assert.equal(sectionNeed(sec("product_row", { source: "collection", collection: "Boys" }), ctx()), null);
   assert.equal(sectionNeed(sec("product_row", { source: "picked", product_ids: ["44444444-4444-4444-8444-444444444444"] }), ctx()), "pickedItems");
@@ -75,8 +78,8 @@ test("flash deal: needs an item with a sale price AND a future end date", () => 
   const deal = sec("flash_deal", { product_id: P1 });
   assert.equal(sectionNeed(deal, ctx()), null);
   assert.equal(sectionNeed(deal, ctx({ now: Date.parse("2026-12-03T00:00:00Z") })), "saleItem", "sale ended → hides itself");
-  assert.equal(sectionNeed(deal, ctx({ products: [{ id: P1, salePrice: 8, saleEndsAt: null, collection: null }] })), "saleItem");
-  assert.equal(sectionNeed(deal, ctx({ products: [{ id: P1, salePrice: null, saleEndsAt: "2026-12-02T00:00:00Z", collection: null }] })), "saleItem");
+  assert.equal(sectionNeed(deal, ctx({ products: [{ id: P1, salePrice: 8, saleEndsAt: null, collection: null, isNew: false, onSale: true }] })), "saleItem");
+  assert.equal(sectionNeed(deal, ctx({ products: [{ id: P1, salePrice: null, saleEndsAt: "2026-12-02T00:00:00Z", collection: null, isNew: false, onSale: false }] })), "saleItem");
 });
 
 test("trust badges show only what is true for the shop", () => {

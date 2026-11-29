@@ -8,6 +8,7 @@
  * database can keep orders / quick-stock changes made meanwhile.
  */
 import { fill, t } from "@/lib/i18n";
+import type { NewMode } from "@/lib/storefront/new-badge";
 import type { Localized } from "@/lib/i18n/owner-text";
 import { hasHtmlTag } from "@/lib/storefront/safety";
 import { randomId } from "@/lib/random-id";
@@ -47,6 +48,8 @@ export type ItemForm = {
   inTheBox: Localized[];
   badgeType: "" | "new" | "bestseller" | "custom";
   badgeText: Localized | null;
+  newMode: NewMode; // saved separately (products.new_mode)
+  createdAt: string | null; // for "New until …" (null = not saved yet)
   relatedMode: "none" | "collection" | "picked";
   relatedIds: string[];
 };
@@ -61,6 +64,7 @@ export function emptyForm(id: string): ItemForm {
     categories: [], isActive: true, brand: "", expiryDate: "", barcode: "", weight: "", cost: "",
     stock: "", types: [], cells: {},
     saleEndsAt: null, details: [], inTheBox: [], badgeType: "", badgeText: null,
+    newMode: "auto", createdAt: null,
     relatedMode: "collection", relatedIds: [],
   };
 }
@@ -117,7 +121,9 @@ export function formFromItem(item: InvItem, opts: { duplicateAs?: string } = {})
     saleEndsAt: item.saleEndsAt,
     details: item.details,
     inTheBox: item.inTheBox,
-    badgeType: item.badgeType ?? "",
+    badgeType: item.badgeType === "new" ? "" : (item.badgeType ?? ""),
+    newMode: opts.duplicateAs ? "auto" : item.newMode,
+    createdAt: opts.duplicateAs ? null : item.createdAt,
     badgeText: item.badgeText,
     relatedMode: item.relatedMode,
     relatedIds: dup ? item.relatedIds : item.relatedIds,
@@ -354,6 +360,7 @@ export function buildPayload(form: ItemForm, isOwner: boolean): SavePayload {
   payload.details = form.details.filter((r) => (r.label.en ?? "").trim() && (r.value.en ?? "").trim());
   payload.in_the_box = form.inTheBox.filter((b) => (b.en ?? "").trim());
   payload.badge_type = form.badgeType || null;
+  payload.new_mode = form.newMode;
   payload.badge_text = form.badgeType === "custom" ? form.badgeText : null;
   payload.related_mode = form.relatedMode;
   payload.related_ids = form.relatedMode === "picked" ? form.relatedIds : [];

@@ -32,6 +32,7 @@ export const SETTINGS_SECTIONS = [
   // Shop page
   { slug: "theme", group: "shopPage", label: s.theme.title, intro: s.theme.intro },
   { slug: "page-sections", group: "shopPage", label: s.pageSections.title, intro: s.pageSections.intro },
+  { slug: "filters", group: "shopPage", label: s.filters.title, intro: s.filters.intro },
   { slug: "product-page", group: "shopPage", label: s.productPage.title, intro: s.productPage.intro },
   { slug: "policy", group: "shopPage", label: s.policy.title, intro: s.policy.intro },
   { slug: "reviews", group: "shopPage", label: s.reviews.title, intro: s.reviews.intro },

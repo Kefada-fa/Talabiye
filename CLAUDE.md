@@ -244,7 +244,34 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
   opacity-0 start). Swipe rows: `sf-scroller -mx-4 scroll-px-4 px-4`.
 - **Cart / checkout / order** still use their Step 6 light styles, on a white
   card inside the theme frame (readable on dark palettes) → restyle in 10.4.
-- **shops.maps_url** (10.3): https "Directions" link, Shop info setting.
+- **shops.maps_url**: "Get directions" link — the app accepts ONLY Google Maps /
+  Waze https links (`lib/storefront/directions.ts`); older other links stay in
+  the DB but are hidden on the shop + a notice in Shop info (never cleared).
+- **10.3 fix round (migration 20261202100000):**
+  - Long owner text: `.sf-root { overflow-wrap: anywhere }` on the frame +
+    `overflow-x-clip`; every page stays screen-wide (stress-tested).
+  - Hero: text OVER the photo, white on a dark scrim (`lib/storefront/hero.ts`,
+    ≥ 0.6 black under the text = 4.5:1 on a white photo, unit-tested), rounded,
+    4:5 phone / max 70vh computer. Section/hero/About photos up to 1600 px
+    (`prepareImage(…, "section")`), "small photo" warning under 1000 px.
+  - New badge: `products.new_mode` auto (20 days after creation) / on / off
+    (`lib/storefront/new-badge.ts`, worked out when drawn). "New items" rows +
+    the automatic "New in" story circle use it; "Sale" circle = items on sale.
+    Old badge_type 'new' → new_mode 'on'.
+  - Filters: `shops.filters` (ordered; Settings → Filters), `shops.shop_type`
+    (Shop info). Presets for the setup wizard: `lib/storefront/shopTypes.ts`;
+    logic `lib/storefront/filters.ts` (only filters with data show).
+  - Footer: `components/storefront/shop-footer.tsx`, ALWAYS last on every shop
+    page; the Footer links section is pinned last (`pinFooter`) and its links
+    are drawn inside the footer. About / Contact / Policy pages:
+    `app/[slug]/about|contact|policy`. Contact = numbers (`shops.call_number`,
+    landlines allowed), hours (`shops.hours`, `lib/storefront/hours.ts`,
+    Open now in Asia/Beirut), address, directions, socials (TikTok / X usernames).
+  - Cart drawer (`cart-drawer.tsx`, end side, focus trap) opened by the header
+    cart button; fly-to-cart + bounce (`lib/cart/ui.ts`). Share button on item
+    pages (`share-button.tsx`). Item rows that swipe = `RowCarousel` (arrows,
+    slow auto-scroll, `autoplay` per row). Trust badges never "2 + 1"
+    (`lib/storefront/layout-rules.ts`).
 - **"Try on my shop":** `create_theme_preview()` (owners) →
   `shop_theme_previews` row (30 min; RLS: only its creator, while still an
   owner) → `/<shop>/try/<id>` (route handler) sets the httpOnly `sf_try`

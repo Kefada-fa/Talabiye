@@ -5,6 +5,11 @@ import { DEFAULT_FOCUS } from "@/components/photo/focused-photo";
 import { isLang, type Localized, type Translations } from "@/lib/i18n/owner-text";
 import { DEFAULT_THEME, isThemeId } from "./themes";
 import { parseThemeSettings } from "./theme-settings";
+import { isNew, isNewMode } from "./new-badge";
+import { isDirectionsLink } from "./directions";
+import { parseFilters } from "./filters";
+import { parseHours } from "./hours";
+import { isShopType } from "./shopTypes";
 import { mediaUrl, photoUrl, shopAssetUrl } from "./photos";
 import type {
   DeliveryArea,
@@ -44,7 +49,8 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "accepting_orders, closed_message, min_order_amount, max_pieces, instagram, facebook, " +
         "theme, theme_settings, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
-        "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations",
+        "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations, " +
+        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -100,14 +106,23 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     aboutText: (s.about_text as Localized | null) ?? null,
     contactText: (s.contact_text as Localized | null) ?? null,
     reviewsOn: Boolean(s.reviews_on),
-    mapsUrl: typeof s.maps_url === "string" && /^https:\/\//.test(s.maps_url) ? s.maps_url : null,
+    // Only Google Maps / Waze links show (older other links stay hidden).
+    mapsUrl: typeof s.maps_url === "string" && isDirectionsLink(s.maps_url) ? s.maps_url : null,
+    shopType: isShopType(s.shop_type) ? s.shop_type : "other",
+    filters: parseFilters(s.filters),
+    hours: parseHours(s.hours),
+    addressText: (s.address_text as Localized | null) ?? null,
+    tiktok: (s.tiktok as string | null) ?? null,
+    xHandle: (s.x_handle as string | null) ?? null,
+    callNumber: (s.call_number as string | null) ?? null,
+    aboutPhotoUrl: shopAssetUrl((s.about_photo_path as string | null) ?? null),
     translations: (s.translations as Translations | null) ?? null,
   };
 });
 
 const PRODUCT_COLUMNS =
   "id, name, description, price, sale_price, sale_ends_at, image_url, option_label, stock, code, brand, weight, " +
-  "expiry_date, created_at, collection, categories, translations, details, in_the_box, badge_type, badge_text, " +
+  "expiry_date, created_at, new_mode, collection, categories, translations, details, in_the_box, badge_type, badge_text, " +
   "related_mode, related_ids, video_kind, video_path, video_url, video_poster, video_position, " +
   "product_option_types (id, name, position, product_option_values (id, value, position, created_at, swatch, photo_id)), " +
   "product_variants (id, label, stock, price_override, sort_order, created_at, value1_id, value2_id), " +
@@ -128,6 +143,7 @@ type ProductRow = {
   weight: string | null;
   expiry_date: string | null;
   created_at: string;
+  new_mode: string | null;
   collection: string | null;
   categories: string[] | null;
   translations: Translations | null;
@@ -254,6 +270,8 @@ function toProduct(row: ProductRow): StoreProduct {
     collection: row.collection,
     categories: row.categories ?? [],
     createdAt: row.created_at,
+    newMode: isNewMode(row.new_mode) ? row.new_mode : "auto",
+    isNew: isNew(isNewMode(row.new_mode) ? row.new_mode : "auto", row.created_at, requestTime()),
     translations: row.translations ?? null,
     details: readDetails(row.details),
     inTheBox: Array.isArray(row.in_the_box) ? (row.in_the_box as Localized[]).filter((x) => x && typeof x === "object") : [],

@@ -62,6 +62,10 @@ export async function saveItemAction(
   if (productId === null && data.id !== undefined && (typeof data.id !== "string" || !UUID_RE.test(data.id))) return fail(f.errors.generic);
   const problem = validatePayload(data);
   if (problem) return fail(problem);
+  // The "New" badge mode is its own column (members may change it).
+  const newMode = data.new_mode;
+  delete data.new_mode;
+  if (newMode !== undefined && newMode !== "auto" && newMode !== "on" && newMode !== "off") return fail(f.errors.generic);
 
   const { data: res, error } = await m.supabase.rpc("save_product", {
     p_shop_id: m.shopId,
@@ -70,6 +74,10 @@ export async function saveItemAction(
   });
   if (error) return dbError(error);
   const r = res as { product_id: string; value_ids: Record<string, string> };
+  if (newMode !== undefined) {
+    const { error: nmError } = await m.supabase.from("products").update({ new_mode: newMode }).eq("id", r.product_id);
+    if (nmError) return dbError(nmError);
+  }
   refresh();
   return { ok: true, productId: r.product_id, valueIds: r.value_ids ?? {} };
 }

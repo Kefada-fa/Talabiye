@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { photoUrl } from "@/lib/storefront/photos";
+import { isNewMode, type NewMode } from "@/lib/storefront/new-badge";
 
 /**
  * What the Theme and Page sections settings need besides the settings
@@ -17,6 +18,11 @@ export type DesignProduct = {
   saleEndsAt: string | null;
   collection: string | null;
   photo: string | null;
+  createdAt: string;
+  newMode: NewMode;
+  categories: string[];
+  brand: string | null;
+  optionTypes: { name: string }[];
 };
 export type DesignReview = { id: string; rating: number; name: string; text: string | null; product: string };
 export type DesignData = { products: DesignProduct[]; reviews: DesignReview[]; swatchOptions: string[] };
@@ -26,7 +32,7 @@ export async function getDesignData(shopId: string): Promise<DesignData> {
   const [products, reviews, options] = await Promise.all([
     supabase
       .from("products")
-      .select("id, name, price, sale_price, sale_ends_at, collection, created_at, product_photos (storage_path, position)")
+      .select("id, name, price, sale_price, sale_ends_at, collection, categories, brand, created_at, new_mode, product_photos (storage_path, position), product_option_types (name)")
       .eq("shop_id", shopId)
       .eq("is_active", true) // only items customers can see (same as the shop page)
       .order("created_at", { ascending: false })
@@ -51,7 +57,8 @@ export async function getDesignData(shopId: string): Promise<DesignData> {
 
   type Row = {
     id: string; name: string; price: number | string; sale_price: number | string | null; sale_ends_at: string | null;
-    collection: string | null; product_photos: { storage_path: string; position: number }[] | null;
+    collection: string | null; created_at: string; new_mode: string | null; product_photos: { storage_path: string; position: number }[] | null;
+    categories: string[] | null; brand: string | null; product_option_types: { name: string }[] | null;
   };
   const list: DesignProduct[] = ((products.data ?? []) as unknown as Row[]).map((p) => {
     const first = [...(p.product_photos ?? [])].sort((a, b) => a.position - b.position)[0];
@@ -63,6 +70,11 @@ export async function getDesignData(shopId: string): Promise<DesignData> {
       saleEndsAt: p.sale_ends_at,
       collection: p.collection,
       photo: first ? photoUrl(first.storage_path) : null,
+      createdAt: p.created_at,
+      newMode: isNewMode(p.new_mode) ? p.new_mode : "auto",
+      categories: p.categories ?? [],
+      brand: p.brand,
+      optionTypes: p.product_option_types ?? [],
     };
   });
   const names = new Map(list.map((p) => [p.id, p.name]));
