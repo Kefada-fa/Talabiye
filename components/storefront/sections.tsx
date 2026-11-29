@@ -6,7 +6,7 @@ import type { AnySection, LinkTarget, Section, TrustBadge } from "@/lib/storefro
 import { SKINS } from "@/lib/storefront/skins";
 import type { ThemeId } from "@/lib/storefront/themes";
 import type { StoreProduct, StoreReview, StoreShop } from "@/lib/storefront/types";
-import { deliversEverywhere, isExternal, productText, rowProducts, shopText, targetHref, txt, type Reader } from "@/lib/storefront/view";
+import { deliversEverywhere, isExternal, productText, rowProducts, targetHref, txt, type Reader } from "@/lib/storefront/view";
 import type { DeliveryArea } from "@/lib/storefront/types";
 import { ProductCard, SectionTitle, Stars, type CardData } from "./kit";
 import { ShopImage } from "./shop-image";
@@ -15,7 +15,6 @@ import { Countdown, UntilEnd } from "./countdown";
 import { ShadeFinder, type Shade } from "./shade-finder";
 import { RowCarousel } from "./row-carousel";
 import { badgeColumns } from "@/lib/storefront/layout-rules";
-import { SocialIcons } from "./shop-footer";
 import { HERO_SCRIM_MAX, HERO_SCRIM_MIN } from "@/lib/storefront/hero";
 import { isOnSale } from "@/lib/storefront/pricing";
 
@@ -451,19 +450,6 @@ function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: Page
 }
 
 // ------------------------------------------------------------------ 14 + 15
-function About({ s, ctx }: { s: Section<"about">; ctx: PageCtx }) {
-  const text = txt(ctx.shop.aboutText, ctx.reader);
-  return (
-    <Wrap className="flex max-w-3xl flex-col gap-3">
-      <SectionTitle theme={ctx.theme} title={txt(s.content.title, ctx.reader) || t.shop.defaults.about} />
-      <p className="line-clamp-[8] whitespace-pre-line leading-relaxed text-sf-text/90">{text}</p>
-      <Link href={`/${ctx.shop.slug}/about`} className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-sf-accent-text underline underline-offset-4">
-        {t.shop.footer.about} →
-      </Link>
-    </Wrap>
-  );
-}
-
 /** Call / (Directions) / WhatsApp buttons. Directions only where asked (Menu, Contact page). */
 export function ContactButtons({ shop, theme, directions = false }: { shop: StoreShop; theme: ThemeId; directions?: boolean }) {
   const skin = SKINS[theme];
@@ -488,21 +474,6 @@ export function ContactButtons({ shop, theme, directions = false }: { shop: Stor
   );
 }
 
-function Contact({ s, ctx }: { s: Section<"contact">; ctx: PageCtx }) {
-  const text = txt(ctx.shop.contactText, ctx.reader);
-  return (
-    <Wrap className="flex max-w-3xl flex-col gap-4">
-      <SectionTitle theme={ctx.theme} title={txt(s.content.title, ctx.reader) || t.shop.defaults.contact} />
-      {text && <p className="whitespace-pre-line leading-relaxed">{text}</p>}
-      <ContactButtons shop={ctx.shop} theme={ctx.theme} />
-      <SocialIcons shop={ctx.shop} name={shopText(ctx.shop, "name", ctx.reader)} />
-      <Link href={`/${ctx.shop.slug}/contact`} className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-sf-accent-text underline underline-offset-4">
-        {t.shop.footer.contact} →
-      </Link>
-    </Wrap>
-  );
-}
-
 /** Draws one section (only "live" ones are passed in). */
 export function RenderSection({ section, ctx }: { section: AnySection; ctx: PageCtx }) {
   switch (section.type) {
@@ -519,8 +490,8 @@ export function RenderSection({ section, ctx }: { section: AnySection; ctx: Page
     case "steps": return <Steps s={section} ctx={ctx} />;
     case "trust_badges": return <TrustBadges s={section} ctx={ctx} />;
     case "review_highlight": return <ReviewHighlight s={section} ctx={ctx} />;
-    case "about": return <About s={section} ctx={ctx} />;
-    case "contact": return <Contact s={section} ctx={ctx} />;
+    case "about": return null; // its own page (/about), linked from the footer
+    case "contact": return null; // its own page (/contact), linked from the footer
     case "footer_links": return null; // drawn inside the shop footer (always last)
   }
 }

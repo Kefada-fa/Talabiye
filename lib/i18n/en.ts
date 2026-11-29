@@ -782,7 +782,7 @@ export const en = {
       hidden: "Hidden",
       unused: "Not used by {theme}",
       unusedHint: "Kept for you: it shows again if you switch to a theme that uses it.",
-      status: { live: "Live", hidden: "Hidden", unused: "Not used by {theme}" },
+      status: { live: "Live", hidden: "Hidden", unused: "Not used by {theme}", footer: "In the footer" },
       needsChip: {
         message: "Needs a message",
         photo: "Needs a photo",
@@ -810,6 +810,7 @@ export const en = {
       autoplay: "Slowly scroll this row by itself",
       autoplayHint: "Only for “Swipe row”. Stops when a customer touches it, and for customers who turned off motion.",
       footerPinned: "Always at the bottom of your page.",
+      footerPage: "Its own page, linked from the footer (never in the middle of your page).",
       photoSmall: "This photo is small ({width} px wide) and may look blurry. Use one at least 1000 px wide.",
       seeItSaveFirst: "Save first: your shop shows the saved page.",
       seeItNotLive: "It shows on your shop once it is visible and complete.",

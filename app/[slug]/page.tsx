@@ -5,7 +5,7 @@ import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { getBestSellerIds, getDeliveryAreas, getProducts, getShopBySlug, getShopReviews } from "@/lib/storefront/data";
 import { closedMessage } from "@/lib/storefront/ordering";
-import { readSections } from "@/lib/storefront/section-types";
+import { isFooterOnly, readSections } from "@/lib/storefront/section-types";
 import { sectionStatus } from "@/lib/storefront/section-status";
 import { getShopView } from "@/lib/storefront/shop-view";
 import { SKINS } from "@/lib/storefront/skins";
@@ -93,9 +93,10 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
 
   // Only COMPLETE sections show — the same rules as the editor's chips.
   const status = storeStatusContext(shop, products, reviews, areas, requestNow());
-  // (Footer links are drawn inside the shop footer, always last.)
+  // About / Contact / Footer links are never drawn here: About and Contact
+  // are their own pages, linked from the footer (always last).
   const sections = readSections(shop.sections, themeOf(theme).defaultSections).filter(
-    (s) => s.type !== "footer_links" && sectionStatus(s, theme, status).state === "live",
+    (s) => !isFooterOnly(s.type) && sectionStatus(s, theme, status).state === "live",
   );
   const lead = sections[0]?.type === "announcement" ? sections[0] : null;
   const rest = lead ? sections.slice(1) : sections;

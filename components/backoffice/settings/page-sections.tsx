@@ -15,6 +15,7 @@ import {
   MAX_SECTIONS,
   newSection,
   newSectionId,
+  isFooterOnly,
   pinFooter,
   readSections,
   resetSections,
@@ -70,9 +71,11 @@ function statusContext(settings: ShopSettings, design: DesignData, now: number):
   };
 }
 
-function StatusChip({ status, themeName }: { status: SectionStatus; themeName: string }) {
+function StatusChip({ status, themeName }: { status: SectionStatus | { state: "footer" }; themeName: string }) {
   const [label, cls] =
-    status.state === "live"
+    status.state === "footer"
+      ? [sp.status.footer, "bg-bo-page text-bo-ink"]
+      : status.state === "live"
       ? [sp.status.live, "bg-status-paid-bg text-status-paid-fg"]
       : status.state === "hidden"
         ? [sp.status.hidden, "bg-bo-page text-bo-muted"]
@@ -266,7 +269,7 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
           const isOpen = open === s.id;
           const error = sec.errors[s.id];
           const info = sp.types[s.type];
-          const pinned = s.type === "footer_links";
+          const pinned = isFooterOnly(s.type); // About / Contact / Footer links: footer only
           return (
             <li
               key={s.id}
@@ -306,8 +309,8 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
                       <span className={`font-semibold leading-tight ${status.state === "live" || status.state === "needs" ? "" : "text-bo-muted"}`}>
                         {i + 1}. {info.name}
                       </span>
-                      <span className="line-clamp-1 text-xs text-bo-muted">{pinned ? sp.footerPinned : info.hint}</span>
-                      <StatusChip status={status} themeName={theme.name} />
+                      <span className="line-clamp-1 text-xs text-bo-muted">{s.type === "footer_links" ? sp.footerPinned : pinned ? sp.footerPage : info.hint}</span>
+                      <StatusChip status={pinned && status.state === "live" ? { state: "footer" } : status} themeName={theme.name} />
                     </span>
                   </button>
                 </div>
@@ -343,7 +346,12 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
                     <button type="button" className={secondaryButton} onClick={() => setOpen(null)}>{sp.done}</button>
                     {/* Opens the shop scrolled to this section, outlined for a moment. */}
                     {status.state === "live" && savedIds.has(s.id) ? (
-                      <a href={`/${settings.slug}?see=${s.id}#sec-${s.id}`} target="_blank" rel="noopener" className={secondaryButton}>
+                      <a
+                        href={s.type === "about" || s.type === "contact" ? `/${settings.slug}/${s.type}` : `/${settings.slug}?see=${s.id}#sec-${s.id}`}
+                        target="_blank"
+                        rel="noopener"
+                        className={secondaryButton}
+                      >
                         {sp.seeIt} ↗
                       </a>
                     ) : null}
@@ -364,7 +372,7 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
             <div className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
               <p className="text-sm font-semibold">{sp.addTitle}</p>
               <div className="grid gap-2 sm:grid-cols-2">
-                {SECTION_TYPES.filter((x) => themeShows(settings.theme, x)).map((type) => (
+                {SECTION_TYPES.filter((x) => themeShows(settings.theme, x) && !isFooterOnly(x)).map((type) => (
                   <button key={type} type="button" onClick={() => add(type)} className="flex min-h-11 items-center gap-3 rounded-xl border border-bo-border bg-white px-3 py-2 text-start hover:border-bo-accent">
                     <SectionThumb type={type} index={0} total={1} palette={palette} />
                     <span className="flex flex-col">

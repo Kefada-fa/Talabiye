@@ -13,7 +13,7 @@ import { filterChoices, filterKey, parseFilters, passes, possibleFilters } from 
 import { defaultFilters, SHOP_TYPE_IDS, SHOP_TYPES } from "../lib/storefront/shopTypes";
 import { badgeColumns } from "../lib/storefront/layout-rules";
 import { heroTextContrast } from "../lib/storefront/hero";
-import { emptyContent, newSection, pinFooter, readSections, type AnySection } from "../lib/storefront/section-types";
+import { emptyContent, isFooterOnly, newSection, pinFooter, readSections, type AnySection } from "../lib/storefront/section-types";
 import { sectionNeed, type StatusContext } from "../lib/storefront/section-status";
 import type { StoreProduct } from "../lib/storefront/types";
 
@@ -191,4 +191,14 @@ test("long owner text can never widen the page", () => {
   assert.match(css, /\.sf-root\s*\{\s*overflow-wrap:\s*anywhere;/);
   const layout = readFileSync("app/[slug]/layout.tsx", "utf8");
   assert.match(layout, /sf-root[^"`]*overflow-x-clip/);
+});
+
+test("About and Contact are footer-only: never in the page body, always just above the footer", () => {
+  let n = 0;
+  const r = () => `bb${(n++).toString(16).padStart(6, "0")}`;
+  const list = [newSection("about", r), newSection("hero", r), newSection("footer_links", r), newSection("contact", r), newSection("steps", r)] as AnySection[];
+  assert.deepEqual(pinFooter(list).map((s) => s.type), ["hero", "steps", "about", "contact", "footer_links"]);
+  assert.deepEqual(["about", "contact", "footer_links", "hero"].map((t) => isFooterOnly(t as AnySection["type"])), [true, true, true, false]);
+  const page = readFileSync("app/[slug]/page.tsx", "utf8");
+  assert.ok(page.includes("!isFooterOnly(s.type)"), "the shop page skips footer-only sections");
 });

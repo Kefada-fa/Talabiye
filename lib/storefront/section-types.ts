@@ -251,12 +251,21 @@ export function readSections(raw: unknown, themeDefaults: readonly SectionType[]
   return pinFooter(out);
 }
 
-/** The footer is always the LAST section (nothing can go below it). */
+/**
+ * About, Contact and Footer links are FOOTER-ONLY: never drawn in the page
+ * itself. About / Contact are their own pages, linked from the footer; the
+ * footer shows the Footer links. In the editor they stay at the end.
+ */
+export const FOOTER_ONLY: readonly SectionType[] = ["about", "contact", "footer_links"];
+export const isFooterOnly = (type: SectionType) => FOOTER_ONLY.includes(type);
+
+/** Page sections first, then About, Contact, and the footer LAST. */
 export function pinFooter(list: AnySection[]): AnySection[] {
-  const footers = list.filter((s) => s.type === "footer_links");
-  return footers.length === 0 || list.at(-1)?.type === "footer_links" && footers.length === 1
-    ? list
-    : [...list.filter((s) => s.type !== "footer_links"), ...footers];
+  const rank = (s: AnySection) => (s.type === "footer_links" ? 3 : s.type === "contact" ? 2 : s.type === "about" ? 1 : 0);
+  return list
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i)
+    .map((x) => x.s);
 }
 
 // --------------------------------------------------------------- checks
