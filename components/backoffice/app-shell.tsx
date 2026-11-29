@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { getUnconfirmedCountAction, switchShopAction } from "@/lib/backoffice/actions";
 import { logOutAction } from "@/lib/auth/actions";
 import { fill, t } from "@/lib/i18n";
-import { SETTINGS_BASE, settingsByGroup } from "@/lib/settings/sections";
+import { SETTINGS_BASE } from "@/lib/settings/sections";
+import { SettingsMenu } from "./settings/settings-menu";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
   InvoiceIcon, LogoutIcon, PlusIcon, PulseIcon, UsersIcon,
@@ -112,36 +113,7 @@ export function AppShell({
                       <span className="flex-1">{item.label}</span>
                       <span aria-hidden className={`text-xs transition-transform ${settingsOpen ? "rotate-180" : ""}`}>▾</span>
                     </button>
-                    {settingsOpen && (
-                      <div id="settings-menu" aria-label={t.backoffice.settings.menuLabel} className="ms-5 mt-1 flex flex-col border-s border-white/10 ps-2">
-                        {settingsByGroup().map((group) => (
-                          <div key={group.id} className="flex flex-col gap-0.5 pb-1">
-                            <p className="px-3 pb-0.5 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-bo-sidebar-text/50">
-                              {group.label}
-                            </p>
-                            <ul className="flex flex-col gap-0.5">
-                              {group.sections.map((sub) => {
-                                const href = `${SETTINGS_BASE}/${sub.slug}`;
-                                const subActive = pathname === href;
-                                return (
-                                  <li key={sub.slug}>
-                                    <Link
-                                      href={href}
-                                      aria-current={subActive ? "page" : undefined}
-                                      className={`flex min-h-11 items-center rounded-lg px-3 text-[13px] transition-colors ${
-                                        subActive ? "bg-white/10 font-semibold text-white" : "text-bo-sidebar-text/85 hover:bg-bo-sidebar-active/60 hover:text-white"
-                                      }`}
-                                    >
-                                      {sub.label}
-                                    </Link>
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {settingsOpen && <SettingsMenu pathname={pathname} variant="sidebar" />}
                   </li>
                 );
               }

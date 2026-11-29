@@ -262,7 +262,9 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
   (list + groups in `lib/settings/sections.ts`: Shop, Selling, Shop page,
   Messages & invoices, Catalog, Account). Computer: "Settings" in the sidebar
   is a TOGGLE (press = open the grouped list, press again = close; no page
-  change). Phone:
+  change); every group heading is collapsible too (`SettingsMenu`,
+  `components/backoffice/settings/settings-menu.tsx`, used by the sidebar
+  and the phone list; only the current page's group starts open). Phone:
   More → Settings shows the list (`/dashboard/settings`), each section has
   "← Settings". Each section is a card with its own Save
   (`components/backoffice/settings/`). OWNERS edit;

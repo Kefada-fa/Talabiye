@@ -638,6 +638,7 @@ export const en = {
         account: "Account",
       },
       toggleMenu: "Show or hide the settings list",
+      toggleGroup: "Show or hide {group}",
       chooseSection: "Choose what you want to change.",
       readOnly: "Only the shop owner can change settings. You can see them, but not edit them.",
       save: "Save",
