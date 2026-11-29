@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { saveSectionsAction } from "@/app/dashboard/settings/design-actions";
 import { fill, t } from "@/lib/i18n";
 import type { DesignData } from "@/lib/backoffice/design";
+import type { Localized } from "@/lib/i18n/owner-text";
 import { SETTINGS_BASE } from "@/lib/settings/sections";
 import type { SaveResult, ShopSettings } from "@/lib/settings/types";
 import type { FieldErrors } from "@/lib/settings/validate";
@@ -13,15 +14,19 @@ import {
   checkSections,
   MAX_SECTIONS,
   newSection,
+  newSectionId,
   readSections,
   resetSections,
   SECTION_TYPES,
   type AnySection,
   type SectionType,
 } from "@/lib/storefront/section-types";
+import { sectionStatus, type SectionStatus, type StatusContext } from "@/lib/storefront/section-status";
+import { resolveShopPalette } from "@/lib/storefront/theme-settings";
 import { themeShows, THEMES } from "@/lib/storefront/themes";
 import { SectionForm, type FormContext } from "./section-forms";
-import { dangerButton, Note, SectionCard, secondaryButton, useReadOnly, useSection } from "./kit";
+import { SectionThumb } from "./section-thumb";
+import { Note, SectionCard, secondaryButton, useReadOnly, useSection } from "./kit";
 
 const sp = t.backoffice.shopPage;
 const ps = t.backoffice.settings.pageSections;
@@ -33,6 +38,117 @@ function errorsById(list: { sectionId: string; message: string }[]): FieldErrors
   return out;
 }
 
+const hasText = (v: Localized | null) => !!v && Object.values(v).some((x) => !!x?.trim());
+
+/** What the completeness rules need, from this shop's settings + data. */
+function statusContext(settings: ShopSettings, design: DesignData, now: number): StatusContext {
+  return {
+    products: design.products.map((p) => ({ id: p.id, salePrice: p.salePrice, saleEndsAt: p.saleEndsAt, collection: p.collection })),
+    reviewIds: new Set(design.reviews.map((r) => r.id)),
+    swatchOptions: design.swatchOptions,
+    hasAbout: hasText(settings.aboutText),
+    hasContact: hasText(settings.contactText) || !!settings.whatsapp || !!settings.instagram || !!settings.facebook,
+    deliversEverywhere:
+      settings.deliveryOn &&
+      (settings.deliveryMode === "fixed" || (settings.governorates.length > 0 && settings.governorates.every((g) => settings.fees[g] !== null))),
+    giftWrapOn: settings.giftWrapOn,
+    now,
+  };
+}
+
+function StatusChip({ status, themeName }: { status: SectionStatus; themeName: string }) {
+  const [label, cls] =
+    status.state === "live"
+      ? [sp.status.live, "bg-status-paid-bg text-status-paid-fg"]
+      : status.state === "hidden"
+        ? [sp.status.hidden, "bg-bo-page text-bo-muted"]
+        : status.state === "unused"
+          ? [fill(sp.status.unused, { theme: themeName }), "bg-bo-page text-bo-muted"]
+          : [sp.needsChip[status.need], "bg-bo-attention-bg text-bo-attention-text"];
+  return (
+    <span className={`inline-flex w-fit max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>
+      {status.state === "live" && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />}
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+/** The "⋯" menu: Hide/Show, Duplicate, Remove. */
+function MoreMenu({
+  name,
+  visible,
+  canShow,
+  canDuplicate,
+  onToggle,
+  onDuplicate,
+  onRemove,
+}: {
+  name: string;
+  visible: boolean;
+  canShow: boolean;
+  canDuplicate: boolean;
+  onToggle: () => void;
+  onDuplicate: () => void;
+  onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const item = "flex min-h-11 w-full items-center px-4 text-start text-sm font-semibold hover:bg-bo-page disabled:opacity-40";
+  const run = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+  return (
+    <div ref={wrap} className="relative">
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={fill(sp.moreActions, { name })}
+        onClick={() => setOpen(!open)}
+        className={`${secondaryButton} min-w-11 px-2 text-lg leading-none`}
+      >
+        ⋯
+      </button>
+      {open && (
+        <div role="menu" className="absolute end-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-bo-border bg-white py-1 shadow-lg">
+          <button type="button" role="menuitem" className={item} disabled={!canShow} onClick={run(onToggle)}>
+            {visible ? sp.hide : sp.show}
+          </button>
+          <button type="button" role="menuitem" className={item} disabled={!canDuplicate} onClick={run(onDuplicate)}>
+            {sp.duplicate}
+          </button>
+          <button type="button" role="menuitem" className={`${item} text-status-refused-fg`} onClick={run(onRemove)}>
+            {sp.remove}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PageSectionsEditor({ settings, design }: { settings: ShopSettings; design?: DesignData }) {
   const readOnly = useReadOnly();
   const theme = THEMES[settings.theme];
@@ -42,12 +158,12 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
+  const [now] = useState(() => Date.now()); // the time the page opened (sale end dates)
 
-  const ctx: FormContext = {
-    shopId: settings.shopId,
-    labels: settings.labels,
-    design: design ?? { products: [], reviews: [], swatchOptions: [] },
-  };
+  const data = useMemo(() => design ?? { products: [], reviews: [], swatchOptions: [] }, [design]);
+  const ctx: FormContext = { shopId: settings.shopId, labels: settings.labels, design: data };
+  const statusCtx = useMemo(() => statusContext(settings, data, now), [settings, data, now]);
+  const palette = useMemo(() => resolveShopPalette(settings.theme, settings.themeSettings).palette, [settings.theme, settings.themeSettings]);
 
   const setList = (next: AnySection[]) => {
     sec.setValue({ list: next });
@@ -67,6 +183,13 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
     setList([...list, s]);
     setAdding(false);
     setOpen(s.id);
+  }
+
+  function duplicate(i: number) {
+    if (list.length >= MAX_SECTIONS) return;
+    const copy = { ...structuredClone(list[i]), id: newSectionId(randomId) } as AnySection;
+    setList([...list.slice(0, i + 1), copy, ...list.slice(i + 1)]);
+    setOpen(copy.id);
   }
 
   function remove(s: AnySection) {
@@ -123,6 +246,7 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
       <ol className="flex flex-col gap-2">
         {list.map((s, i) => {
           const shows = themeShows(settings.theme, s.type);
+          const status = sectionStatus(s, settings.theme, statusCtx);
           const isOpen = open === s.id;
           const error = sec.errors[s.id];
           const info = sp.types[s.type];
@@ -144,48 +268,49 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
                 setDragId(null);
               }}
               onDragEnd={() => setDragId(null)}
-              className={`rounded-xl border bg-white ${error ? "border-status-refused-fg" : "border-bo-border"} ${dragId === s.id ? "opacity-50" : ""}`}
+              className={`rounded-xl border bg-white ${error ? "border-status-refused-fg" : isOpen ? "border-bo-accent" : "border-bo-border"} ${dragId === s.id ? "opacity-50" : ""}`}
             >
-              <div className="flex flex-wrap items-center gap-2 p-2.5 sm:flex-nowrap">
-                {!readOnly && (
-                  <span aria-hidden title={sp.drag} className="hidden cursor-grab select-none px-1 text-xl text-bo-muted md:inline">⠿</span>
-                )}
-                <div className="min-w-0 basis-full px-1 sm:basis-0 sm:flex-1">
-                  <p className={`truncate font-semibold ${!s.visible || !shows ? "text-bo-muted" : ""}`}>
-                    {i + 1}. {info.name}
-                  </p>
-                  <p className="truncate text-xs text-bo-muted">
-                    {!shows ? fill(sp.unused, { theme: theme.name }) : !s.visible ? sp.hidden : info.hint}
-                  </p>
-                </div>
-                <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1">
+              <div className="flex flex-col md:flex-row md:items-center">
+                <div className="flex min-w-0 flex-1 items-center">
                   {!readOnly && (
-                    <>
-                      <button type="button" className={`${secondaryButton} min-w-11 px-2`} aria-label={`${sp.moveUp}: ${info.name}`} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
-                      <button type="button" className={`${secondaryButton} min-w-11 px-2`} aria-label={`${sp.moveDown}: ${info.name}`} disabled={i === list.length - 1} onClick={() => move(i, i + 1)}>↓</button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={s.visible && shows}
-                        aria-label={`${s.visible ? sp.hide : sp.show}: ${info.name}`}
-                        disabled={!shows}
-                        onClick={() => replace({ ...s, visible: !s.visible } as AnySection)}
-                        className={`${secondaryButton} px-3`}
-                      >
-                        {s.visible && shows ? sp.hide : sp.show}
-                      </button>
-                    </>
+                    <span aria-hidden title={sp.drag} className="hidden cursor-grab select-none ps-2 text-xl text-bo-muted md:inline">⠿</span>
                   )}
+                  {/* Tapping the card opens (or closes) its form. */}
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     aria-controls={`sec-${s.id}`}
+                    aria-label={fill(isOpen ? sp.closeEdit : sp.openEdit, { name: info.name })}
                     onClick={() => setOpen(isOpen ? null : s.id)}
-                    className={`${secondaryButton} px-3`}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl p-2.5 text-start hover:bg-bo-page/60"
                   >
-                    {isOpen ? sp.done : sp.edit}
+                    <SectionThumb type={s.type} index={i} total={list.length} palette={palette} dim={status.state === "hidden" || status.state === "unused"} />
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <span className={`font-semibold leading-tight ${status.state === "live" || status.state === "needs" ? "" : "text-bo-muted"}`}>
+                        {i + 1}. {info.name}
+                      </span>
+                      <span className="line-clamp-1 text-xs text-bo-muted">{info.hint}</span>
+                      <StatusChip status={status} themeName={theme.name} />
+                    </span>
                   </button>
                 </div>
+                {!readOnly && (
+                  <div className="flex items-center gap-1 border-t border-bo-border px-2.5 py-1.5 md:border-t-0 md:pe-2.5">
+                    <button type="button" className={`${secondaryButton} min-w-11 px-2`} aria-label={`${sp.moveUp}: ${info.name}`} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
+                    <button type="button" className={`${secondaryButton} min-w-11 px-2`} aria-label={`${sp.moveDown}: ${info.name}`} disabled={i === list.length - 1} onClick={() => move(i, i + 1)}>↓</button>
+                    <span className="ms-auto md:ms-1">
+                      <MoreMenu
+                        name={info.name}
+                        visible={s.visible}
+                        canShow={shows}
+                        canDuplicate={list.length < MAX_SECTIONS}
+                        onToggle={() => replace({ ...s, visible: !s.visible } as AnySection)}
+                        onDuplicate={() => duplicate(i)}
+                        onRemove={() => remove(s)}
+                      />
+                    </span>
+                  </div>
+                )}
               </div>
               {error && <p role="alert" className="px-3.5 pb-2 text-sm font-medium text-status-refused-fg">{error}</p>}
               {isOpen && (
@@ -193,9 +318,7 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
                   {!shows && <Note>{sp.unusedHint}</Note>}
                   <p className="text-sm text-bo-muted">{fill(sp.needs, { what: info.needs })}</p>
                   <SectionForm section={s} onChange={replace} ctx={ctx} />
-                  {!readOnly && (
-                    <button type="button" className={`${dangerButton} w-fit`} onClick={() => remove(s)}>{sp.remove}</button>
-                  )}
+                  <button type="button" className={`${secondaryButton} w-fit`} onClick={() => setOpen(null)}>{sp.done}</button>
                 </div>
               )}
             </li>
@@ -210,9 +333,12 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
               <p className="text-sm font-semibold">{sp.addTitle}</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {SECTION_TYPES.filter((x) => themeShows(settings.theme, x)).map((type) => (
-                  <button key={type} type="button" onClick={() => add(type)} className="flex min-h-11 flex-col items-start rounded-xl border border-bo-border bg-white px-3 py-2 text-start hover:border-bo-accent">
-                    <span className="text-sm font-semibold">{sp.types[type].name}</span>
-                    <span className="text-xs text-bo-muted">{sp.types[type].hint}</span>
+                  <button key={type} type="button" onClick={() => add(type)} className="flex min-h-11 items-center gap-3 rounded-xl border border-bo-border bg-white px-3 py-2 text-start hover:border-bo-accent">
+                    <SectionThumb type={type} index={0} total={1} palette={palette} />
+                    <span className="flex flex-col">
+                      <span className="text-sm font-semibold">{sp.types[type].name}</span>
+                      <span className="text-xs text-bo-muted">{sp.types[type].hint}</span>
+                    </span>
                   </button>
                 ))}
               </div>
@@ -229,3 +355,4 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
     </SectionCard>
   );
 }
+

@@ -206,6 +206,15 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
   `shop-media/<shop>/hero/<uuid>` (8 MB); unused ones are deleted on the
   next save (old page's files at once, never-saved uploads after 30 min).
   Switching theme never deletes sections: `unused` types stay saved, hidden.
+- **Section completeness (ONE rule set):** `sectionNeed()` / `sectionStatus()`
+  in `lib/storefront/section-status.ts` (unit tested). The editor shows it as
+  a chip (Live / Hidden / Needs …); **10.3 must hide every section that is
+  not "live" using the same function** (build its `StatusContext` from the
+  storefront data). Editor cards: drawn mini preview `section-thumb.tsx`
+  (tokens only, `rtl:-scale-x-100`), ↑ ↓ + "⋯" menu (Hide/Show, Duplicate,
+  Remove), tap = edit, drag on computer.
+- **TODO 10.3:** a "See it on my shop" button in each section's edit form →
+  opens the live preview scrolled to that section with a short highlight.
 - **"Try on my shop":** `create_theme_preview()` (owners) →
   `shop_theme_previews` row (30 min; RLS: only its creator, while still an
   owner) → `/<shop>/try/<id>` (route handler) sets the httpOnly `sf_try`
