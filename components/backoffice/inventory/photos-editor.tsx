@@ -8,6 +8,7 @@ import type { InvPhoto } from "@/lib/inventory/types";
 import { ACCEPT_ATTR, ImageError, prepareImage, type PreparedImage } from "@/lib/settings/image";
 import { DEFAULT_FOCUS, FocusedPhoto, type PhotoFocus } from "@/components/photo/focused-photo";
 import { secondaryButton } from "@/components/backoffice/settings/kit";
+import { randomId } from "@/lib/random-id";
 
 const ph = t.backoffice.inventory.photos;
 const f = t.backoffice.inventory.form;
@@ -85,7 +86,7 @@ export function PhotosEditor({
       if (camera.current) camera.current.value = "";
       if (images.length === 0) return;
       if (isNew) {
-        const added = images.map((image) => ({ localId: crypto.randomUUID(), image, focus: DEFAULT_FOCUS }));
+        const added = images.map((image) => ({ localId: randomId(), image, focus: DEFAULT_FOCUS }));
         onPending([...pending, ...added]);
         onAdded(added.map((p) => p.localId));
         return;

@@ -8,6 +8,7 @@ import type { SaveResult } from "@/lib/settings/types";
 import { createClient } from "@/lib/supabase/client";
 import { SHOP_ASSETS_BUCKET } from "@/lib/storefront/photos";
 import { dangerButton, secondaryButton } from "./kit";
+import { randomId } from "@/lib/random-id";
 
 const m = t.backoffice.settings.image;
 
@@ -27,7 +28,7 @@ export async function saveImageChoice(
   if (choice.kind === "keep") return { ok: true };
   if (choice.kind === "remove") return saveShopImageAction(kind, null);
 
-  const path = `${shopId}/${kind}-${crypto.randomUUID()}.${choice.image.ext}`;
+  const path = `${shopId}/${kind}-${randomId()}.${choice.image.ext}`;
   const supabase = createClient();
   const { error } = await supabase.storage
     .from(SHOP_ASSETS_BUCKET)

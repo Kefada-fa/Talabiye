@@ -44,6 +44,7 @@ import { ItemVideo } from "./item-video";
 import { PhotoViewer } from "./photo-viewer";
 import { PhotosEditor, prepareOne, shownPhotos, type PendingPhoto } from "./photos-editor";
 import { QuickStock } from "./quick-stock";
+import { randomId } from "@/lib/random-id";
 
 const inv = t.backoffice.inventory;
 const f = inv.form;
@@ -129,7 +130,7 @@ export function ItemEditor({
         const image = await prepareOne(file);
         let ref: ItemForm["types"][number]["values"][number]["photo"];
         if (isNew) {
-          const localId = crypto.randomUUID();
+          const localId = randomId();
           setPending((old) => [...old, { localId, image, focus: DEFAULT_FOCUS }]);
           setAdjustQueue({ keys: [localId], total: 1 });
           ref = { kind: "pending", localId };
@@ -246,7 +247,7 @@ export function ItemEditor({
         // Next.js keeps visited pages in the background: start this page
         // over with an EMPTY form and a NEW id, so coming back to "Add item"
         // never shows (or re-saves) the item that was just saved.
-        setFormState(emptyForm(crypto.randomUUID()));
+        setFormState(emptyForm(randomId()));
         setPending([]);
         setNote(null);
       }

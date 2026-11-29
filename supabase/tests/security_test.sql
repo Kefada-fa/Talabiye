@@ -2550,6 +2550,103 @@ insert into sec_results (who, test, result) values
     $q$update public.plan_limits set max_videos = 100$q$, 'denied',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 
+-- ---- item video: the whole flow, as owner AND staff (Step 10.1 fix) ----
+('staff', 'staff CAN save an uploaded video + cover frame + gallery place',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products
+          set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4',
+              video_poster = shop_id || '/items/' || id || '/cover-1.webp', video_duration = 12.5, video_position = 3
+        where name = 'Building Blocks Set';
+       select 1 from public.products where name = 'Building Blocks Set' and video_position = 3 and video_duration = 12.5$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'owner CAN save an uploaded video + cover (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.products
+          set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.webm',
+              video_poster = shop_id || '/items/' || id || '/cover-1.jpg', video_duration = 30
+        where name = 'Building Blocks Set'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('validation', 'video cover from ANOTHER item''s folder refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products
+          set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4', video_duration = 5,
+              video_poster = shop_id || '/items/' || (select id from public.products where name = 'Kids Hoodie') || '/cover-1.webp'
+        where name = 'Building Blocks Set'$q$, 'error', 'products_video_poster_own',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'video cover from ANOTHER shop''s folder refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products
+          set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4', video_duration = 5,
+              video_poster = '11111111-1111-4111-8111-111111111111/items/' || id || '/cover-1.webp'
+        where name = 'Building Blocks Set'$q$, 'error', 'products_video_poster_own',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'gallery place over 10 refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_position = 11 where name = 'Building Blocks Set'$q$, 'error', 'products_video_position_range',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'an upload with a link at the same time refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products
+          set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4', video_duration = 5,
+              video_url = 'https://youtu.be/dQw4w9WgXcQ'
+        where name = 'Building Blocks Set'$q$, 'error', 'products_video_upload',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'a link with an uploaded file at the same time refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products
+          set video_kind = 'link', video_url = 'https://youtu.be/dQw4w9WgXcQ', video_path = shop_id || '/items/' || id || '/vid-1.mp4'
+        where name = 'Building Blocks Set'$q$, 'error', 'products_video_link',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('validation', 'a video file left without a video type refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = null, video_url = 'https://youtu.be/dQw4w9WgXcQ' where name = 'Building Blocks Set'$q$,
+    'error', 'products_video_none',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'staff CAN replace an upload with a link (old fields cleared)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products
+          set video_kind = 'link', video_url = 'https://youtu.be/dQw4w9WgXcQ', video_path = null, video_poster = null, video_duration = null
+        where name = 'Building Blocks Set';
+       select 1 from public.products where name = 'Building Blocks Set' and video_kind = 'link' and video_path is null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      update public.products set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4', video_duration = 9
+       where name = 'Building Blocks Set'$q$)),
+('staff', 'staff CAN remove the video',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set video_kind = null, video_path = null, video_url = null, video_poster = null, video_duration = null
+        where name = 'Building Blocks Set';
+       select 1 from public.products where name = 'Building Blocks Set' and video_kind is null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      update public.products set video_kind = 'link', video_url = 'https://youtu.be/dQw4w9WgXcQ' where name = 'Building Blocks Set'$q$)),
+('staff', 'staff CAN upload a cover frame into the item''s folder',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.media_file('items', 'Building Blocks Set', 'cover-1.webp'), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'owner CAN upload an item video too (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.mov'), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff CAN read their item''s video files (size check before saving)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select * from storage.objects where bucket_id = 'shop-media'$q$, 'rows',
+    p_setup => pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.mp4') ||
+      $q$; select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'staff CAN delete their item''s old video file (replace / remove)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$delete from storage.objects where bucket_id = 'shop-media'$q$, 'rows',
+    p_setup => pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.mp4') ||
+      $q$; select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+         select set_config('storage.allow_delete_query', 'true', true)$q$)),
+('other owner', 'delete ANOTHER shop''s item video file',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$delete from storage.objects where bucket_id = 'shop-media'$q$, 'empty',
+    p_setup => pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.mp4') ||
+      $q$; select pg_temp.add_other_shop_owner(); select set_config('storage.allow_delete_query', 'true', true)$q$)),
+('other owner', 'read ANOTHER shop''s video file list',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select * from storage.objects where bucket_id = 'shop-media'$q$, 'empty',
+    p_setup => pg_temp.media_file('items', 'Building Blocks Set', 'vid-1.mp4') || $q$; select pg_temp.add_other_shop_owner()$q$)),
+
 -- ---- storage: shop-media + section photos ----
 ('config', 'bucket shop-media: public read, 15 MB, videos + poster images only',
   pg_temp.sec_check(null, null,

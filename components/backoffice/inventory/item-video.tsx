@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { removeProductVideoAction, setProductVideoAction } from "@/app/dashboard/inventory/actions";
 import { fill, t } from "@/lib/i18n";
@@ -8,13 +9,50 @@ import { ITEM_VIDEO, isVideoLink } from "@/lib/storefront/safety";
 import { SHOP_MEDIA_BUCKET } from "@/lib/storefront/photos";
 import { createClient } from "@/lib/supabase/client";
 import { Choice, dangerButton, inputClass, Note, primaryButton, secondaryButton } from "@/components/backoffice/settings/kit";
+import { randomId } from "@/lib/random-id";
 
 const v = t.backoffice.inventory.video;
 
-type Picked = { file: File; url: string; duration: number };
+type Picked = { file: File; url: string; duration: number; type: (typeof ITEM_VIDEO.types)[number] };
+
+/** The video's type; some phones give none, then the file name decides. */
+function videoType(file: File): (typeof ITEM_VIDEO.types)[number] | null {
+  if ((ITEM_VIDEO.types as readonly string[]).includes(file.type)) return file.type as (typeof ITEM_VIDEO.types)[number];
+  if (file.type && file.type !== "application/octet-stream") return null;
+  const ext = file.name.toLowerCase().split(".").pop();
+  return ext === "mp4" || ext === "m4v" ? "video/mp4" : ext === "mov" ? "video/quicktime" : ext === "webm" ? "video/webm" : null;
+}
+
+/** Waits (max 5 s) until the video shows a real frame. Phones often don't
+ *  load a preview until it's tapped, which would give a black cover. */
+async function frameReady(video: HTMLVideoElement, at: number): Promise<boolean> {
+  const ok = () => video.readyState >= 2 && video.videoWidth > 0;
+  if (ok() && Math.abs(video.currentTime - at) < 0.05) return true;
+  return new Promise((resolve) => {
+    const done = (result: boolean) => {
+      clearTimeout(timer);
+      video.removeEventListener("seeked", onReady);
+      video.removeEventListener("loadeddata", onReady);
+      resolve(result);
+    };
+    const onReady = () => {
+      if (ok()) done(true);
+    };
+    const timer = setTimeout(() => done(ok()), 5000);
+    video.addEventListener("seeked", onReady);
+    video.addEventListener("loadeddata", onReady);
+    try {
+      if (video.readyState === 0) video.load(); // phones: start loading the preview
+      video.currentTime = at;
+    } catch {
+      done(false);
+    }
+  });
+}
 
 /** Grabs one frame of a video as a WebP picture (the cover). */
-async function grabFrame(video: HTMLVideoElement): Promise<Blob | null> {
+async function grabFrame(video: HTMLVideoElement, at: number): Promise<Blob | null> {
+  if (!(await frameReady(video, at))) return null;
   const canvas = document.createElement("canvas");
   const scale = Math.min(1, 1200 / Math.max(video.videoWidth, video.videoHeight));
   canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
@@ -52,9 +90,13 @@ export function ItemVideo({
   const [cover, setCover] = useState<"first" | "frame">("frame");
   const [link, setLink] = useState(video?.kind === "link" ? (video.url ?? "") : "");
   const [position, setPosition] = useState(video?.position ?? 1);
+  // The place can't be after the last photo: save exactly what the list shows.
+  const maxPlace = Math.min(photoCount, 10);
+  const place = Math.min(position, maxPlace);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, startTransition] = useTransition();
+  const router = useRouter();
   const preview = useRef<HTMLVideoElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -71,7 +113,8 @@ export function ItemVideo({
     setError(null);
     setSaved(false);
     if (!file) return;
-    if (!(ITEM_VIDEO.types as readonly string[]).includes(file.type)) return setError(v.errors.type);
+    const type = videoType(file);
+    if (!type) return setError(v.errors.type);
     if (file.size > ITEM_VIDEO.maxBytes) return setError(v.errors.size);
     const url = URL.createObjectURL(file);
     const probe = document.createElement("video");
@@ -87,7 +130,7 @@ export function ItemVideo({
         return setError(v.errors.long);
       }
       setFrameAt(Math.min(1, probe.duration / 2));
-      setPicked({ file, url, duration: probe.duration });
+      setPicked({ file, url, duration: probe.duration, type });
     };
     probe.onerror = () => {
       URL.revokeObjectURL(url);
@@ -102,28 +145,33 @@ export function ItemVideo({
     setError(null);
     startTransition(async () => {
       const supabase = createClient();
-      const ext = picked.file.type === "video/webm" ? "webm" : picked.file.type === "video/quicktime" ? "mov" : "mp4";
+      const ext = picked.type === "video/webm" ? "webm" : picked.type === "video/quicktime" ? "mov" : "mp4";
       const folder = `${shopId}/items/${productId}`;
-      const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+      const path = `${folder}/${randomId()}.${ext}`;
       const uploaded: string[] = [];
       try {
-        const up = await supabase.storage.from(SHOP_MEDIA_BUCKET).upload(path, picked.file, { contentType: picked.file.type, cacheControl: "31536000" });
+        // Re-label the file with its real type: phones sometimes give none, and
+        // storage would then refuse it as "application/octet-stream".
+        const body = picked.file.type === picked.type ? picked.file : picked.file.slice(0, picked.file.size, picked.type);
+        const up = await supabase.storage.from(SHOP_MEDIA_BUCKET).upload(path, body, { contentType: picked.type, cacheControl: "31536000" });
         if (up.error) throw new Error(up.error.message);
         uploaded.push(path);
         let poster: string | null = null;
         if (cover === "frame" && preview.current) {
-          const blob = await grabFrame(preview.current);
+          const blob = await grabFrame(preview.current, frameAt);
+          // (no frame available → the item's first photo is the cover)
           if (blob) {
-            poster = `${folder}/${crypto.randomUUID()}.webp`;
+            poster = `${folder}/${randomId()}.webp`;
             const pu = await supabase.storage.from(SHOP_MEDIA_BUCKET).upload(poster, blob, { contentType: "image/webp", cacheControl: "31536000" });
             if (pu.error) throw new Error(pu.error.message);
             uploaded.push(poster);
           }
         }
-        const res = await setProductVideoAction(productId, { kind: "upload", path, poster, duration: picked.duration, position });
+        const res = await setProductVideoAction(productId, { kind: "upload", path, poster, duration: picked.duration, position: place });
         if (!res.ok) throw new Error(res.error);
         setPicked(null);
         setSaved(true);
+        router.replace(`/dashboard/inventory/${productId}?saved=${randomId().slice(0, 8)}`);
       } catch (e) {
         // Never leave files behind when saving failed.
         if (uploaded.length > 0) await supabase.storage.from(SHOP_MEDIA_BUCKET).remove(uploaded);
@@ -136,9 +184,12 @@ export function ItemVideo({
     setError(null);
     if (!isVideoLink(link.trim())) return setError(v.errors.link);
     startTransition(async () => {
-      const res = await setProductVideoAction(productId, { kind: "link", url: link.trim(), position });
+      const res = await setProductVideoAction(productId, { kind: "link", url: link.trim(), position: place });
       if (!res.ok) setError(res.error);
-      else setSaved(true);
+      else {
+        setSaved(true);
+        router.replace(`/dashboard/inventory/${productId}?saved=${randomId().slice(0, 8)}`);
+      }
     });
   }
 
@@ -150,11 +201,12 @@ export function ItemVideo({
       else {
         setLink("");
         setSaved(false);
+        router.replace(`/dashboard/inventory/${productId}?saved=${randomId().slice(0, 8)}`);
       }
     });
   }
 
-  const positions = Array.from({ length: Math.min(photoCount + 1, 11) }, (_, i) => i);
+  const positions = Array.from({ length: maxPlace + 1 }, (_, i) => i);
 
   return (
     <div className="flex flex-col gap-4">
@@ -218,6 +270,9 @@ export function ItemVideo({
                 muted
                 playsInline
                 preload="auto"
+                onLoadedMetadata={(e) => {
+                  e.currentTarget.currentTime = frameAt;
+                }}
                 onLoadedData={(e) => {
                   e.currentTarget.currentTime = frameAt;
                 }}
@@ -277,7 +332,7 @@ export function ItemVideo({
         <label htmlFor="video-position" className="text-sm font-semibold">{v.position}</label>
         <select
           id="video-position"
-          value={position}
+          value={place}
           onChange={(e) => setPosition(Number(e.target.value))}
           className={`${inputClass} max-w-48`}
         >

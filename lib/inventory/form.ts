@@ -10,6 +10,7 @@
 import { fill, t } from "@/lib/i18n";
 import type { Localized } from "@/lib/i18n/owner-text";
 import { hasHtmlTag } from "@/lib/storefront/safety";
+import { randomId } from "@/lib/random-id";
 import type { DetailRow, InvItem } from "./types";
 
 const f = t.backoffice.inventory.form;
@@ -50,7 +51,7 @@ export type ItemForm = {
   relatedIds: string[];
 };
 
-export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()));
+export const newKey = () => randomId();
 export const cellKey = (v1: string, v2?: string | null) => (v2 ? `${v1}|${v2}` : v1);
 const numText = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
 

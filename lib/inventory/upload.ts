@@ -3,6 +3,7 @@
 import type { PreparedImage } from "@/lib/settings/image";
 import { createClient } from "@/lib/supabase/client";
 import { PRODUCT_PHOTOS_BUCKET } from "@/lib/storefront/photos";
+import { randomId } from "@/lib/random-id";
 
 /**
  * Uploads prepared photos into "<shop>/<product>/<new random name>" with
@@ -14,7 +15,7 @@ export async function uploadProductPhotos(shopId: string, productId: string, ima
   const supabase = createClient();
   const done: string[] = [];
   for (const img of images) {
-    const path = `${shopId}/${productId}/${crypto.randomUUID()}.${img.ext}`;
+    const path = `${shopId}/${productId}/${randomId()}.${img.ext}`;
     const { error } = await supabase.storage
       .from(PRODUCT_PHOTOS_BUCKET)
       .upload(path, img.blob, { contentType: img.type, cacheControl: "31536000", upsert: false });
