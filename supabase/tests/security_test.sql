@@ -1026,7 +1026,9 @@ insert into sec_results (who, test, result) values
     p_setup => $q$insert into public.product_photos (shop_id, product_id, storage_path)
       select shop_id, id, shop_id || '/' || id || '/photo-1.webp' from public.products where name = 'Building Blocks Set'$q$)),
 ('anon', 'see photos of a HIDDEN product',
-  pg_temp.sec_check('anon', null, 'select * from public.product_photos', 'empty',
+  -- only THAT item's photos (other shops' visible items have photos too)
+  pg_temp.sec_check('anon', null, $q$select * from public.product_photos
+      where product_id in (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))$q$, 'empty',
     p_setup => $q$insert into public.product_photos (shop_id, product_id, storage_path)
       select shop_id, id, shop_id || '/' || id || '/photo-1.webp' from public.products where name = 'Building Blocks Set';
       update public.products set is_active = false where name = 'Building Blocks Set'$q$)),
