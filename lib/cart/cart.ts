@@ -235,5 +235,8 @@ export function useCart(slug: string) {
     [slug],
   );
 
-  return { items, hydrated, count, subtotal, add, setQuantity, remove, clear, applyStockProblems, applyPriceChanges };
+  /** Replaces the whole cart (after a fresh-price check). */
+  const replaceAll = useCallback((next: CartItem[]) => setItems(slug, next), [slug]);
+
+  return { items, hydrated, count, subtotal, add, setQuantity, remove, clear, applyStockProblems, applyPriceChanges, replaceAll };
 }

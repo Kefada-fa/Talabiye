@@ -5,13 +5,14 @@ import { useEffect, useState } from "react";
 import { useCart } from "@/lib/cart/cart";
 import { CART_BUMP, openCart } from "@/lib/cart/ui";
 import { fill, t } from "@/lib/i18n";
+import { shopHref } from "@/lib/storefront/shop-url";
 
 /**
  * Cart button in the shop header: opens the cart DRAWER (a real link to
  * the cart page underneath, for direct links / no JavaScript). It's the
  * target of the "fly to cart" photo and bounces when an item lands.
  */
-export function CartLink({ slug }: { slug: string }) {
+export function CartLink({ slug, base }: { slug: string; base: string }) {
   const { count, hydrated } = useCart(slug);
   const shown = hydrated ? count : 0;
   const [bump, setBump] = useState(0);
@@ -23,7 +24,7 @@ export function CartLink({ slug }: { slug: string }) {
 
   return (
     <Link
-      href={`/${slug}/cart`}
+      href={shopHref(base, "/cart")}
       data-cart-target
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;

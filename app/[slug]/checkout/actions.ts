@@ -290,7 +290,7 @@ export async function placeOrderAction(
     fulfilDate: reply.fulfil_date ?? null,
   };
 
-  const path = receiptPath(shop.slug, reply.order_number);
+  const path = receiptPath(shop.base, reply.order_number);
   (await cookies()).set(RECEIPT_COOKIE, encodeReceipt(receipt), {
     httpOnly: true,
     sameSite: "lax",

@@ -7,6 +7,7 @@ import type { SectionContent, LinkTarget } from "./section-types";
 import type { StatusContext } from "./section-status";
 import type { DeliveryArea, StoreProduct, StoreReview, StoreShop } from "./types";
 import { isOnSale } from "./pricing";
+import { ownLinkHref } from "./shop-url";
 
 export type Reader = { lang: Lang; def: Lang };
 
@@ -26,16 +27,16 @@ export const shopText = (shop: StoreShop, field: "name" | "tagline" | "hero_text
   );
 
 /** Where a tile / button leads (null = nowhere). Links are checked when saved. */
-export function targetHref(slug: string, t: LinkTarget): string | null {
+export function targetHref(base: string, t: LinkTarget): string | null {
   switch (t.to) {
     case "collection":
-      return t.collection ? `/${slug}?collection=${encodeURIComponent(t.collection)}#all-items` : null;
+      return t.collection ? `${base}/?collection=${encodeURIComponent(t.collection)}#all-items` : null;
     case "category":
-      return t.category ? `/${slug}?category=${encodeURIComponent(t.category)}#all-items` : null;
+      return t.category ? `${base}/?category=${encodeURIComponent(t.category)}#all-items` : null;
     case "product":
-      return t.product_id ? `/${slug}/p/${t.product_id}` : null;
+      return t.product_id ? `${base}/p/${t.product_id}` : null;
     case "link":
-      return t.link && (/^\/([^/]|$)/.test(t.link) || /^https:\/\//i.test(t.link)) ? t.link : null;
+      return t.link && (/^\/([^/]|$)/.test(t.link) || /^https:\/\//i.test(t.link)) ? ownLinkHref(base, t.link) : null;
     default:
       return null;
   }

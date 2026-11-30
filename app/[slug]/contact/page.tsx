@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
-import { formatLebanesePhone } from "@/lib/phone";
+import { formatIntlPhone } from "@/lib/phone";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { DAYS } from "@/lib/storefront/hours";
 import { getShopView } from "@/lib/storefront/shop-view";
@@ -52,13 +52,13 @@ async function Contact({ params }: { params: PageProps<"/[slug]/contact">["param
               {shop.callNumber && (
                 <>
                   <dt className="text-sf-muted">{c.callNumber}</dt>
-                  <dd><a href={`tel:${shop.callNumber}`} className="inline-flex min-h-11 items-center font-semibold" dir="ltr">{formatLebanesePhone(shop.callNumber)}</a></dd>
+                  <dd><a href={`tel:${shop.callNumber}`} className="inline-flex min-h-11 items-center font-semibold" dir="ltr">{formatIntlPhone(shop.callNumber)}</a></dd>
                 </>
               )}
               {shop.whatsappNumber && (
                 <>
                   <dt className="text-sf-muted">{c.whatsappNumber}</dt>
-                  <dd><a href={`https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold" dir="ltr">{formatLebanesePhone(shop.whatsappNumber)}</a></dd>
+                  <dd><a href={`https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold" dir="ltr">{formatIntlPhone(shop.whatsappNumber)}</a></dd>
                 </>
               )}
             </dl>

@@ -60,7 +60,15 @@ FEATURES only, never for product rules.**
   `YYYYMMDDHHMMSS_description.sql`). Never edit a migration that has
   already been run — add a new one instead. The user runs them in the
   Supabase SQL Editor.
-- `supabase/seed.sql` creates the demo shop `kefada-demo` (re-runnable).
+- `supabase/seed.sql` creates the 5 DEMO shops (re-runnable): `kefada-demo`
+  (Atelier), `glow-demo`, `pulse-demo`, `menu-demo`, `bloom-demo` — one per
+  theme, mixed items, filled sections. It deletes/changes ONLY those exact
+  slugs (a fingerprint check at the end aborts if any other shop or item
+  changed). Never put a real email in it. Demo photos: `npm run demo:photos`
+  (`scripts/demo-photos.mjs`: hard-coded to the 5 demo slugs, refuses others,
+  reads the secret key from `.env.local`, never prints it, never imported by
+  the app; fills only missing item/section/About photos). Owners:
+  `supabase/snippets/make_shop_owner.sql` (email typed there, list of slugs).
 - RLS is on for every table, and API grants are explicit (auto-grant is off
   in the Supabase project): every new table/function needs its own GRANTs.
 - **`place_order()` is SERVER-ONLY** (service_role): the checkout server
@@ -120,7 +128,13 @@ FEATURES only, never for product rules.**
 - Reviews: `submit_review()` (server only, with the order's secret review
   token; paid orders, products in the order, one per product per order).
   The public reads only `product_reviews_public` (approved, visible, shop
-  has reviews_on) — never `order_id`. UI comes in Steps 10/11.
+  has reviews_on) — never `order_id`.
+  Review page (10.4): `<shop>/review/<secret token>` (`app/[slug]/review/
+  [token]`, noindex). Reads the order's items with the server-only
+  `review_order(token)` (admin client, `lib/storefront/review-order.ts`:
+  paid orders of active shops with reviews_on; items, never customer data or
+  prices) and saves with `submit_review` (admin client, server action). The
+  WhatsApp review message with the link comes in Step 11.
 - `orders.confirm_token` must only ever reach the customer's own phone
   (e.g. a WhatsApp link). Never return it to the browser that placed the order.
 - `supabase/tests/security_test.sql` checks the security rules (run it in the
@@ -131,7 +145,7 @@ FEATURES only, never for product rules.**
 
 **Step 10 = 4 parts: 10.1 data + forms + checkout options (done), 10.2 themes +
 palettes + Shop page editor (done), 10.3 the shop page itself (done), 10.4 subdomains +
-extras + demo shops.** ("10b" is the later Restaurant mode.)
+extras + demo shops (done).** ("10b" is the later Restaurant mode.)
 
 - **Languages (en main; ar/fr later):** older text columns (shop name, item
   name, description, policy…) hold the shop's DEFAULT language; each table's
@@ -242,8 +256,21 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
 - **Motion:** every animation goes through `sf-*` classes in globals.css and
   is off for prefers-reduced-motion. Animations NEVER hide content (no
   opacity-0 start). Swipe rows: `sf-scroller -mx-4 scroll-px-4 px-4`.
-- **Cart / checkout / order** still use their Step 6 light styles, on a white
-  card inside the theme frame (readable on dark palettes) → restyle in 10.4.
+- **Cart / checkout / order / review** pages use the theme tokens (10.4).
+  Notices (closed, minimum order, cart changes, sale ends…) = the `sf-notice`
+  class, one look per theme in globals.css (`[data-theme]` on the frame).
+- **Fresh cart (10.4):** when the cart page or drawer opens,
+  `refreshCartAction` → `freshenCart()` (`lib/cart/fresh.ts`, unit-tested)
+  updates prices / stock / removed items and shows what changed
+  (`components/storefront/fresh-cart.tsx`). place_order still checks.
+- **USD / LBP display (10.4):** only for shops with `lbp_rate`. Choice =
+  `sf_cur` cookie on the shop's pages (`lib/storefront/currency.ts`), USD by
+  default; the frame has `data-cur`, prices render both and CSS
+  (`.sf-cur-usd` / `.sf-cur-lbp`) shows one, so the switch
+  (`currency-switch.tsx`: item page + footer) is instant. Always charged in USD.
+- **Share previews (10.4):** item pages have Open Graph / Twitter tags
+  (photo, name, price, canonical = `shopUrl`); the share button shares the
+  clean item address.
 - **shops.maps_url**: "Get directions" link — the app accepts ONLY Google Maps /
   Waze https links (`lib/storefront/directions.ts`); older other links stay in
   the DB but are hidden on the shop + a notice in Shop info (never cleared).
@@ -274,18 +301,39 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
     (`lib/storefront/layout-rules.ts`).
 - **"Try on my shop":** `create_theme_preview()` (owners) →
   `shop_theme_previews` row (30 min; RLS: only its creator, while still an
-  owner) → `/<shop>/try/<id>` (route handler) sets the httpOnly `sf_try`
-  cookie for that shop's path → the shop layout re-checks the row with the
-  user's session and shows a banner + "End preview" (`/<shop>/try/end`).
-  10.4 (subdomains) must move this cookie to the shop's subdomain.
-- **Language switcher (wired, hidden):** `components/storefront/
-  language-switcher.tsx` in the shop header; renders nothing while the shop
-  offers one language. Choice = `sf_lang` cookie on the shop's path;
+  owner) → `<main domain>/<shop>/try/<id>` checks the row with the owner's
+  session (RLS), turns it into a SIGNED token (`lib/storefront/
+  preview-token.ts`: HMAC with CHECKOUT_FORM_SECRET or a key derived from
+  SUPABASE_SECRET_KEY; shop + theme + colours + expiry) and hands it to the
+  shop's subdomain (`/try/go?k=…`), which keeps it in the httpOnly `sf_try`
+  cookie. The layout only trusts a valid token for that shop. Banner +
+  "End preview" (`/try/end`).
+- **Subdomains (10.4):** shops live at `<slug>.<NEXT_PUBLIC_ROOT_DOMAIN>`
+  (local `kefada-demo.localhost:3000`). `proxy.ts` rewrites a subdomain
+  request to `/<slug>/…` and sets the `x-sf-shop` header (incoming copies
+  are stripped); old `/<slug>/…` links on the main domain redirect (307 dev,
+  308 production; `/try/*` stays on the main domain for the owner login).
+  Platform pages (dashboard, login…) on a subdomain go back to the main
+  domain. Reserved subdomains: `RESERVED_SUBDOMAINS` in
+  `lib/storefront/shop-url.ts` + `shops_slug_not_reserved_subdomains`.
+  ALWAYS build shop links with `shopHref(shop.base, path)` (`base` = "" on
+  the subdomain, "/slug" otherwise), owner links with `ownLinkHref`, cookie
+  paths with `shopCookiePath(base)`, full addresses with `shopUrl(slug)`.
+  Without NEXT_PUBLIC_ROOT_DOMAIN everything stays at `/<slug>`. localStorage
+  is per address: carts saved on the old `/<slug>` address don't move over.
+- **Language switcher:** `components/storefront/language-switcher.tsx` —
+  round globe button + code (EN / ع / FR) with a menu, on every shop page
+  (header: logo + name | language · share · cart) plus a small one in the
+  footer; renders nothing while the shop offers one language. On item pages
+  ≤ 360px the header shows the logo only when there is one, else the name
+  cut with "…" (`header-bits.tsx`). Choice = `sf_lang` cookie on the shop's path;
   `getShopLanguage()` (server) / `pickShopLanguage()`; checkout sends it
   as the order's language. 10.3 uses it for `ownerText` + `dir`.
 
 - Routes: `/[slug]` (shop + products), `/[slug]/p/[productId]`,
-  `/[slug]/cart`, `/[slug]/checkout`, `/[slug]/order/[orderNumber]`.
+  `/[slug]/cart`, `/[slug]/checkout`, `/[slug]/order/[orderNumber]`,
+  `/[slug]/review/[token]`, `/[slug]/about|contact|policy`, `/[slug]/try/…`
+  (on the subdomain: the same paths without `/[slug]`).
 - **All UI text lives in `lib/i18n/en.ts`** (use `t` and `fill()` from
   `@/lib/i18n`). Arabic (RTL) / French later = new dictionaries with the
   same keys. Never hard-code UI text in components.
@@ -435,7 +483,7 @@ extras + demo shops.** ("10b" is the later Restaurant mode.)
     (whole photo, swipe/arrows, pinch/double-tap zoom, X/Esc/Back).
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
-  Re-running `seed.sql` removes the demo shop's members → run it again.
+  Re-running `seed.sql` removes the demo shops' members → run it again.
 
 ## Notifications
 
@@ -456,8 +504,8 @@ How it works:
    the server console and marked sent. Push: stub in `lib/notifications/push.ts`.
 
 Server-only secrets: `SUPABASE_SECRET_KEY` (admin client
-`lib/supabase/admin.ts`, bypasses RLS — only for the notification sender and
-the checkout's `place_order` call), `RESEND_API_KEY`, `CHECKOUT_FORM_SECRET`
+`lib/supabase/admin.ts`, bypasses RLS — only for the notification sender,
+the checkout's `place_order` call and the review page's `review_order` / `submit_review`), `RESEND_API_KEY`, `CHECKOUT_FORM_SECRET`
 (optional). Never `NEXT_PUBLIC_`.
 
 Plan (no redesign needed):
@@ -503,9 +551,6 @@ Plan (no redesign needed):
 - **Unsaved-changes warning** covers tab close and in-app links, not the
   browser's Back button.
 - **Before going live:** remove or protect the `/health` page.
-- **Cart prices can be stale** on the cart page (saved when added); checkout
-  refuses changed prices (see place_order). Later: refresh cart prices/stock
-  from the server when the cart page opens.
 - **Outbox retries only run after a new checkout** until a cron is added.
 - **DB error messages are English only** (place_order); translate later by
   mapping them to error codes.

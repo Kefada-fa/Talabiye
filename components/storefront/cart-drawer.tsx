@@ -8,6 +8,8 @@ import { CART_OPEN } from "@/lib/cart/ui";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { QuantityPicker } from "./quantity-picker";
+import { CartChanges, useFreshCart } from "./fresh-cart";
+import { shopHref } from "@/lib/storefront/shop-url";
 
 const d = () => t.shop.cartDrawer;
 
@@ -20,12 +22,14 @@ const d = () => t.shop.cartDrawer;
  */
 export function CartDrawer({
   slug,
+  base,
   dir,
   closedMessage,
   minOrder,
   button,
 }: {
   slug: string;
+  base: string;
   dir: "ltr" | "rtl";
   closedMessage: string | null; // shop not taking orders → its message
   minOrder: number | null;
@@ -37,6 +41,7 @@ export function CartDrawer({
   const opener = useRef<HTMLElement | null>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const path = usePathname();
+  const fresh = useFreshCart(slug, open); // current prices + stock each time it opens
 
   const close = useCallback(() => {
     setOpen(false);
@@ -115,6 +120,7 @@ export function CartDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
+          <CartChanges changes={fresh.changes} onDismiss={fresh.dismiss} />
           {!hydrated ? null : items.length === 0 ? (
             <div className="flex flex-col items-center gap-4 py-16 text-center">
               <p className="text-sf-muted">{d().empty}</p>
@@ -153,19 +159,19 @@ export function CartDrawer({
 
         {hydrated && items.length > 0 && (
           <div className="flex flex-col gap-3 border-t border-sf-border px-4 py-4" style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))" }}>
-            {closedMessage && <p role="status" className="rounded-xl border border-sf-accent p-3 text-sm">{closedMessage}</p>}
-            {!closedMessage && belowMin && <p role="status" className="rounded-xl border border-sf-accent p-3 text-sm">{fill(t.shop.minOrder, { amount: formatPrice(minOrder!) })}</p>}
+            {closedMessage && <p role="status" className="sf-notice">{closedMessage}</p>}
+            {!closedMessage && belowMin && <p role="status" className="sf-notice">{fill(t.shop.minOrder, { amount: formatPrice(minOrder!) })}</p>}
             <div className="flex items-baseline justify-between">
               <span className="font-semibold">{d().subtotal}</span>
               <span className="text-xl font-bold">{formatPrice(subtotal)}</span>
             </div>
             <p className="text-xs text-sf-muted">{d().deliveryNote}</p>
             {canCheckout ? (
-              <Link href={`/${slug}/checkout`} className={`${button} min-h-12 w-full text-base`}>{d().checkout}</Link>
+              <Link href={shopHref(base, "/checkout")} className={`${button} min-h-12 w-full text-base`}>{d().checkout}</Link>
             ) : (
               <span aria-disabled="true" className={`${button} min-h-12 w-full text-base opacity-45`}>{d().checkout}</span>
             )}
-            <Link href={`/${slug}/cart`} className="inline-flex min-h-11 items-center justify-center text-sm font-semibold underline underline-offset-4">{d().viewCart}</Link>
+            <Link href={shopHref(base, "/cart")} className="inline-flex min-h-11 items-center justify-center text-sm font-semibold underline underline-offset-4">{d().viewCart}</Link>
           </div>
         )}
       </div>

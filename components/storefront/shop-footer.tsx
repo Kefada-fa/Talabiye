@@ -1,10 +1,15 @@
 import Link from "next/link";
 import { brand } from "@/config/brand";
 import { fill, t } from "@/lib/i18n";
-import { formatLebanesePhone } from "@/lib/phone";
+import { formatIntlPhone } from "@/lib/phone";
 import type { SectionContent } from "@/lib/storefront/section-types";
 import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
 import { deliversEverywhere, isExternal, shopText, txt, type Reader } from "@/lib/storefront/view";
+import { ownLinkHref, shopHref } from "@/lib/storefront/shop-url";
+import { FooterLanguages } from "./language-switcher";
+import { CurrencySwitch } from "./currency-switch";
+import type { Currency } from "@/lib/storefront/currency";
+import { shopCookiePath } from "@/lib/storefront/shop-url";
 
 /** Social profiles that are filled in (Instagram, Facebook, TikTok, X, WhatsApp). */
 export function socialLinks(shop: StoreShop): { key: "instagram" | "facebook" | "tiktok" | "x" | "whatsapp"; href: string }[] {
@@ -68,7 +73,9 @@ export function ShopFooter({
   areas,
   links,
   sectionId,
+  currency,
 }: {
+  currency: Currency;
   shop: StoreShop;
   reader: Reader;
   areas: DeliveryArea[];
@@ -83,9 +90,9 @@ export function ShopFooter({
       ? f.deliversAll
       : fill(f.deliversTo, { areas: areas.filter((a) => a.fee !== null).map((a) => a.governorate).join(", ") });
   const pages = [
-    (hasText(shop.aboutText) || shop.aboutPhotoUrl) && { href: `/${shop.slug}/about`, label: f.about },
-    { href: `/${shop.slug}/contact`, label: f.contact },
-    shop.policyOn && shop.policyText?.trim() && { href: `/${shop.slug}/policy`, label: f.policy },
+    (hasText(shop.aboutText) || shop.aboutPhotoUrl) && { href: shopHref(shop.base, "/about"), label: f.about },
+    { href: shopHref(shop.base, "/contact"), label: f.contact },
+    shop.policyOn && shop.policyText?.trim() && { href: shopHref(shop.base, "/policy"), label: f.policy },
   ].filter(Boolean) as { href: string; label: string }[];
   const own = links.filter((l) => txt(l.label, reader) && l.link);
 
@@ -93,7 +100,7 @@ export function ShopFooter({
     <footer id="shop-footer" data-section-id={sectionId} className="mt-auto scroll-mt-24 border-t border-sf-border bg-sf-surface text-sf-text">
       <div className="mx-auto grid w-full max-w-[1200px] gap-8 px-4 py-10 md:grid-cols-[1.4fr_1fr_1fr]">
         <div className="flex min-w-0 flex-col gap-3">
-          <Link href={`/${shop.slug}`} className="flex min-h-11 w-fit items-center gap-3">
+          <Link href={shopHref(shop.base)} className="flex min-h-11 w-fit items-center gap-3">
             {shop.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- small logo
               <img src={shop.logoUrl} alt="" className="h-10 w-10 rounded-full border border-sf-border object-cover" />
@@ -102,11 +109,13 @@ export function ShopFooter({
           </Link>
           {shop.whatsappNumber && (
             <a href={`https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center text-sm font-semibold" dir="ltr">
-              {formatLebanesePhone(shop.whatsappNumber)}
+              {formatIntlPhone(shop.whatsappNumber)}
             </a>
           )}
           {delivery && <p className="text-sm text-sf-muted">{delivery}</p>}
           <SocialIcons shop={shop} name={name} />
+          <FooterLanguages cookiePath={shopCookiePath(shop.base)} languages={shop.languages} current={reader.lang} />
+          {shop.lbpRate ? <CurrencySwitch cookiePath={shopCookiePath(shop.base)} current={currency} /> : null}
         </div>
         <nav aria-label={f.nav} className="min-w-0">
           <ul className="flex flex-col">
@@ -125,7 +134,7 @@ export function ShopFooter({
                   {isExternal(l.link) ? (
                     <a href={l.link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-medium hover:underline">{txt(l.label, reader)}</a>
                   ) : (
-                    <Link href={l.link} className="inline-flex min-h-11 items-center text-sm font-medium hover:underline">{txt(l.label, reader)}</Link>
+                    <Link href={ownLinkHref(shop.base, l.link)} className="inline-flex min-h-11 items-center text-sm font-medium hover:underline">{txt(l.label, reader)}</Link>
                   )}
                 </li>
               ))}
@@ -134,7 +143,8 @@ export function ShopFooter({
         )}
       </div>
       <div className="border-t border-sf-border">
-        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 py-4 pb-24 text-xs text-sf-muted md:pb-4">
+        {/* Extra bottom room: the floating WhatsApp button never covers this text. */}
+        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 pb-28 pt-4 text-xs text-sf-muted">
           <span>{fill(f.rights, { year: thisYear(), shop: name })}</span>
           <span>{fill(t.common.poweredBy, { brand: brand.name })}</span>
         </div>

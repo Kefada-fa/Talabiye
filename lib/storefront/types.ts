@@ -68,6 +68,8 @@ export type StoreShop = {
   xHandle: string | null;
   callNumber: string | null; // +961…; null = call the WhatsApp number
   aboutPhotoUrl: string | null;
+  /** "" on the shop's own subdomain, "/<slug>" on the main domain (build links with shopHref). */
+  base: string;
   translations: Translations | null; // name / tagline / hero text… in other languages
 };
 

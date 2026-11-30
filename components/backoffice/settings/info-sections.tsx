@@ -92,6 +92,8 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
     mapsUrl: settings.mapsUrl ?? "",
     shopType: settings.shopType as string,
     callNumber: formatLebanesePhone(settings.callNumber),
+    instagram: settings.instagram ?? "",
+    facebook: settings.facebook ?? "",
     tiktok: settings.tiktok ?? "",
     xHandle: settings.xHandle ?? "",
     addressText: settings.addressText,
@@ -155,11 +157,18 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
       <div className="grid gap-5 md:grid-cols-2">
         <TextField label={i.callNumber} hint={i.callNumberHint} value={v.callNumber} onChange={(x) => sec.update("callNumber", x)}
           error={e.callNumber} type="tel" inputMode="tel" placeholder="01 123 456" />
-        <div className="hidden md:block" />
-        <TextField label={i.tiktok} hint={i.tiktokHint} value={v.tiktok} onChange={(x) => sec.update("tiktok", x)} error={e.tiktok} prefix="@" />
-        <TextField label={i.x} hint={i.xHint} value={v.xHandle} onChange={(x) => sec.update("xHandle", x)} error={e.xHandle} prefix="@" />
       </div>
-      <p className="-mt-3 text-sm text-bo-muted">{i.socialNote}</p>
+
+      <fieldset id="social" className="flex scroll-mt-24 flex-col gap-4">
+        <legend className="mb-1 text-base font-semibold">{i.socialTitle}</legend>
+        <p className="text-sm text-bo-muted">{i.socialHint}</p>
+        <div className="grid gap-5 md:grid-cols-2">
+          <TextField label={s.profile.instagram} hint={s.profile.instagramHint} value={v.instagram} onChange={(x) => sec.update("instagram", x)} error={e.instagram} prefix="@" />
+          <TextField label={s.profile.facebook} hint={s.profile.facebookHint} value={v.facebook} onChange={(x) => sec.update("facebook", x)} error={e.facebook} type="url" inputMode="url" placeholder="https://facebook.com/…" />
+          <TextField label={i.tiktok} hint={i.tiktokHint} value={v.tiktok} onChange={(x) => sec.update("tiktok", x)} error={e.tiktok} prefix="@" />
+          <TextField label={i.x} hint={i.xHint} value={v.xHandle} onChange={(x) => sec.update("xHandle", x)} error={e.xHandle} prefix="@" />
+        </div>
+      </fieldset>
 
       <HoursEditor hours={v.hours} errors={e} onChange={(h) => sec.update("hours", h)} />
 

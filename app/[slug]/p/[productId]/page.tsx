@@ -11,6 +11,9 @@ import type { StoreProduct } from "@/lib/storefront/types";
 import type { ThemeId } from "@/lib/storefront/themes";
 import { ProductCard, SectionTitle, Stars } from "@/components/storefront/kit";
 import { ProductView } from "@/components/storefront/product-view";
+import { SaleEndsNotice } from "@/components/storefront/sale-ends";
+import { shopHref, shopUrl } from "@/lib/storefront/shop-url";
+import { formatPrice } from "@/lib/format";
 
 type Props = PageProps<"/[slug]/p/[productId]">;
 
@@ -19,7 +22,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const shop = await getShopBySlug(slug);
   const product = shop ? await getProduct(shop.id, productId) : null;
   if (!shop || !product) return { title: t.product.notFoundTitle };
-  return { title: `${product.name} · ${shop.name}`, description: product.description ?? undefined };
+  // Link preview (WhatsApp, Instagram…): the item's photo, name and price.
+  // The item page itself is what people share.
+  const title = `${product.name} · ${shop.name}`;
+  const price = product.salePrice
+    ? fill(t.product.shareSale, { price: formatPrice(product.salePrice), old: formatPrice(product.price) })
+    : fill(t.product.sharePrice, { price: formatPrice(product.price) });
+  const about = (product.description ?? "").replace(/s+/g, " ").trim();
+  const description = (about ? `${price} · ${about}` : price).slice(0, 200);
+  const image = product.photos[0] ?? shop.shareImageUrl ?? shop.logoUrl;
+  const url = shopUrl(shop.slug, `/p/${product.id}`);
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", siteName: shop.name, title, description, url, images: image ? [{ url: image, alt: product.name }] : undefined },
+    twitter: { card: image ? "summary_large_image" : "summary", title, description, images: image ? [image] : undefined },
+  };
 }
 
 /** Product details page. */
@@ -51,24 +70,27 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
   const rating = ratings(reviews);
   const mine = reviews.filter((r) => r.productId === product.id);
   const related = relatedProducts(product, all);
-  const card = (p: StoreProduct) => ({ slug: shop.slug, theme, reader, lowStockAt: shop.lowStockAt, lbpRate: shop.lbpRate, rating: rating.get(p.id) });
+  const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, lbpRate: shop.lbpRate, rating: rating.get(p.id) });
   const skin = SKINS[theme];
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-12 px-4 pb-28 pt-4">
-      <Link href={`/${shop.slug}`} className="inline-flex min-h-11 w-fit items-center text-sm text-sf-muted hover:text-sf-text">
+      <Link href={shopHref(shop.base)} className="inline-flex min-h-11 w-fit items-center text-sm text-sf-muted hover:text-sf-text">
         <span aria-hidden className="me-1 rtl:rotate-180">←</span> {t.common.backToShop}
       </Link>
 
       <ProductView
         slug={shop.slug}
+        base={shop.base}
         product={product}
         name={name}
         theme={theme}
         lowStockAt={shop.lowStockAt}
         lbpRate={shop.lbpRate}
+        currency={view.currency}
         rating={rating.get(product.id) ?? null}
       >
+        {product.salePrice !== null && product.saleEndsAt && <SaleEndsNotice endsAt={product.saleEndsAt} />}
         <ProductInfo product={product} reader={reader} theme={theme} showDescription={shop.descriptionOn} />
       </ProductView>
 

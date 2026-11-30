@@ -9,14 +9,15 @@ import { getDeliveryAreas, getShopBySlug } from "@/lib/storefront/data";
 import { getShopLanguage } from "@/lib/storefront/shop-language-server";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { CheckoutForm } from "@/components/storefront/checkout-form";
+import { shopHref } from "@/lib/storefront/shop-url";
 
 export const metadata: Metadata = { title: t.checkout.title };
 
 export default function CheckoutPage({ params }: PageProps<"/[slug]/checkout">) {
   return (
-    <div className="mx-auto my-4 flex w-full max-w-3xl flex-col gap-4 rounded-3xl bg-white px-4 py-6 text-zinc-900 shadow-sm sm:px-6">
-      <h1 className="text-2xl font-semibold">{t.checkout.title}</h1>
-      <Suspense fallback={<p className="py-10 text-center text-zinc-500">{t.common.loading}</p>}>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
+      <h1 className="font-sf-heading text-3xl font-semibold">{t.checkout.title}</h1>
+      <Suspense fallback={<p className="py-10 text-center text-sf-muted">{t.common.loading}</p>}>
         <CheckoutLoader params={params} />
       </Suspense>
     </div>
@@ -31,10 +32,10 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   // Closed by the owner (holiday): no form at all.
   if (!shop.acceptingOrders) {
     return (
-      <div className="flex flex-col items-start gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
+      <div className="flex flex-col items-start gap-4 rounded-2xl border border-sf-accent bg-sf-surface p-5 text-sf-text">
         <h2 className="text-lg font-semibold">{t.shop.closedTitle}</h2>
         <p>{closedMessage(shop)}</p>
-        <Link href={`/${shop.slug}`} className="rounded-full bg-brand-primary px-6 py-3 font-semibold text-brand-on-primary">
+        <Link href={shopHref(shop.base)} className="rounded-full bg-sf-accent px-6 py-3 font-semibold text-sf-on-accent">
           {t.common.backToShop}
         </Link>
       </div>

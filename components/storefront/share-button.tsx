@@ -30,7 +30,8 @@ export function ShareButton({ shopName }: { shopName: string }) {
 
   if (!/\/p\/[^/]+\/?$/.test(path)) return null;
 
-  const url = () => window.location.href.split("#")[0];
+  // The clean item address (no #section or ?see=…): its link preview shows photo, name, price.
+  const url = () => window.location.origin + window.location.pathname;
   const title = () => document.title || shopName;
 
   async function share() {

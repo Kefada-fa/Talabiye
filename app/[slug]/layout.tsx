@@ -12,6 +12,7 @@ import { getDeliveryAreas } from "@/lib/storefront/data";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { readSections, type Section } from "@/lib/storefront/section-types";
 import { SKINS } from "@/lib/storefront/skins";
+import { shopHref } from "@/lib/storefront/shop-url";
 
 /**
  * Frame for every page of one shop, in the shop's theme: colours (palette
@@ -55,18 +56,20 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
       dir={dir}
       lang={reader.lang}
       data-theme={theme}
+      data-cur={view.currency}
       className={`${THEME_FONT_VARS[theme]} sf-root relative isolate flex min-h-full flex-1 flex-col overflow-x-clip bg-sf-bg font-sf-body text-sf-text`}
       style={fontVars}
     >
       <ShopColors view={view} />
       {theme === "glow" && <GlowBlobs />}
-      {view.preview && <PreviewBanner slug={shop.slug} themeName={themeOf(view.preview.theme).name} />}
+      {view.preview && <PreviewBanner base={shop.base} themeName={themeOf(view.preview.theme).name} />}
       <ShopHeader shop={shop} theme={theme} reader={reader} />
       <main className="flex w-full min-w-0 flex-1 flex-col">{children}</main>
-      <ShopFooter shop={shop} reader={reader} areas={areas} links={footer?.content.links ?? []} sectionId={footer?.id} />
+      <ShopFooter shop={shop} reader={reader} currency={view.currency} areas={areas} links={footer?.content.links ?? []} sectionId={footer?.id} />
       {shop.whatsappFloatOn && shop.whatsappNumber && <FloatingWhatsApp number={shop.whatsappNumber} />}
       <CartDrawer
         slug={shop.slug}
+        base={shop.base}
         dir={dir}
         closedMessage={shop.acceptingOrders ? null : closedMessage(shop)}
         minOrder={shop.minOrder}
@@ -111,12 +114,12 @@ function GlowBlobs() {
   );
 }
 
-function PreviewBanner({ slug, themeName }: { slug: string; themeName: string }) {
+function PreviewBanner({ base, themeName }: { base: string; themeName: string }) {
   return (
     <div role="status" className="bg-sf-text px-4 py-2 text-center text-sm text-sf-bg">
       {fill(t.shop.previewBanner, { theme: themeName })}{" "}
       {/* A plain link: it goes to a route that clears the preview cookie. */}
-      <a href={`/${slug}/try/end`} className="inline-flex min-h-11 items-center font-semibold underline">
+      <a href={shopHref(base, "/try/end")} className="inline-flex min-h-11 items-center font-semibold underline">
         {t.shop.previewEnd}
       </a>
     </div>

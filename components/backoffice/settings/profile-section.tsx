@@ -27,8 +27,6 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
     tagline: settings.tagline ?? "",
     heroText: settings.heroText ?? "",
     whatsapp: localPhone(settings.whatsapp),
-    instagram: settings.instagram ?? "",
-    facebook: settings.facebook ?? "",
   });
   const [logo, setLogo] = useState<ImageChoice>({ kind: "keep" });
   const [copied, setCopied] = useState(false);
@@ -86,9 +84,11 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
 
       <div className="grid gap-5 md:grid-cols-2">
         <TextField label={p.whatsapp} hint={p.whatsappHint} value={v.whatsapp} onChange={(x) => sec.update("whatsapp", x)} error={e.whatsapp} type="tel" inputMode="tel" placeholder="70 123 456" />
-        <TextField label={p.instagram} hint={p.instagramHint} value={v.instagram} onChange={(x) => sec.update("instagram", x)} error={e.instagram} prefix="@" />
       </div>
-      <TextField label={p.facebook} hint={p.facebookHint} value={v.facebook} onChange={(x) => sec.update("facebook", x)} error={e.facebook} type="url" inputMode="url" placeholder="https://facebook.com/…" />
+      <Note>
+        {p.socialMoved}{" "}
+        <Link href={`${SETTINGS_BASE}/shop-info#social`} className="font-semibold text-bo-accent underline">{p.socialMovedLink}</Link>
+      </Note>
 
       <ImagePicker
         kind="logo"

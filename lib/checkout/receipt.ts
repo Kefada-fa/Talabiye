@@ -44,8 +44,9 @@ export type Receipt = {
   fulfilDate?: string | null; // YYYY-MM-DD
 };
 
-export function receiptPath(slug: string, orderNumber: number) {
-  return `/${slug}/order/${orderNumber}`;
+/** The order page address: base = "" on the shop subdomain, "/<slug>" on the main domain. */
+export function receiptPath(base: string, orderNumber: number) {
+  return `${base}/order/${orderNumber}`;
 }
 
 const MAX_COOKIE_CHARS = 3500; // browsers allow ~4KB per cookie

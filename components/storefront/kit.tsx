@@ -8,6 +8,7 @@ import type { StoreProduct } from "@/lib/storefront/types";
 import { lbpAmount, productText, txt, type Reader } from "@/lib/storefront/view";
 import { ShopImage } from "./shop-image";
 import { QuickAdd } from "./quick-add";
+import { shopHref } from "@/lib/storefront/shop-url";
 
 /**
  * The shared kit of the shop page: used by every section and the product
@@ -16,7 +17,8 @@ import { QuickAdd } from "./quick-add";
  */
 
 export type CardData = {
-  slug: string;
+  slug: string; // cart storage key
+  base: string; // link base ("" on the shop's subdomain)
   theme: ThemeId;
   reader: Reader;
   lowStockAt: number;
@@ -44,15 +46,28 @@ export function Price({ product, lbpRate, big = false }: { product: StoreProduct
   const range = priceRange(product);
   const sale = isOnSale(product) && product.variants.every((v) => v.priceOverride === null);
   const lbp = lbpAmount(range.min, lbpRate);
+  const usd = range.min === range.max ? formatPrice(range.min) : fill(t.product.from, { price: formatPrice(range.min) });
+  const lbpText = lbp ? fill(t.shop.lbp, { amount: lbp }) : null;
+  const size = big ? "text-2xl" : "text-sm";
   return (
     <span className="flex flex-col">
-      <span className={`flex flex-wrap items-baseline gap-x-2 ${big ? "text-2xl" : "text-sm"} font-semibold`}>
-        <span className={sale ? "text-sf-accent-text" : ""}>
-          {range.min === range.max ? formatPrice(range.min) : fill(t.product.from, { price: formatPrice(range.min) })}
-        </span>
+      {/* USD first (the price that is charged); LBP mode swaps the two lines. */}
+      <span className={`${lbpText ? "sf-cur-usd " : ""}flex flex-wrap items-baseline gap-x-2 ${size} font-semibold`}>
+        <span className={sale ? "text-sf-accent-text" : ""}>{usd}</span>
         {sale && <s className={`${big ? "text-base" : "text-xs"} font-normal text-sf-muted`}>{formatPrice(product.price)}</s>}
       </span>
-      {lbp && <span className="text-xs text-sf-muted">{fill(t.shop.lbp, { amount: lbp })}</span>}
+      {lbpText && (
+        <>
+          <span className="sf-cur-usd text-xs text-sf-muted">{lbpText}</span>
+          <span className={`sf-cur-lbp ${size} font-semibold ${sale ? "text-sf-accent-text" : ""}`}>
+            {range.min === range.max ? lbpText : fill(t.product.from, { price: lbpText })}
+          </span>
+          <span className="sf-cur-lbp text-xs text-sf-muted">
+            {usd}
+            {sale && <s className="ms-1">{formatPrice(product.price)}</s>}
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -102,7 +117,7 @@ export function ProductCard({ product, data, sizes, preload = false }: { product
   const skin = SKINS[data.theme];
   const name = productText(product, "name", data.reader);
   const left = lowStock(product, data.lowStockAt);
-  const href = `/${data.slug}/p/${product.id}`;
+  const href = shopHref(data.base, `/p/${product.id}`);
   return (
     <div className={`group relative flex h-full flex-col overflow-hidden ${skin.card}`}>
       <Link href={href} className="flex flex-1 flex-col">
@@ -127,7 +142,7 @@ export function ProductCard({ product, data, sizes, preload = false }: { product
           {left !== null && <span className="text-xs font-semibold text-sf-accent-text">{fill(t.product.onlyLeft, { count: left })}</span>}
         </span>
       </Link>
-      {data.theme === "menu" && <QuickAdd slug={data.slug} product={product} name={name} className="absolute bottom-3 end-3" />}
+      {data.theme === "menu" && <QuickAdd slug={data.slug} base={data.base} product={product} name={name} className="absolute bottom-3 end-3" />}
     </div>
   );
 }

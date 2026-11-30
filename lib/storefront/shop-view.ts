@@ -3,6 +3,8 @@ import { cache } from "react";
 import { getShopBySlug } from "./data";
 import type { ResolvedPalette } from "./palette";
 import { getShopLanguage } from "./shop-language-server";
+import { getShopCurrency } from "./currency-server";
+import type { Currency } from "./currency";
 import { langDir } from "./shop-language";
 import { currentThemePreview, type ThemePreview } from "./theme-preview";
 import { resolveShopPalette, type ThemeSettings } from "./theme-settings";
@@ -18,6 +20,7 @@ export type ShopView = {
   preview: ThemePreview | null;
   reader: Reader; // customer's language + the shop's main language
   dir: "ltr" | "rtl";
+  currency: Currency; // price display: usd (default) or lbp (≈, display only)
 };
 
 /**
@@ -27,7 +30,7 @@ export type ShopView = {
 export const getShopView = cache(async (slug: string): Promise<ShopView | null> => {
   const shop = await getShopBySlug(slug);
   if (!shop) return null;
-  const [preview, lang] = await Promise.all([currentThemePreview(shop.id), getShopLanguage(shop)]);
+  const [preview, lang, currency] = await Promise.all([currentThemePreview(shop.id), getShopLanguage(shop), getShopCurrency(shop.lbpRate)]);
   const theme = preview?.theme ?? shop.theme;
   const settings = preview?.settings ?? shop.themeSettings;
   return {
@@ -38,5 +41,6 @@ export const getShopView = cache(async (slug: string): Promise<ShopView | null> 
     preview,
     reader: { lang, def: shop.defaultLanguage },
     dir: langDir(lang),
+    currency,
   };
 });

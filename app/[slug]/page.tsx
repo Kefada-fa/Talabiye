@@ -16,6 +16,7 @@ import { AllItems } from "@/components/storefront/all-items";
 import { SectionTitle, WaveDivider, type CardData } from "@/components/storefront/kit";
 import { ContactButtons, RenderSection, type PageCtx } from "@/components/storefront/sections";
 import { SectionHighlighter } from "@/components/storefront/section-highlighter";
+import { shopUrl } from "@/lib/storefront/shop-url";
 
 export async function generateMetadata({ params }: PageProps<"/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -32,7 +33,7 @@ export async function generateMetadata({ params }: PageProps<"/[slug]">): Promis
       siteName: shop.name,
       title: shop.name,
       description,
-      url: `/${shop.slug}`,
+      url: shopUrl(shop.slug),
       images: image
         ? [shop.shareImageUrl ? { url: image, width: 1200, height: 630, alt: shop.name } : { url: image, alt: shop.name }]
         : undefined,
@@ -104,6 +105,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
   const rating = ratings(reviews);
   const card = (p: (typeof products)[number]): CardData => ({
     slug: shop.slug,
+    base: shop.base,
     theme,
     reader,
     lowStockAt: shop.lowStockAt,
@@ -125,7 +127,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
       <div className={`flex flex-col pt-6 ${skin.sectionGap}`}>
         {!shop.acceptingOrders && (
           <div className="mx-auto w-full max-w-[1200px] px-4">
-            <div role="status" className={`p-4 ${skin.card} border-sf-accent`}>
+            <div role="status" className="sf-notice">
               <p className="font-semibold">{t.shop.closedTitle}</p>
               <p className="text-sm text-sf-muted">{closedMessage(shop)}</p>
             </div>
@@ -156,6 +158,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
             <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} />
           )}
           <div className="flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-muted">
+            {shop.deliveryOn !== shop.pickupOn && <p className="font-semibold text-sf-text">{shop.deliveryOn ? t.shop.notices.deliveryOnly : t.shop.notices.pickupOnly}</p>}
             {delivery && <p>{delivery}</p>}
             {shop.minOrder !== null && <p>{fill(t.shop.minOrder, { amount: formatPrice(shop.minOrder) })}</p>}
           </div>

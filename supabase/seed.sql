@@ -2,18 +2,22 @@
 -- Starter data (run AFTER all migrations, in the Supabase SQL Editor).
 --
 --   1. Shop categories for the mall directory (safe to re-run).
---   2. Demo shop "kefada-demo" — mixed product types, to show the
---      platform works for ANY product:
---        • Cotton T-Shirt       options: Size (one size sold out), ON SALE
---        • Whey Protein 1kg     options: Flavor (one costs more),
---                               brand, weight, expiry date
---        • Building Blocks Set  no options, stock on the product
---        • Kids Hoodie          TWO options: Color × Size
---      Invoice prefix KF-, delivery per governorate, free delivery
---      above $60, policy text, costs.
+--   2. FIVE demo shops, one per theme, each with mixed items:
+--        kefada-demo  Atelier  clothes, supplements, toys (the original demo)
+--        glow-demo    Glow     beauty: shades with colour dots, perfume
+--        pulse-demo   Pulse    electronics: flash deal, specs
+--        menu-demo    Menu     food & sweets: pickup, delivery day
+--        bloom-demo   Bloom    gifts: gift wrap, occasions
+--      Each one has filled page sections. Photos: run `npm run demo:photos`
+--      afterwards (drawn placeholder photos for items + sections).
 --
--- Safe to re-run: it deletes the demo shop first (and with it all of
--- its products, customers and orders), then recreates it.
+-- SAFETY: this file ONLY deletes / changes the 5 demo shops above
+-- (by their exact addresses). Every other shop (your real shops) is never
+-- touched — a check at the end stops everything if that ever changed.
+--
+-- Safe to re-run: it deletes the demo shops first (with their products,
+-- customers, orders AND MEMBERS), then recreates them. Afterwards, run
+-- supabase/snippets/make_shop_owner.sql again to get back in.
 -- =====================================================================
 
 -- ---------- 1. Shop categories ----------
@@ -30,39 +34,129 @@ insert into public.shop_categories (slug, name, sort_order) values
 on conflict (slug) do update
   set name = excluded.name, sort_order = excluded.sort_order;
 
--- ---------- 2. Demo shop ----------
-delete from public.shops where slug = 'kefada-demo';
+-- Remember how many OTHER shops exist, to prove at the end nothing else changed.
+create or replace function pg_temp.others_fingerprint() returns text language sql stable as $$
+  select md5(coalesce((select string_agg(to_jsonb(s)::text, '|' order by s.id) from public.shops s
+                        where s.slug not in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo')), '')
+             || coalesce((select string_agg(to_jsonb(p)::text, '|' order by p.id) from public.products p
+                          join public.shops s on s.id = p.shop_id
+                          where s.slug not in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo')), ''))
+$$;
+drop table if exists pg_temp.seed_guard;
+create temp table seed_guard as select pg_temp.others_fingerprint() as fp;
 
-do $$
-declare
-  v_shop    uuid;
-  v_prod    uuid;
-  v_type    uuid;
-  v_type2   uuid;
-  v_val     uuid;
-  v_vals    jsonb := '{}'::jsonb;  -- value name → id, per product
+-- ---------- 2. Demo shops (ONLY these 5 addresses) ----------
+delete from public.shops where slug in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo');
+
+-- Small helpers for this file only (pg_temp = gone when the session ends).
+create or replace function pg_temp.l(p text) returns jsonb language sql immutable
+as $$ select jsonb_build_object('en', p) $$;
+
+create or replace function pg_temp.sec(p_id text, p_type text, p_content jsonb) returns jsonb language sql immutable
+as $$ select jsonb_build_object('id', p_id, 'type', p_type, 'visible', true, 'content', p_content) $$;
+
+-- One demo shop with friendly defaults; returns its id.
+create or replace function pg_temp.demo_shop(
+  p_slug text, p_name text, p_category text, p_theme text, p_palette text, p_type text,
+  p_tagline text, p_hero text, p_about text, p_instagram text
+) returns uuid language plpgsql as $$
+declare v uuid;
 begin
-  -- Shop + its public settings
+  if p_slug not in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo') then
+    raise exception 'seed: % is not a demo shop', p_slug;
+  end if;
   insert into public.shops (
     name, slug, description, category_id, whatsapp_number, is_listed, plan,
     delivery_on, delivery_mode, delivery_fixed, free_delivery_on, free_delivery_above,
     delivery_note, description_on, policy_on, policy_text, low_stock_at,
-    instagram, hero_text, reviews_on, reviews_need_approval
+    instagram, tagline, hero_text, reviews_on, reviews_need_approval,
+    theme, theme_settings, shop_type, about_text, address_text, call_number,
+    hours, lbp_on, lbp_rate
   )
-  select 'Kefada Demo', 'kefada-demo',
-         'A demo shop with a bit of everything: clothes, supplements and toys.',
-         c.id, '+96170000000', true, 'free',
-         true, 'governorate', 4.00, true, 60.00,
+  select p_name, p_slug, left(p_tagline || ' A demo shop.', 160), c.id, '+96170000000', true, 'free',
+         true, 'fixed', 4.00, true, 60.00,
          'Delivery in 2–3 working days.', true, true,
-         'All sales are final and returns are not accepted. Exchanges are welcome; the delivery fee for the replacement item is covered by the customer.',
-         3, 'kefada.demo', 'Everything for kids & families — delivered across Lebanon.', false, true
-  from public.shop_categories c where c.slug = 'other'
-  returning id into v_shop;
+         'Exchanges within 3 days with the receipt. Sale items are final.', 3,
+         p_instagram, p_tagline, p_hero, true, true,
+         p_theme, jsonb_build_object('palette', p_palette), p_type, pg_temp.l(p_about),
+         pg_temp.l('Hamra Street, Beirut'), '+9611123456',
+         '{"mon": {"open": true, "from": "09:00", "to": "19:00"}, "tue": {"open": true, "from": "09:00", "to": "19:00"},
+           "wed": {"open": true, "from": "09:00", "to": "19:00"}, "thu": {"open": true, "from": "09:00", "to": "19:00"},
+           "fri": {"open": true, "from": "09:00", "to": "19:00"}, "sat": {"open": true, "from": "10:00", "to": "16:00"},
+           "sun": {"open": false}}'::jsonb,
+         true, 89500
+  from public.shop_categories c where c.slug = p_category
+  returning id into v;
+  update public.shop_private_settings set invoice_prefix = upper(left(replace(p_slug, '-demo', ''), 3)) || 'D'
+   where shop_id = v;
+  return v;
+end $$;
 
-  -- Private settings (row created automatically with the shop)
-  update public.shop_private_settings
-     set invoice_prefix = 'KF', initial_investment = 1000
-   where shop_id = v_shop;
+-- One item with 0 or 1 option type; returns its id.
+--   p_values / p_stocks / p_swatches / p_prices: one entry per option value
+create or replace function pg_temp.demo_item(
+  p_shop uuid, p_name text, p_desc text, p_price numeric, p_sale numeric, p_stock int,
+  p_collection text, p_categories text[], p_age interval,
+  p_option text default null, p_values text[] default null, p_stocks int[] default null,
+  p_swatches text[] default null, p_prices numeric[] default null,
+  p_brand text default null, p_cost numeric default null
+) returns uuid language plpgsql as $$
+declare v_prod uuid; v_type uuid; i int;
+begin
+  insert into public.products (shop_id, name, description, price, sale_price, stock, collection, categories,
+                               brand, created_at, details)
+  values (p_shop, p_name, p_desc, p_price, p_sale, case when p_option is null then p_stock end,
+          p_collection, p_categories, p_brand, now() - p_age, '[]'::jsonb)
+  returning id into v_prod;
+  if p_cost is not null then
+    insert into public.product_costs (shop_id, product_id, wholesale_price) values (p_shop, v_prod, p_cost);
+  end if;
+  if p_option is not null then
+    insert into public.product_option_types (shop_id, product_id, position, name)
+    values (p_shop, v_prod, 1, p_option) returning id into v_type;
+    for i in 1 .. array_length(p_values, 1) loop
+      insert into public.product_option_values (shop_id, product_id, option_type_id, value, position, swatch)
+      values (p_shop, v_prod, v_type, p_values[i], i, p_swatches[i]);
+    end loop;
+    insert into public.product_variants (shop_id, product_id, value1_id, label, stock, price_override, sort_order)
+    select p_shop, v_prod, ov.id, ov.value, p_stocks[ov.position], p_prices[ov.position], ov.position
+    from public.product_option_values ov where ov.option_type_id = v_type;
+  end if;
+  return v_prod;
+end $$;
+
+-- Catalog lists (Settings) from the items' own collections / categories.
+create or replace function pg_temp.demo_labels(p_shop uuid) returns void language sql as $$
+  insert into public.shop_catalog_labels (shop_id, kind, name, position)
+  select p_shop, 'collection', c, row_number() over (order by c)
+  from (select distinct collection c from public.products where shop_id = p_shop and collection is not null) x;
+  insert into public.shop_catalog_labels (shop_id, kind, name, position)
+  select p_shop, 'category', c, row_number() over (order by c)
+  from (select distinct unnest(categories) c from public.products where shop_id = p_shop) x;
+$$;
+
+-- Page sections, checked with the same rules as the editor's save.
+create or replace function pg_temp.demo_sections(p_shop uuid, p jsonb) returns void language plpgsql as $$
+declare v_problem text := private.sections_problem(p_shop, p);
+begin
+  if v_problem is not null then raise exception 'seed sections: %', v_problem; end if;
+  update public.shops set sections = p where id = p_shop;
+end $$;
+
+-- ===================== kefada-demo · Atelier =====================
+do $$
+declare
+  v_shop  uuid;
+  v_prod  uuid;
+  v_type  uuid;
+  v_type2 uuid;
+begin
+  v_shop := pg_temp.demo_shop('kefada-demo', 'Kefada Demo', 'other', 'atelier', 'ivory-rust', 'kids',
+    'Everything for kids & families.', 'Everything for kids & families — delivered across Lebanon.',
+    'A small family shop in Beirut. We pick every piece ourselves and deliver all over Lebanon, cash on delivery.',
+    'kefada.demo');
+  update public.shops set delivery_mode = 'governorate', reviews_on = false where id = v_shop;
+  update public.shop_private_settings set invoice_prefix = 'KF', initial_investment = 1000 where shop_id = v_shop;
 
   -- Delivery per governorate: Beirut $3, Mount Lebanon $4, Akkar not
   -- available (empty fee), everywhere else $5.
@@ -71,63 +165,34 @@ begin
          case g.name when 'Beirut' then 3 when 'Mount Lebanon' then 4 when 'Akkar' then null else 5 end
   from public.lebanon_governorates g;
 
-  -- ===== Cotton T-Shirt: Size, on sale ($12 → $10) =====
-  insert into public.products (shop_id, name, description, price, sale_price, code, collection, categories, created_at)
-  values (v_shop, 'Cotton T-Shirt', 'Soft 100% cotton kids tee.', 12.00, 10.00,
-          'TS-1001', 'Summer 2026', '{Boys,Girls}', now() - interval '4 minutes')
-  returning id into v_prod;
-  insert into public.product_costs (shop_id, product_id, wholesale_price) values (v_shop, v_prod, 5.00);
-  insert into public.product_option_types (shop_id, product_id, position, name)
-  values (v_shop, v_prod, 1, 'Size') returning id into v_type;
-  insert into public.product_option_values (shop_id, product_id, option_type_id, value, position)
-  values (v_shop, v_prod, v_type, '2Y', 1), (v_shop, v_prod, v_type, '4Y', 2), (v_shop, v_prod, v_type, '6Y', 3);
-  insert into public.product_variants (shop_id, product_id, value1_id, label, stock, sort_order)
-  select v_shop, v_prod, ov.id, ov.value,
-         case ov.value when '2Y' then 5 when '4Y' then 8 else 0 end,   -- 6Y sold out
-         ov.position
-  from public.product_option_values ov where ov.option_type_id = v_type;
+  -- Cotton T-Shirt: Size, on sale ($12 → $10), 6Y sold out
+  v_prod := pg_temp.demo_item(v_shop, 'Cotton T-Shirt', 'Soft 100% cotton kids tee.', 12, 10, null,
+    'Summer 2026', '{Boys,Girls}', interval '40 days', 'Size', '{2Y,4Y,6Y}', '{5,8,0}', null, null, null, 5);
+  update public.products set code = 'TS-1001' where id = v_prod;
 
-  -- ===== Whey Protein 1kg: Flavor, brand, weight, expiry =====
-  insert into public.products (shop_id, name, description, price, code, collection, categories,
-                               brand, weight, expiry_date, created_at)
-  values (v_shop, 'Whey Protein 1kg', 'Whey protein powder, 33 servings.', 35.00,
-          'WP-2001', 'Fitness', '{Supplements,Sports}', 'NutriMax', '1 kg', date '2027-06-30',
-          now() - interval '3 minutes')
-  returning id into v_prod;
-  insert into public.product_costs (shop_id, product_id, wholesale_price) values (v_shop, v_prod, 20.00);
-  insert into public.product_option_types (shop_id, product_id, position, name)
-  values (v_shop, v_prod, 1, 'Flavor') returning id into v_type;
-  insert into public.product_option_values (shop_id, product_id, option_type_id, value, position)
-  values (v_shop, v_prod, v_type, 'Chocolate', 1), (v_shop, v_prod, v_type, 'Vanilla', 2),
-         (v_shop, v_prod, v_type, 'Cookies & Cream', 3);
-  insert into public.product_variants (shop_id, product_id, value1_id, label, stock, price_override, sort_order)
-  select v_shop, v_prod, ov.id, ov.value,
-         case ov.value when 'Chocolate' then 10 when 'Vanilla' then 3 else 2 end,
-         case ov.value when 'Cookies & Cream' then 38.00 end,          -- costs more
-         ov.position
-  from public.product_option_values ov where ov.option_type_id = v_type;
+  -- Whey Protein 1kg: Flavor (one costs more), brand, weight, expiry
+  v_prod := pg_temp.demo_item(v_shop, 'Whey Protein 1kg', 'Whey protein powder, 33 servings.', 35, null, null,
+    'Fitness', '{Supplements,Sports}', interval '30 days', 'Flavor', '{Chocolate,Vanilla,"Cookies & Cream"}',
+    '{10,3,2}', null, '{null,null,38}', 'NutriMax', 20);
+  update public.products set code = 'WP-2001', weight = '1 kg', expiry_date = date '2027-06-30' where id = v_prod;
 
-  -- ===== Building Blocks Set: no options =====
-  insert into public.products (shop_id, name, description, price, stock, code, barcode,
-                               collection, categories, created_at)
-  values (v_shop, 'Building Blocks Set', '120-piece building blocks set, ages 4+.', 25.00, 4,
-          'TY-3001', '5901234123457', 'Toys', '{Kids,Gifts}', now() - interval '2 minutes')
-  returning id into v_prod;
-  insert into public.product_costs (shop_id, product_id, wholesale_price) values (v_shop, v_prod, 12.00);
+  -- Building Blocks Set: no options, stock on the item
+  v_prod := pg_temp.demo_item(v_shop, 'Building Blocks Set', '120-piece building blocks set, ages 4+.', 25, null, 4,
+    'Toys', '{Kids,Gifts}', interval '5 days', null, null, null, null, null, null, 12);
+  update public.products set code = 'TY-3001', barcode = '5901234123457' where id = v_prod;
 
-  -- ===== Kids Hoodie: TWO options, Color × Size (no cost yet) =====
+  -- Kids Hoodie: TWO options, Color × Size (Red/M and Navy/L sold out)
   insert into public.products (shop_id, name, description, price, code, collection, categories, created_at)
   values (v_shop, 'Kids Hoodie', 'Warm fleece hoodie with a front pocket.', 22.00,
-          'HD-4001', 'Winter 2026', '{Boys,Girls}', now() - interval '1 minute')
+          'HD-4001', 'Winter 2026', '{Boys,Girls}', now() - interval '2 days')
   returning id into v_prod;
   insert into public.product_option_types (shop_id, product_id, position, name)
   values (v_shop, v_prod, 1, 'Color') returning id into v_type;
   insert into public.product_option_types (shop_id, product_id, position, name)
   values (v_shop, v_prod, 2, 'Size') returning id into v_type2;
-  insert into public.product_option_values (shop_id, product_id, option_type_id, value, position)
-  values (v_shop, v_prod, v_type, 'Red', 1), (v_shop, v_prod, v_type, 'Navy', 2),
-         (v_shop, v_prod, v_type2, 'S', 1), (v_shop, v_prod, v_type2, 'M', 2), (v_shop, v_prod, v_type2, 'L', 3);
-  -- stock per combination (Red/M and Navy/L sold out)
+  insert into public.product_option_values (shop_id, product_id, option_type_id, value, position, swatch)
+  values (v_shop, v_prod, v_type, 'Red', 1, '#C0392B'), (v_shop, v_prod, v_type, 'Navy', 2, '#1F2A44'),
+         (v_shop, v_prod, v_type2, 'S', 1, null), (v_shop, v_prod, v_type2, 'M', 2, null), (v_shop, v_prod, v_type2, 'L', 3, null);
   insert into public.product_variants (shop_id, product_id, value1_id, value2_id, label, stock, sort_order)
   select v_shop, v_prod, c.id, s.id, c.value || ' / ' || s.value,
          case c.value || '/' || s.value
@@ -136,43 +201,251 @@ begin
          c.position * 10 + s.position
   from public.product_option_values c, public.product_option_values s
   where c.option_type_id = v_type and s.option_type_id = v_type2;
-end;
-$$;
 
--- ---------- Catalog lists + favourite option types (Settings page) ----------
-insert into public.shop_catalog_labels (shop_id, kind, name, position)
-select s.id, x.k, x.n, x.o
-from public.shops s,
-     (values ('collection', 'Summer 2026', 1), ('collection', 'Winter 2026', 2), ('collection', 'Fitness', 3),
-             ('collection', 'Toys', 4),
-             ('category', 'Boys', 1), ('category', 'Girls', 2), ('category', 'Kids', 3), ('category', 'Gifts', 4),
-             ('category', 'Supplements', 5), ('category', 'Sports', 6)) as x(k, n, o)
-where s.slug = 'kefada-demo';
+  perform pg_temp.demo_item(v_shop, 'Linen Summer Dress', 'Light linen dress with a tie belt.', 28, null, null,
+    'Summer 2026', '{Girls}', interval '1 day', 'Size', '{4Y,6Y,8Y}', '{3,4,2}');
+  perform pg_temp.demo_item(v_shop, 'Denim Jacket', 'Classic washed denim, unisex.', 34, 27, null,
+    'Winter 2026', '{Boys,Girls}', interval '60 days', 'Size', '{4Y,6Y,8Y}', '{2,0,5}');
+  update public.products set sale_ends_at = now() + interval '5 days' where shop_id = v_shop and name = 'Denim Jacket';
 
-insert into public.shop_option_presets (shop_id, name, "values", position)
-select s.id, x.n, x.v, x.o
-from public.shops s,
-     (values ('Size', array['2Y', '4Y', '6Y', 'S', 'M', 'L'], 1),
-             ('Flavor', array['Chocolate', 'Vanilla', 'Cookies & Cream'], 2),
-             ('Color', array['Red', 'Navy', 'Black', 'White'], 3)) as x(n, v, o)
-where s.slug = 'kefada-demo';
+  perform pg_temp.demo_labels(v_shop);
+  insert into public.shop_option_presets (shop_id, name, "values", position) values
+    (v_shop, 'Size', array['2Y', '4Y', '6Y', 'S', 'M', 'L'], 1),
+    (v_shop, 'Flavor', array['Chocolate', 'Vanilla', 'Cookies & Cream'], 2),
+    (v_shop, 'Color', array['Red', 'Navy', 'Black', 'White'], 3);
 
--- ---------- 3. Where new-order emails go ----------
--- 👉 CHANGE THIS to your own email address (you can list several:
---    array['you@gmail.com', 'partner@gmail.com']). Then re-run this file.
+  perform pg_temp.demo_sections(v_shop, jsonb_build_array(
+    pg_temp.sec('announce', 'announcement', jsonb_build_object('speed', 'normal', 'texts',
+      jsonb_build_array(pg_temp.l('Free delivery above $60'), pg_temp.l('Cash on delivery all over Lebanon')))),
+    pg_temp.sec('circles', 'highlights', jsonb_build_object('auto_new', true, 'auto_sale', true, 'items', jsonb_build_array(
+      jsonb_build_object('title', pg_temp.l('Summer'), 'photo', null, 'target', jsonb_build_object('to', 'collection', 'collection', 'Summer 2026')),
+      jsonb_build_object('title', pg_temp.l('Toys'), 'photo', null, 'target', jsonb_build_object('to', 'collection', 'collection', 'Toys'))))),
+    pg_temp.sec('hero', 'hero', jsonb_build_object('photo', null, 'label', pg_temp.l('New season'),
+      'headline', pg_temp.l('Soft basics for busy little days'), 'button', pg_temp.l('Shop summer'),
+      'target', jsonb_build_object('to', 'collection', 'collection', 'Summer 2026'))),
+    pg_temp.sec('tiles', 'category_tiles', jsonb_build_object('title', pg_temp.l('Shop by category'), 'tiles', jsonb_build_array(
+      jsonb_build_object('label', pg_temp.l('Boys'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Boys')),
+      jsonb_build_object('label', pg_temp.l('Girls'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Girls')),
+      jsonb_build_object('label', pg_temp.l('Gifts'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Gifts'))))),
+    pg_temp.sec('row-new', 'product_row', jsonb_build_object('title', pg_temp.l('Just in'), 'source', 'new', 'count', 8, 'layout', 'scroll', 'autoplay', true)),
+    pg_temp.sec('lookbook', 'lookbook', jsonb_build_object('title', pg_temp.l('The summer edit'), 'items', jsonb_build_array(
+      jsonb_build_object('title', pg_temp.l('Beach day'), 'photo', null, 'target', jsonb_build_object('to', 'collection', 'collection', 'Summer 2026')),
+      jsonb_build_object('title', pg_temp.l('Cosy nights'), 'photo', null, 'target', jsonb_build_object('to', 'collection', 'collection', 'Winter 2026'))))),
+    pg_temp.sec('trust', 'trust_badges', jsonb_build_object('badges', jsonb_build_array('cod', 'all_governorates', 'exchange'), 'custom', '[]'::jsonb)),
+    pg_temp.sec('about', 'about', jsonb_build_object('title', pg_temp.l('Our story'))),
+    pg_temp.sec('contact', 'contact', jsonb_build_object('title', pg_temp.l('Visit us'))),
+    pg_temp.sec('footer', 'footer_links', jsonb_build_object('links', jsonb_build_array(
+      jsonb_build_object('label', pg_temp.l('Size guide'), 'link', '/policy'))))
+  ));
+end $$;
+
+-- ===================== glow-demo · Glow (beauty) =====================
+do $$
+declare v_shop uuid; v_prod uuid;
+begin
+  v_shop := pg_temp.demo_shop('glow-demo', 'Glow Beauty Demo', 'health-beauty', 'glow', 'rose', 'beauty',
+    'Makeup, skincare & perfume.', 'Your glow, delivered.',
+    'Original makeup and skincare, picked for Lebanese weather. Ask us on WhatsApp to find your shade.',
+    'glow.demo');
+  update public.shops set gift_wrap_on = true, gift_wrap_price = 2, gift_message_on = true where id = v_shop;
+
+  perform pg_temp.demo_item(v_shop, 'Velvet Matte Lipstick', 'Long-lasting matte colour, 8 hours.', 14, null, null,
+    'Lips', '{Makeup}', interval '3 days', 'Shade', '{Rosewood,Coral,Berry,Nude}', '{6,4,0,8}',
+    '{#A0525C,#F27F6C,#7B2346,#C99A86}', null, 'Lumi', 6);
+  v_prod := pg_temp.demo_item(v_shop, 'Hydrating Face Serum 30ml', 'Hyaluronic acid serum for all skin types.', 24, 19, 12,
+    'Skincare', '{Skincare}', interval '45 days', null, null, null, null, null, 'Lumi', 9);
+  update public.products set sale_ends_at = now() + interval '2 days', weight = '30 ml' where id = v_prod;
+  perform pg_temp.demo_item(v_shop, 'Eau de Parfum', 'Warm vanilla and amber.', 45, null, null,
+    'Perfume', '{Perfume}', interval '20 days', 'Size', '{50ml,100ml}', '{5,3}', null, '{null,65}', 'Maison L', 22);
+  perform pg_temp.demo_item(v_shop, 'Makeup Brush Set', '8 soft brushes in a travel pouch.', 18, null, 7,
+    'Tools', '{Makeup,Gifts}', interval '1 day');
+  perform pg_temp.demo_item(v_shop, 'Skin Tint Foundation', 'Light coverage with SPF 20.', 22, null, null,
+    'Face', '{Makeup}', interval '10 days', 'Shade', '{Fair,Light,Medium,Tan}', '{3,5,5,2}',
+    '{#F1D3BC,#E3B796,#C68E67,#9A6440}', null, 'Lumi', 10);
+  perform pg_temp.demo_labels(v_shop);
+
+  perform pg_temp.demo_sections(v_shop, jsonb_build_array(
+    pg_temp.sec('announce', 'announcement', jsonb_build_object('speed', 'slow', 'texts',
+      jsonb_build_array(pg_temp.l('100% original products'), pg_temp.l('Free gift wrap on request')))),
+    pg_temp.sec('hero', 'hero', jsonb_build_object('photo', null, 'label', pg_temp.l('New shades'),
+      'headline', pg_temp.l('Find the lipstick made for you'), 'button', pg_temp.l('See lips'),
+      'target', jsonb_build_object('to', 'collection', 'collection', 'Lips'))),
+    pg_temp.sec('shades', 'shade_finder', jsonb_build_object('title', pg_temp.l('Find your shade'), 'option_name', 'Shade')),
+    pg_temp.sec('row-skin', 'product_row', jsonb_build_object('title', pg_temp.l('Skincare'), 'source', 'collection',
+      'collection', 'Skincare', 'count', 8, 'layout', 'grid', 'autoplay', false)),
+    pg_temp.sec('row-new', 'product_row', jsonb_build_object('title', pg_temp.l('New in'), 'source', 'new', 'count', 8, 'layout', 'scroll', 'autoplay', true)),
+    pg_temp.sec('promo', 'promo_banner', jsonb_build_object('text', pg_temp.l('Perfume week: the 100ml bottle is back'),
+      'button', pg_temp.l('Shop perfume'), 'photo', null, 'target', jsonb_build_object('to', 'collection', 'collection', 'Perfume'))),
+    pg_temp.sec('trust', 'trust_badges', jsonb_build_object('badges', jsonb_build_array('original', 'cod', 'gift_wrap'), 'custom', '[]'::jsonb)),
+    pg_temp.sec('about', 'about', jsonb_build_object('title', pg_temp.l('About us'))),
+    pg_temp.sec('contact', 'contact', jsonb_build_object('title', pg_temp.l('Contact')))
+  ));
+end $$;
+
+-- ===================== pulse-demo · Pulse (electronics) =====================
+do $$
+declare v_shop uuid; v_prod uuid;
+begin
+  v_shop := pg_temp.demo_shop('pulse-demo', 'Pulse Tech Demo', 'electronics', 'pulse', 'neon-night', 'electronics',
+    'Gadgets & accessories.', 'Tech that keeps up with you.',
+    'Chargers, audio and smart gadgets with a real warranty. Tested before delivery.',
+    'pulse.demo');
+
+  v_prod := pg_temp.demo_item(v_shop, 'Smart Watch S2', 'Heart rate, sleep and 7-day battery.', 79, 59, 6,
+    'Wearables', '{Watches}', interval '15 days', null, null, null, null, null, 'Voltix', 40);
+  update public.products set sale_ends_at = now() + interval '20 hours',
+         details = '[{"label": {"en": "Battery"}, "value": {"en": "7 days"}}, {"label": {"en": "Water"}, "value": {"en": "IP68"}}]'::jsonb
+   where id = v_prod;
+  perform pg_temp.demo_item(v_shop, 'Wireless Earbuds', 'Noise cancelling, 30 h with the case.', 49, null, null,
+    'Audio', '{Audio}', interval '2 days', 'Color', '{Black,White,Lime}', '{9,4,0}',
+    '{#111111,#F2F2F2,#C6FF3D}', null, 'Voltix', 25);
+  perform pg_temp.demo_item(v_shop, 'Fast Charger 20W', 'USB-C power adapter for phones and tablets.', 15, null, 25,
+    'Charging', '{Chargers}', interval '50 days', null, null, null, null, null, 'Voltix', 6);
+  perform pg_temp.demo_item(v_shop, 'Power Bank', 'Slim power bank with two ports.', 29, null, null,
+    'Charging', '{Chargers}', interval '8 days', 'Capacity', '{10000mAh,20000mAh}', '{7,3}', null, '{null,39}', 'Voltix', 14);
+  perform pg_temp.demo_item(v_shop, 'Gaming Mouse', 'RGB, 6 buttons, 16000 DPI.', 25, null, 2,
+    'Gaming', '{Gaming}', interval '1 day');
+  perform pg_temp.demo_labels(v_shop);
+
+  perform pg_temp.demo_sections(v_shop, jsonb_build_array(
+    pg_temp.sec('announce', 'announcement', jsonb_build_object('speed', 'fast', 'texts',
+      jsonb_build_array(pg_temp.l('1-year warranty on every gadget'), pg_temp.l('Delivery in 24 h in Beirut')))),
+    pg_temp.sec('hero', 'hero', jsonb_build_object('photo', null, 'label', pg_temp.l('Just dropped'),
+      'headline', pg_temp.l('Wireless. Fast. Yours.'), 'button', pg_temp.l('See audio'),
+      'target', jsonb_build_object('to', 'collection', 'collection', 'Audio'))),
+    pg_temp.sec('deal', 'flash_deal', jsonb_build_object('title', pg_temp.l('Flash deal'),
+      'product_id', (select id::text from public.products where shop_id = v_shop and name = 'Smart Watch S2'))),
+    pg_temp.sec('tiles', 'category_tiles', jsonb_build_object('title', pg_temp.l('Shop by type'), 'tiles', jsonb_build_array(
+      jsonb_build_object('label', pg_temp.l('Audio'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Audio')),
+      jsonb_build_object('label', pg_temp.l('Chargers'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Chargers')),
+      jsonb_build_object('label', pg_temp.l('Gaming'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Gaming')),
+      jsonb_build_object('label', pg_temp.l('Watches'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Watches'))))),
+    pg_temp.sec('row-new', 'product_row', jsonb_build_object('title', pg_temp.l('New arrivals'), 'source', 'new', 'count', 8, 'layout', 'scroll', 'autoplay', true)),
+    pg_temp.sec('steps', 'steps', jsonb_build_object('title', pg_temp.l('How it works'), 'steps', jsonb_build_array(
+      pg_temp.l('Order on the site'), pg_temp.l('We confirm on WhatsApp'), pg_temp.l('Pay cash when it arrives')))),
+    pg_temp.sec('trust', 'trust_badges', jsonb_build_object('badges', jsonb_build_array('warranty', 'original', 'cod', 'all_governorates'), 'custom', '[]'::jsonb)),
+    pg_temp.sec('about', 'about', jsonb_build_object('title', pg_temp.l('About'))),
+    pg_temp.sec('contact', 'contact', jsonb_build_object('title', pg_temp.l('Contact')))
+  ));
+end $$;
+
+-- ===================== menu-demo · Menu (food & sweets) =====================
+do $$
+declare v_shop uuid;
+begin
+  v_shop := pg_temp.demo_shop('menu-demo', 'Menu Bites Demo', 'food', 'menu', 'tomato', 'sweets',
+    'Lebanese bites & sweets.', 'Fresh from our oven, today.',
+    'Manakeesh, wraps and sweets made fresh every morning in Achrafieh. Order for delivery or pick it up.',
+    'menu.demo');
+  update public.shops set pickup_on = true, pickup_note = 'Pick up from our shop in Achrafieh.',
+         day_choice_on = true, day_today_until = 14, day_max_ahead = 3, landmark_on = true,
+         free_delivery_on = false, filters = '[{"kind": "collection"}, {"kind": "category"}]'::jsonb
+   where id = v_shop;
+
+  perform pg_temp.demo_item(v_shop, 'Chicken Shawarma Wrap', 'Garlic sauce, pickles and fries inside.', 6, null, null,
+    'Wraps', '{Savoury}', interval '30 days', 'Size', '{Regular,Large}', '{null,null}', null, '{null,8}');
+  perform pg_temp.demo_item(v_shop, 'Halloumi Manakeesh', 'Halloumi, tomato and mint on fresh dough.', 4, null, null,
+    'Manakeesh', '{Savoury}', interval '30 days');
+  perform pg_temp.demo_item(v_shop, 'Zaatar Manakeesh', 'Classic zaatar and olive oil.', 2.5, null, null,
+    'Manakeesh', '{Savoury}', interval '30 days');
+  perform pg_temp.demo_item(v_shop, 'Kunafa Box', 'Warm kunafa with ashta, for sharing.', 12, null, null,
+    'Sweets', '{Sweet}', interval '6 days', 'Box size', '{Small,Medium,Large}', '{null,null,null}', null, '{null,18,25}');
+  perform pg_temp.demo_item(v_shop, 'Lemon Mint Juice', 'Freshly squeezed, no sugar added.', 3, 2.5, null,
+    'Drinks', '{Drinks}', interval '1 day');
+  perform pg_temp.demo_labels(v_shop);
+
+  perform pg_temp.demo_sections(v_shop, jsonb_build_array(
+    pg_temp.sec('announce', 'announcement', jsonb_build_object('speed', 'normal', 'texts',
+      jsonb_build_array(pg_temp.l('Order before 2 pm for same-day delivery'), pg_temp.l('Pickup available')))),
+    pg_temp.sec('hero', 'hero', jsonb_build_object('photo', null, 'label', pg_temp.l('Today'),
+      'headline', pg_temp.l('Hot manakeesh, straight from the oven'), 'button', pg_temp.l('See the menu'),
+      'target', jsonb_build_object('to', 'collection', 'collection', 'Manakeesh'))),
+    pg_temp.sec('tiles', 'category_tiles', jsonb_build_object('title', pg_temp.l('What are you craving?'), 'tiles', jsonb_build_array(
+      jsonb_build_object('label', pg_temp.l('Savoury'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Savoury')),
+      jsonb_build_object('label', pg_temp.l('Sweet'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Sweet')),
+      jsonb_build_object('label', pg_temp.l('Drinks'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Drinks'))))),
+    pg_temp.sec('row-sweet', 'product_row', jsonb_build_object('title', pg_temp.l('Sweets'), 'source', 'collection',
+      'collection', 'Sweets', 'count', 8, 'layout', 'scroll', 'autoplay', false)),
+    pg_temp.sec('steps', 'steps', jsonb_build_object('title', pg_temp.l('Order in 3 steps'), 'steps', jsonb_build_array(
+      pg_temp.l('Pick your food'), pg_temp.l('Choose delivery or pickup'), pg_temp.l('Pay cash when it arrives')))),
+    pg_temp.sec('trust', 'trust_badges', jsonb_build_object('badges', jsonb_build_array('cod'), 'custom',
+      jsonb_build_array(pg_temp.l('Made fresh daily'), pg_temp.l('Halal')))),
+    pg_temp.sec('about', 'about', jsonb_build_object('title', pg_temp.l('Our kitchen'))),
+    pg_temp.sec('contact', 'contact', jsonb_build_object('title', pg_temp.l('Find us')))
+  ));
+end $$;
+
+-- ===================== bloom-demo · Bloom (gifts) =====================
+do $$
+declare v_shop uuid;
+begin
+  v_shop := pg_temp.demo_shop('bloom-demo', 'Bloom Gifts Demo', 'accessories', 'bloom', 'sunny', 'gifts',
+    'Gifts that make people smile.', 'Little gifts, big smiles.',
+    'Hand-packed gifts for birthdays, new babies and every "just because". We add your card message for free.',
+    'bloom.demo');
+  update public.shops set gift_wrap_on = true, gift_wrap_price = 0, gift_message_on = true,
+         day_choice_on = true, day_today_until = 12, day_max_ahead = 7
+   where id = v_shop;
+
+  perform pg_temp.demo_item(v_shop, 'Teddy Bear', 'Super soft bear, 35 cm.', 18, null, null,
+    'Plush', '{Birthday,"New baby"}', interval '25 days', 'Color', '{Honey,Cream,Pink}', '{5,3,6}',
+    '{#C68B3E,#F3E6CF,#F4A6C0}');
+  perform pg_temp.demo_item(v_shop, 'Fresh Flower Bouquet', 'Seasonal flowers, wrapped by hand.', 30, null, null,
+    'Flowers', '{Birthday,"Thank you"}', interval '3 days', 'Size', '{Small,Large}', '{null,null}', null, '{null,45}');
+  perform pg_temp.demo_item(v_shop, 'Scented Candle', 'Soy wax, 40 hours.', 12, null, null,
+    'Home', '{"Thank you"}', interval '40 days', 'Scent', '{Vanilla,Rose,"Fresh linen"}', '{8,2,0}');
+  perform pg_temp.demo_item(v_shop, 'Birthday Gift Box', 'Chocolates, a candle and a card.', 35, 29, 6,
+    'Boxes', '{Birthday}', interval '12 days');
+  perform pg_temp.demo_item(v_shop, 'Baby Welcome Basket', 'Blanket, rattle and a tiny hat.', 42, null, 4,
+    'Boxes', '{"New baby"}', interval '1 day');
+  perform pg_temp.demo_labels(v_shop);
+
+  perform pg_temp.demo_sections(v_shop, jsonb_build_array(
+    pg_temp.sec('announce', 'announcement', jsonb_build_object('speed', 'normal', 'texts',
+      jsonb_build_array(pg_temp.l('Free gift wrap + card message'), pg_temp.l('Choose your delivery day')))),
+    pg_temp.sec('hero', 'hero', jsonb_build_object('photo', null, 'label', pg_temp.l('Gift ideas'),
+      'headline', pg_temp.l('Send a smile across Lebanon'), 'button', pg_temp.l('Find a gift'),
+      'target', jsonb_build_object('to', 'collection', 'collection', 'Boxes'))),
+    pg_temp.sec('occasions', 'occasions', jsonb_build_object('title', pg_temp.l('Shop by occasion'), 'chips', jsonb_build_array(
+      jsonb_build_object('label', pg_temp.l('Birthday'), 'target', jsonb_build_object('to', 'category', 'category', 'Birthday')),
+      jsonb_build_object('label', pg_temp.l('New baby'), 'target', jsonb_build_object('to', 'category', 'category', 'New baby')),
+      jsonb_build_object('label', pg_temp.l('Thank you'), 'target', jsonb_build_object('to', 'category', 'category', 'Thank you'))))),
+    pg_temp.sec('tiles', 'category_tiles', jsonb_build_object('title', pg_temp.l('Our favourites'), 'tiles', jsonb_build_array(
+      jsonb_build_object('label', pg_temp.l('Flowers'), 'photo', null, 'target', jsonb_build_object('to', 'collection', 'collection', 'Flowers')),
+      jsonb_build_object('label', pg_temp.l('Plush'), 'photo', null, 'target', jsonb_build_object('to', 'collection', 'collection', 'Plush'))))),
+    pg_temp.sec('row-new', 'product_row', jsonb_build_object('title', pg_temp.l('New gifts'), 'source', 'new', 'count', 8, 'layout', 'scroll', 'autoplay', true)),
+    pg_temp.sec('promo', 'promo_banner', jsonb_build_object('text', pg_temp.l('Birthday box: now $29 instead of $35'),
+      'button', pg_temp.l('Get it'), 'photo', null, 'target', jsonb_build_object('to', 'collection', 'collection', 'Boxes'))),
+    pg_temp.sec('steps', 'steps', jsonb_build_object('title', pg_temp.l('How gifting works'), 'steps', jsonb_build_array(
+      pg_temp.l('Pick a gift'), pg_temp.l('Write your card message'), pg_temp.l('We deliver on your day')))),
+    pg_temp.sec('trust', 'trust_badges', jsonb_build_object('badges', jsonb_build_array('gift_wrap', 'cod', 'all_governorates'), 'custom', '[]'::jsonb)),
+    pg_temp.sec('about', 'about', jsonb_build_object('title', pg_temp.l('About us'))),
+    pg_temp.sec('contact', 'contact', jsonb_build_object('title', pg_temp.l('Contact')))
+  ));
+end $$;
+
+-- ---------- 3. Where new-order emails go (demo shops) ----------
+-- 👉 To get order emails from the demo shops, put your own address here
+--    instead of the example (you can list several), then re-run this file.
+--    Example addresses are never sent to.
 update public.shop_notification_settings
-   set order_emails  = array['Fawzi.s.s@hotmail.com'],
-       email_enabled = true
- where shop_id = (select id from public.shops where slug = 'kefada-demo');
+   set order_emails  = array['you@example.com'],
+       email_enabled = false
+ where shop_id in (select id from public.shops
+                   where slug in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo'));
+
+-- ---------- Safety check: no other shop was changed ----------
+do $$
+begin
+  if (select fp from seed_guard) is distinct from pg_temp.others_fingerprint() then
+    raise exception 'seed: another shop changed — stopping (nothing saved)';
+  end if;
+end $$;
 
 -- ---------- Check the result ----------
-select p.code, p.name,
-       coalesce(string_agg(v.label || ' (' || coalesce(v.stock::text, '∞') || ')', ', ' order by v.sort_order),
-                '(no options) stock ' || p.stock) as options_and_stock,
-       p.price, p.sale_price
-from public.products p
-join public.shops s on s.id = p.shop_id
-left join public.product_variants v on v.product_id = p.id
-where s.slug = 'kefada-demo'
-group by p.id
-order by p.created_at desc;
+select s.slug, s.theme, count(p.id) as items, jsonb_array_length(s.sections) as sections
+from public.shops s
+left join public.products p on p.shop_id = s.id
+where s.slug in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo')
+group by s.id
+order by s.slug;

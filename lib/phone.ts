@@ -46,3 +46,15 @@ export function formatLebanesePhone(e164: string | null | undefined): string {
   const d = e164.replace(/^\+961/, "");
   return d.length === 7 ? `0${d.slice(0, 1)} ${d.slice(1, 4)} ${d.slice(4)}` : `${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5)}`;
 }
+
+/**
+ * How the SHOP shows a number to customers: "+961 70 123 456",
+ * "+961 3 123 456" (03 mobiles), "+961 1 123 456" (landlines).
+ */
+export function formatIntlPhone(e164: string | null | undefined): string {
+  if (!e164) return "";
+  const d = e164.replace(/\D/g, "").replace(/^961/, "");
+  if (d.length === 7) return `+961 ${d.slice(0, 1)} ${d.slice(1, 4)} ${d.slice(4)}`;
+  if (d.length === 8) return `+961 ${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5)}`;
+  return e164;
+}

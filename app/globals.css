@@ -150,6 +150,23 @@ body {
 .sf-blob { animation: sf-blob 18s ease-in-out infinite; }
 .sf-rise { animation: sf-rise 0.5s ease-out both; }
 .sf-highlight { animation: sf-highlight 2.4s ease-in-out 1; border-radius: 12px; }
+
+/* Notices (closed shop, minimum order, cart changes, sale ending…): one
+   class, a look per theme (data-theme on the shop frame). Tokens only. */
+.sf-notice {
+  display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem 1rem;
+  background: var(--sf-surface); color: var(--sf-text); font-size: 0.875rem;
+  border: 1px solid var(--sf-border); border-inline-start: 4px solid var(--sf-accent); border-radius: 0.75rem;
+}
+.sf-root[data-theme="atelier"] .sf-notice { border-radius: 0; border-width: 1px 0; border-color: var(--sf-text); font-style: italic; }
+.sf-root[data-theme="glow"] .sf-notice { border-radius: 1.5rem; border-inline-start-width: 1px; border-color: var(--sf-accent); box-shadow: 0 8px 24px -14px var(--sf-accent); }
+.sf-root[data-theme="pulse"] .sf-notice { border-radius: 0.375rem; border-color: var(--sf-accent); text-transform: none; box-shadow: 0 0 20px -8px var(--sf-accent); }
+.sf-root[data-theme="menu"] .sf-notice { border-radius: 1rem; border-width: 2px; border-color: var(--sf-accent); font-weight: 600; }
+.sf-root[data-theme="bloom"] .sf-notice { border-radius: 1.5rem; border-width: 2px; border-color: var(--sf-text); box-shadow: 3px 3px 0 0 var(--sf-text); }
+
+/* USD / LBP price display (lib/storefront/currency.ts): the frame's data-cur picks one. */
+.sf-root:not([data-cur="lbp"]) .sf-cur-lbp,
+.sf-root[data-cur="lbp"] .sf-cur-usd { display: none; }
 .sf-pulse-dot { animation: sf-pulse-dot 1.6s ease-in-out infinite; }
 
 /* Pulse theme: faint grid lines behind the hero. */

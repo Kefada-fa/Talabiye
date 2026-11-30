@@ -7,12 +7,13 @@ import { flyToCart } from "@/lib/cart/ui";
 import { fill, t } from "@/lib/i18n";
 import { isAvailable, listPrice, maxQuantity, unitPrice } from "@/lib/storefront/pricing";
 import type { StoreProduct } from "@/lib/storefront/types";
+import { shopHref } from "@/lib/storefront/shop-url";
 
 /**
  * The round "+" (Menu theme): adds one item straight to the cart when it
  * has no options; items with options open their page to choose.
  */
-export function QuickAdd({ slug, product, name, className = "" }: { slug: string; product: StoreProduct; name: string; className?: string }) {
+export function QuickAdd({ slug, base, product, name, className = "" }: { slug: string; base: string; product: StoreProduct; name: string; className?: string }) {
   const { add } = useCart(slug);
   const [done, setDone] = useState(false);
   if (!isAvailable(product)) return null;
@@ -20,7 +21,7 @@ export function QuickAdd({ slug, product, name, className = "" }: { slug: string
 
   if (product.optionTypes.length > 0) {
     return (
-      <Link href={`/${slug}/p/${product.id}`} aria-label={`${t.shop.chooseOptions}: ${name}`} className={round}>
+      <Link href={shopHref(base, `/p/${product.id}`)} aria-label={`${t.shop.chooseOptions}: ${name}`} className={round}>
         +
       </Link>
     );

@@ -1,5 +1,7 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
+import { SHOP_HEADER } from "./shop-url";
 import { createPublicClient } from "@/lib/supabase/public";
 import { DEFAULT_FOCUS } from "@/components/photo/focused-photo";
 import { isLang, type Localized, type Translations } from "@/lib/i18n/owner-text";
@@ -116,6 +118,8 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     xHandle: (s.x_handle as string | null) ?? null,
     callNumber: (s.call_number as string | null) ?? null,
     aboutPhotoUrl: shopAssetUrl((s.about_photo_path as string | null) ?? null),
+    // On its subdomain (proxy.ts said so) links have no /<slug> in front.
+    base: (await headers()).get(SHOP_HEADER) === slug ? "" : `/${slug}`,
     translations: (s.translations as Translations | null) ?? null,
   };
 });

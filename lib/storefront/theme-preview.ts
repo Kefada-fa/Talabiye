@@ -1,27 +1,31 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { isThemeId, type ThemeId } from "./themes";
-import { parseThemeSettings, type ThemeSettings } from "./theme-settings";
+import { isThemeId } from "./themes";
+import { parseThemeSettings } from "./theme-settings";
+import { readPreview, type ThemePreview } from "./preview-token";
+
+export { readPreview, signPreview, type ThemePreview } from "./preview-token";
 
 /**
  * "Try on my shop": a private 30-minute preview of a theme + colours.
  *
  * 1. Settings → Theme calls create_theme_preview() (owners) → a secret id.
- * 2. The owner opens /<shop>/try/<id>: we check the id with THEIR login
- *    (RLS: only the owner who made it, while it lasts), then keep it in an
- *    httpOnly cookie scoped to that shop's pages, for 30 minutes.
- * 3. The shop layout reads the cookie and checks the row again (same RLS),
- *    so a copied link or cookie shows nothing to anyone else.
- * Customers never see it: their pages have no such cookie.
+ * 2. The owner opens <main domain>/<shop>/try/<id>: we check the row with
+ *    THEIR login (RLS: only the owner who made it, while it lasts).
+ * 3. We turn it into a SIGNED preview token (theme + colours + shop +
+ *    expiry; only our server can make one) and keep it in an httpOnly
+ *    cookie for the shop's pages — on the main domain directly, or handed
+ *    to the shop's subdomain (where the main-domain login cookies don't
+ *    reach) as a one-time link that sets the cookie there.
+ * 4. The shop layout only trusts a token whose signature, shop and expiry
+ *    are right. Customers never have one.
  */
 export const PREVIEW_COOKIE = "sf_try";
 export const PREVIEW_MINUTES = 30;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type ThemePreview = { id: string; theme: ThemeId; settings: ThemeSettings; expiresAt: string };
-
-/** The preview row, if the logged-in user may see it (else null). */
+/** The preview row, if the logged-in user may see it (step 2; else null). */
 export async function loadThemePreview(id: string, shopId: string): Promise<ThemePreview | null> {
   if (!UUID.test(id)) return null;
   const supabase = await createClient();
@@ -32,12 +36,10 @@ export async function loadThemePreview(id: string, shopId: string): Promise<Them
     .eq("shop_id", shopId)
     .maybeSingle();
   if (!data || !isThemeId(data.theme)) return null;
-  return { id: data.id as string, theme: data.theme, settings: parseThemeSettings(data.theme_settings), expiresAt: data.expires_at as string };
+  return { theme: data.theme, settings: parseThemeSettings(data.theme_settings), expiresAt: data.expires_at as string };
 }
 
 /** The preview in this browser for this shop page, if any (checked). */
 export async function currentThemePreview(shopId: string): Promise<ThemePreview | null> {
-  const id = (await cookies()).get(PREVIEW_COOKIE)?.value;
-  if (!id) return null;
-  return loadThemePreview(id, shopId);
+  return readPreview((await cookies()).get(PREVIEW_COOKIE)?.value, shopId);
 }

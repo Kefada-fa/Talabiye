@@ -1,0 +1,32 @@
+"use server";
+
+import { freshenCart, type CartLine } from "@/lib/cart/fresh";
+import { getProducts, getShopBySlug, isValidSlug } from "@/lib/storefront/data";
+import { MAX_CART_LINES } from "@/lib/storefront/types";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The cart asks for CURRENT prices + stock when it opens. Public data only
+ * (the same the shop page shows); nothing is saved.
+ */
+export async function refreshCartAction(slug: string, raw: unknown): Promise<ReturnType<typeof freshenCart> | null> {
+  if (typeof slug !== "string" || !isValidSlug(slug) || !Array.isArray(raw)) return null;
+  const shop = await getShopBySlug(slug);
+  if (!shop) return null;
+  const lines: CartLine[] = raw
+    .slice(0, MAX_CART_LINES)
+    .filter((l): l is CartLine => !!l && typeof l === "object" && UUID.test(String((l as CartLine).productId)))
+    .map((l) => ({
+      productId: String(l.productId),
+      variantId: l.variantId && UUID.test(String(l.variantId)) ? String(l.variantId) : null,
+      name: String(l.name ?? "").slice(0, 300),
+      optionText: l.optionText ? String(l.optionText).slice(0, 300) : null,
+      unitPrice: Number(l.unitPrice) || 0,
+      listPrice: Number(l.listPrice) || 0,
+      quantity: Math.max(1, Math.min(20, Math.round(Number(l.quantity) || 1))),
+      maxQuantity: Math.max(0, Math.min(20, Math.round(Number(l.maxQuantity) || 0))),
+      imageUrl: typeof l.imageUrl === "string" ? l.imageUrl.slice(0, 500) : null,
+    }));
+  return freshenCart(lines, await getProducts(shop.id));
+}

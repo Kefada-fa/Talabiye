@@ -89,16 +89,12 @@ export type ProfileInput = {
   tagline: string;
   heroText: string;
   whatsapp: string;
-  instagram: string;
-  facebook: string;
 };
 export type ProfileValue = {
   name: string;
   tagline: string | null;
   hero_text: string | null;
   whatsapp_number: string | null;
-  instagram: string | null;
-  facebook: string | null;
 };
 
 export function validateProfile(input: Partial<ProfileInput>): Result<ProfileValue> {
@@ -115,10 +111,6 @@ export function validateProfile(input: Partial<ProfileInput>): Result<ProfileVal
     whatsapp = normalizeLebanesePhone(str(input.whatsapp));
     if (!whatsapp) errors.whatsapp = s.profile.errors.whatsapp;
   }
-  const instagram = cleanInstagram(str(input.instagram)) || null;
-  if (instagram && !INSTAGRAM_RE.test(instagram)) errors.instagram = s.profile.errors.instagram;
-  const facebook = cleanFacebook(str(input.facebook)) || null;
-  if (facebook && !FACEBOOK_RE.test(facebook)) errors.facebook = s.profile.errors.facebook;
 
   return {
     value: {
@@ -126,8 +118,6 @@ export function validateProfile(input: Partial<ProfileInput>): Result<ProfileVal
       tagline,
       hero_text: hero,
       whatsapp_number: whatsapp,
-      instagram,
-      facebook,
     },
     errors,
   };
@@ -389,6 +379,8 @@ export type ShopInfoInput = {
   xHandle: string;
   addressText: Localized | null;
   hours: Hours;
+  instagram: string;
+  facebook: string;
 };
 export function validateShopInfo(input: Partial<ShopInfoInput>) {
   const errors: FieldErrors = {};
@@ -415,6 +407,11 @@ export function validateShopInfo(input: Partial<ShopInfoInput>) {
     callNumber = normalizeLebaneseCallNumber(str(input.callNumber));
     if (!callNumber) errors.callNumber = s.shopInfo.errors.callNumber;
   }
+  // Social links (all four live here, Step 10.4)
+  const instagram = cleanInstagram(str(input.instagram)) || null;
+  if (instagram && !INSTAGRAM_RE.test(instagram)) errors.instagram = s.profile.errors.instagram;
+  const facebook = cleanFacebook(str(input.facebook)) || null;
+  if (facebook && !FACEBOOK_RE.test(facebook)) errors.facebook = s.profile.errors.facebook;
   const tiktok = str(input.tiktok).trim().replace(/^@/, "") || null;
   if (tiktok && !/^[A-Za-z0-9._]{2,24}$/.test(tiktok)) errors.tiktok = s.shopInfo.errors.tiktok;
   const xHandle = str(input.xHandle).trim().replace(/^@/, "") || null;
@@ -438,6 +435,8 @@ export function validateShopInfo(input: Partial<ShopInfoInput>) {
       maps_url: errors.mapsUrl ? null : maps,
       shop_type: shopType ?? "other",
       call_number: callNumber,
+      instagram,
+      facebook,
       tiktok,
       x_handle: xHandle,
       address_text: address,

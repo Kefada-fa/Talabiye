@@ -1,31 +1,97 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isMainHost, rootDomain, SHOP_HEADER, shopFromHost } from "@/lib/storefront/shop-url";
 
 /**
- * Proxy (Next.js 16's name for "middleware") — runs before back-office and
- * login pages:
- *   1. Refreshes the Supabase login session, so users stay logged in.
- *   2. Sends logged-out visitors of /dashboard to /login (a quick first
- *      check; every /dashboard page checks again on the server).
- * The storefront doesn't need it, so it's not run there (see `matcher`).
+ * Proxy (Next.js 16's name for "middleware"). Runs before every page:
+ *
+ *   1. SHOP SUBDOMAINS (Step 10.4): kefada.<root>/p/1 → shows /kefada/p/1
+ *      (a rewrite: the address bar keeps kefada.<root>/p/1) and tells the
+ *      page with the "x-sf-shop" header, so links are built without /kefada.
+ *      Platform pages (back office, login…) asked on a shop subdomain go
+ *      to the main domain.
+ *   2. OLD LINKS: <root>/kefada/… redirects to kefada.<root>/… (temporary
+ *      307 while testing, permanent 308 in production). Other hosts (e.g. a
+ *      phone on http://192.168.x.x:3000) keep the /kefada/… addresses.
+ *   3. LOGIN: refreshes the Supabase session on back-office / login pages
+ *      and sends logged-out /dashboard visitors to /login.
  */
+
+/** Top-level pages of the PLATFORM (never a shop). */
+const PLATFORM = ["dashboard", "login", "logout", "forgot-password", "reset-password", "auth", "api", "health", "admin", "settings", "signup"];
+const AUTH_PATHS = /^\/(dashboard|login|forgot-password|reset-password|auth)(\/|$)/;
+
+/**
+ * A redirect to an exact address. Local testing only: Next.js turns a
+ * redirect to plain "localhost:…" into a relative one ("/dashboard"), which
+ * would keep kefada.localhost on the shop in a loop — so for that one case a
+ * tiny page forwards the browser instead. Real domains use a normal redirect.
+ */
+function goTo(address: string, status: 307 | 308) {
+  if (/^https?:\/\/localhost(:\d+)?\//.test(address)) {
+    const safe = address.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    return new NextResponse(`<!doctype html><meta http-equiv="refresh" content="0;url=${safe}"><a href="${safe}">${safe}</a>`, {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+  return new NextResponse(null, { status, headers: { location: address } });
+}
+
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const host = request.headers.get("host");
+  const url = request.nextUrl;
+  const root = rootDomain();
+  const first = url.pathname.split("/")[1] ?? "";
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  // Nobody outside may claim to be on a shop subdomain.
+  const headers = new Headers(request.headers);
+  headers.delete(SHOP_HEADER);
+
+  // ---- 1. a shop's own subdomain
+  const shop = shopFromHost(host, root);
+  if (shop) {
+    if (PLATFORM.includes(first)) {
+      return goTo(`${url.protocol}//${root}${url.pathname}${url.search}`, 307);
+    }
+    // Old in-shop links ("/kefada/p/1") on the shop's own subdomain → "/p/1".
+    if (first === shop) {
+      const rest = url.pathname.slice(shop.length + 1) || "/";
+      return goTo(`${url.protocol}//${host}${rest}${url.search}`, 307);
+    }
+    headers.set(SHOP_HEADER, shop);
+    const target = url.clone();
+    target.pathname = `/${shop}${url.pathname === "/" ? "" : url.pathname}`;
+    return NextResponse.rewrite(target, { request: { headers } });
+  }
+
+  // ---- 2. old /<shop>/… links on the main domain → the subdomain
+  //      ("try" links stay: they check the owner's login here first)
+  const second = url.pathname.split("/")[2] ?? "";
+  if (root && isMainHost(host, root) && first && !PLATFORM.includes(first) && second !== "try" && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(first)) {
+    const rest = url.pathname.slice(first.length + 1) || "/";
+    const status = process.env.NODE_ENV === "production" ? 308 : 307;
+    return goTo(`${url.protocol}//${first}.${root}${rest}${url.search}`, status);
+  }
+
+  if (!AUTH_PATHS.test(url.pathname)) return NextResponse.next({ request: { headers } });
+
+  // ---- 3. login session (back office + login pages only)
+  let response = NextResponse.next({ request: { headers } });
+  const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return response;
+  if (!supaUrl || !key) return response;
 
-  const supabase = createServerClient(url, key, {
+  const supabase = createServerClient(supaUrl, key, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet, headers) {
+      setAll(cookiesToSet, extra) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        response = NextResponse.next({ request: { headers } });
         cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
-        Object.entries(headers ?? {}).forEach(([k, v]) => response.headers.set(k, v));
+        Object.entries(extra ?? {}).forEach(([k, v]) => response.headers.set(k, v));
       },
     },
   });
@@ -35,11 +101,11 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const loggedIn = Boolean(data?.claims?.sub);
 
-  if (!loggedIn && request.nextUrl.pathname.startsWith("/dashboard")) {
-    const login = request.nextUrl.clone();
+  if (!loggedIn && url.pathname.startsWith("/dashboard")) {
+    const login = url.clone();
     login.pathname = "/login";
     login.search = "";
-    login.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
+    login.searchParams.set("next", url.pathname + url.search);
     const redirect = NextResponse.redirect(login);
     // keep any refreshed/cleared auth cookies
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
@@ -50,5 +116,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/login", "/forgot-password", "/reset-password", "/auth/:path*"],
+  // Everything except Next.js files and static files (images, icons…).
+  matcher: ["/((?!_next/|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|txt|xml|webmanifest)$).*)"],
 };

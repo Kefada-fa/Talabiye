@@ -19,11 +19,14 @@ import { SKINS } from "@/lib/storefront/skins";
 import type { ThemeId } from "@/lib/storefront/themes";
 import { MAX_CART_LINES, type StoreOptionType, type StoreProduct } from "@/lib/storefront/types";
 import { lbpAmount, videoEmbed } from "@/lib/storefront/view";
+import type { Currency } from "@/lib/storefront/currency";
+import { CurrencySwitch } from "./currency-switch";
 import { PhotoViewer } from "@/components/photo/photo-viewer";
 import { flyToCart } from "@/lib/cart/ui";
 import { ShopImage } from "./shop-image";
 import { Stars } from "./kit";
 import { QuantityPicker } from "./quantity-picker";
+import { shopCookiePath, shopHref } from "@/lib/storefront/shop-url";
 
 type Slide = { kind: "photo"; index: number } | { kind: "video" };
 
@@ -36,20 +39,24 @@ type Slide = { kind: "photo"; index: number } | { kind: "video" };
  */
 export function ProductView({
   slug,
+  base,
   product,
   name,
   theme,
   lowStockAt,
   lbpRate,
+  currency,
   rating,
   children,
 }: {
   slug: string;
+  base: string;
   product: StoreProduct;
   name: string;
   theme: ThemeId;
   lowStockAt: number;
   lbpRate: number | null;
+  currency: Currency; // price display (USD first; LBP = display only)
   rating: { avg: number; count: number } | null;
   children?: React.ReactNode; // description, details… (drawn on the server)
 }) {
@@ -106,6 +113,7 @@ export function ProductView({
   const priceText =
     shownUnit !== null ? formatPrice(shownUnit) : range.min === range.max ? formatPrice(range.min) : fill(t.product.from, { price: formatPrice(range.min) });
   const lbp = lbpAmount(shownUnit ?? range.min, lbpRate);
+  const onSale = shownList !== null && shownUnit !== null && shownList > shownUnit;
 
   function choose(type: StoreOptionType, valueId: string) {
     setChosen((c) => ({ ...c, [type.id]: valueId }));
@@ -226,8 +234,13 @@ export function ProductView({
       <div className="flex min-w-0 flex-col gap-5">
         <h1 className={`${skin.heading} text-3xl md:text-4xl`}>{name}</h1>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className={`text-2xl font-bold ${shownList !== null && shownUnit !== null && shownList > shownUnit ? "text-sf-accent-text" : ""}`}>{priceText}</span>
-          {shownList !== null && shownUnit !== null && shownList > shownUnit && (
+          <span className={`${lbp ? "sf-cur-usd " : ""}text-2xl font-bold ${onSale ? "text-sf-accent-text" : ""}`}>{priceText}</span>
+          {lbp && (
+            <span className={`sf-cur-lbp text-2xl font-bold ${onSale ? "text-sf-accent-text" : ""}`}>
+              {shownUnit === null && range.min !== range.max ? fill(t.product.from, { price: fill(t.shop.lbp, { amount: lbp }) }) : fill(t.shop.lbp, { amount: lbp })}
+            </span>
+          )}
+          {onSale && (
             <>
               <s className="text-lg text-sf-muted">{formatPrice(shownList)}</s>
               <span className="rounded-full bg-sf-accent px-2.5 py-0.5 text-xs font-bold text-sf-on-accent">{t.product.sale}</span>
@@ -238,7 +251,9 @@ export function ProductView({
               <Stars avg={rating.avg} count={rating.count} />
             </a>
           )}
-          {lbp && <span className="basis-full text-sm text-sf-muted">{fill(t.shop.lbp, { amount: lbp })}</span>}
+          {lbp && <span className="sf-cur-usd basis-full text-sm text-sf-muted">{fill(t.shop.lbp, { amount: lbp })}</span>}
+          {lbp && <span className="sf-cur-lbp basis-full text-sm text-sf-muted">{priceText}</span>}
+          {lbp && <CurrencySwitch cookiePath={shopCookiePath(base)} current={currency} className="basis-full" />}
         </div>
 
         {types.map((type) => {
@@ -315,7 +330,7 @@ export function ProductView({
           {message === "added" && (
             <p className="flex flex-wrap items-center gap-3">
               <span className="font-semibold">{t.product.added}</span>
-              <Link href={`/${slug}/cart`} className="inline-flex min-h-11 items-center font-semibold text-sf-accent-text underline underline-offset-4">{t.product.viewCart}</Link>
+              <Link href={shopHref(base, "/cart")} className="inline-flex min-h-11 items-center font-semibold text-sf-accent-text underline underline-offset-4">{t.product.viewCart}</Link>
             </p>
           )}
           {message === "full" && <p className="font-semibold text-sf-accent-text">{fill(t.product.cartFull, { max: MAX_CART_LINES })}</p>}

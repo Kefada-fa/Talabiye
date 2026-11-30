@@ -12,6 +12,7 @@ import { dayChoices } from "@/lib/checkout/days";
 import { ownerText, type Lang } from "@/lib/i18n/owner-text";
 import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
 import { OrderTotals } from "./cart-view";
+import { shopHref } from "@/lib/storefront/shop-url";
 
 const initialState: CheckoutState = { error: null };
 
@@ -19,7 +20,7 @@ type Field = "name" | "phone" | "governorate" | "district" | "city" | "street" |
 type FieldErrors = Partial<Record<Field, string>>;
 
 const inputClass =
-  "w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-base outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20";
+  "w-full rounded-xl border border-sf-border bg-sf-surface px-4 py-3 text-base outline-none focus:border-sf-accent focus:ring-2 focus:ring-sf-accent/25";
 
 export function CheckoutForm({
   shop,
@@ -58,14 +59,14 @@ export function CheckoutForm({
   const [day, setDay] = useState("");
 
   if (!hydrated) {
-    return <p className="py-10 text-center text-zinc-500">{t.common.loading}</p>;
+    return <p className="py-10 text-center text-sf-muted">{t.common.loading}</p>;
   }
 
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <p className="text-zinc-600">{cartFixed ? t.checkout.cartFixed : t.cart.empty}</p>
-        <Link href={`/${slug}`} className="rounded-full bg-brand-primary px-6 py-3 font-semibold text-brand-on-primary">
+        <p className="text-sf-muted">{cartFixed ? t.checkout.cartFixed : t.cart.empty}</p>
+        <Link href={shopHref(shop.base)} className="rounded-full bg-sf-accent px-6 py-3 font-semibold text-sf-on-accent">
           {t.cart.continueShopping}
         </Link>
       </div>
@@ -164,9 +165,9 @@ export function CheckoutForm({
               onChange={() => setMethod("pickup")} title={t.checkout.pickup} hint={t.checkout.pickupHint} />
           )}
         </div>
-        {!shop.deliveryOn && <p className="text-sm text-zinc-500">{t.checkout.deliveryNotAvailable}</p>}
-        {method === "delivery" && shop.deliveryNote && <p className="text-sm text-zinc-500">{shop.deliveryNote}</p>}
-        {method === "pickup" && shop.pickupNote && <p className="text-sm text-zinc-500">{shop.pickupNote}</p>}
+        {!shop.deliveryOn && <p className="text-sm text-sf-muted">{t.checkout.deliveryNotAvailable}</p>}
+        {method === "delivery" && shop.deliveryNote && <p className="text-sm text-sf-muted">{shop.deliveryNote}</p>}
+        {method === "pickup" && shop.pickupNote && <p className="text-sm text-sf-muted">{shop.pickupNote}</p>}
       </section>
 
       {method === "delivery" && (
@@ -233,20 +234,20 @@ export function CheckoutForm({
               <div className="flex flex-wrap gap-2">
                 {days.map((d) => (
                   <label key={d.value}
-                    className={`flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm ${day === d.value ? "border-brand-primary bg-brand-primary text-brand-on-primary" : "border-zinc-300 bg-white"}`}>
+                    className={`flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm ${day === d.value ? "border-sf-accent bg-sf-accent text-sf-on-accent" : "border-sf-border bg-sf-surface"}`}>
                     <input type="radio" name="fulfil_day" value={d.value} checked={day === d.value}
                       onChange={() => setDay(d.value)} className="sr-only" />
                     {d.label}
                   </label>
                 ))}
               </div>
-              {fieldErrors.day && <p className="text-sm text-red-600">{fieldErrors.day}</p>}
+              {fieldErrors.day && <p className="text-sm w-fit rounded-md bg-red-50 px-2 py-0.5 text-red-800">{fieldErrors.day}</p>}
             </fieldset>
           )}
           {shop.giftWrapOn && (
             <label className="flex min-h-11 items-center gap-3 text-sm">
               <input type="checkbox" name="gift_wrap" checked={giftWrap} onChange={(e) => setGiftWrap(e.target.checked)}
-                className="h-5 w-5 accent-brand-primary" />
+                className="h-5 w-5 accent-sf-accent" />
               <span>
                 {shop.giftWrapPrice > 0
                   ? fill(t.checkout.giftWrapPrice, { label: giftLabel, price: formatPrice(shop.giftWrapPrice) })
@@ -272,21 +273,21 @@ export function CheckoutForm({
       {/* ---- Payment ---- */}
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t.checkout.payment}</h2>
-        <div className="rounded-xl border-2 border-brand-primary bg-white p-4">
+        <div className="rounded-xl border-2 border-sf-accent bg-sf-surface p-4">
           <span className="block font-medium">{t.checkout.cod}</span>
-          <span className="block text-sm text-zinc-500">{t.checkout.codHint}</span>
+          <span className="block text-sm text-sf-muted">{t.checkout.codHint}</span>
         </div>
       </section>
 
       {/* ---- Summary ---- */}
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t.checkout.summary}</h2>
-        <ul className="flex flex-col gap-2 rounded-2xl border border-zinc-200 bg-white p-4 text-sm">
+        <ul className="flex flex-col gap-2 rounded-2xl border border-sf-border bg-sf-surface p-4 text-sm">
           {items.map((i) => (
             <li key={`${i.productId}:${i.variantId ?? ""}`} className="flex justify-between gap-3">
               <span className="min-w-0">
                 {i.quantity} × {i.name}
-                {i.optionText && <span className="text-zinc-500"> — {i.optionText}</span>}
+                {i.optionText && <span className="text-sf-muted"> — {i.optionText}</span>}
               </span>
               <span className="shrink-0 tabular-nums">{formatPrice(i.unitPrice * i.quantity)}</span>
             </li>
@@ -294,7 +295,7 @@ export function CheckoutForm({
         </ul>
         <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method === "pickup"} extras={extras} />
         {method === "delivery" && shop.freeDeliveryOn && shop.freeDeliveryAbove !== null && !freeDelivery && (
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-sf-muted">
             {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(shop.freeDeliveryAbove) })}
           </p>
         )}
@@ -302,28 +303,28 @@ export function CheckoutForm({
 
       {/* ---- Policy ---- */}
       {shop.policyOn && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-zinc-200 bg-white p-4">
+        <section className="flex flex-col gap-2 rounded-2xl border border-sf-border bg-sf-surface p-4">
           <h2 className="font-semibold">{t.checkout.policyTitle}</h2>
-          {shop.policyText && <p className="whitespace-pre-line text-sm text-zinc-600">{shop.policyText}</p>}
+          {shop.policyText && <p className="whitespace-pre-line text-sm text-sf-muted">{shop.policyText}</p>}
           <label className="mt-1 flex items-start gap-3 text-sm">
             <input type="checkbox" name="policy" checked={policy} onChange={(e) => setPolicy(e.target.checked)}
-              className="mt-0.5 h-5 w-5 accent-brand-primary" aria-invalid={!!fieldErrors.policy} />
+              className="mt-0.5 h-5 w-5 accent-sf-accent" aria-invalid={!!fieldErrors.policy} />
             <span>{t.checkout.policyAgree}</span>
           </label>
-          {fieldErrors.policy && <p className="text-sm text-red-600">{fieldErrors.policy}</p>}
+          {fieldErrors.policy && <p className="text-sm w-fit rounded-md bg-red-50 px-2 py-0.5 text-red-800">{fieldErrors.policy}</p>}
         </section>
       )}
 
       {/* ---- Errors from the server ---- */}
       <div aria-live="assertive">
         {cartFixed ? (
-          <p className="rounded-xl border border-zinc-200 bg-white p-3 text-sm text-zinc-700">{t.checkout.cartFixed}</p>
+          <p className="rounded-xl border border-sf-border bg-sf-surface p-3 text-sm text-sf-text">{t.checkout.cartFixed}</p>
         ) : stockProblems.length > 0 || priceChanges.length > 0 ? (
           <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {stockProblems.length > 0 && (
               <>
                 <p className="font-medium">{t.checkout.stockTitle}</p>
-                <ul className="list-disc pl-5">
+                <ul className="list-disc ps-5">
                   {stockProblems.map((p) => {
                     const label = p.option ? `${p.product} (${p.option})` : p.product;
                     return (
@@ -340,7 +341,7 @@ export function CheckoutForm({
             {priceChanges.length > 0 && (
               <>
                 <p className="font-medium">{t.checkout.pricesChangedTitle}</p>
-                <ul className="list-disc pl-5">
+                <ul className="list-disc ps-5">
                   {priceChanges.map((p) => (
                     <li key={`price:${p.productId}:${p.variantId ?? ""}`}>
                       {fill(t.checkout.priceLine, {
@@ -355,7 +356,7 @@ export function CheckoutForm({
             )}
             <button type="button"
               onClick={() => { applyStockProblems(stockProblems); applyPriceChanges(priceChanges); setCartFixed(true); }}
-              className="self-start rounded-full bg-red-700 px-4 py-2 font-semibold text-white">
+              className="self-start rounded-full bg-sf-accent px-4 py-2 font-semibold text-sf-on-accent">
               {t.checkout.fixCart}
             </button>
           </div>
@@ -367,10 +368,10 @@ export function CheckoutForm({
       </div>
 
       {blocked && (
-        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{blocked}</p>
+        <p role="status" className="sf-notice">{blocked}</p>
       )}
       <button type="submit" disabled={pending || !!blocked}
-        className="h-12 w-full rounded-full bg-brand-primary text-base font-semibold text-brand-on-primary disabled:opacity-60">
+        className="h-12 w-full rounded-full bg-sf-accent text-base font-semibold text-sf-on-accent disabled:opacity-60">
         {pending ? t.checkout.placing : t.checkout.placeOrder}
       </button>
     </form>
@@ -383,11 +384,11 @@ function Choice({
   name: string; value: string; checked: boolean; onChange: () => void; title: string; hint: string;
 }) {
   return (
-    <label className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 bg-white p-4 ${checked ? "border-brand-primary" : "border-zinc-200"}`}>
-      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="mt-1 accent-brand-primary" />
+    <label className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 bg-sf-surface p-4 ${checked ? "border-sf-accent" : "border-sf-border"}`}>
+      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="mt-1 accent-sf-accent" />
       <span>
         <span className="block font-medium">{title}</span>
-        <span className="block text-sm text-zinc-500">{hint}</span>
+        <span className="block text-sm text-sf-muted">{hint}</span>
       </span>
     </label>
   );
@@ -400,9 +401,9 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-zinc-800">{label}</label>
+      <label htmlFor={id} className="text-sm font-medium text-sf-text">{label}</label>
       {children}
-      {error ? <p className="text-sm text-red-600">{error}</p> : hint && <p className="text-xs text-zinc-500">{hint}</p>}
+      {error ? <p className="text-sm w-fit rounded-md bg-red-50 px-2 py-0.5 text-red-800">{error}</p> : hint && <p className="text-xs text-sf-muted">{hint}</p>}
     </div>
   );
 }

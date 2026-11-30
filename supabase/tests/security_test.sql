@@ -720,9 +720,9 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('service_role', null,
     $q$select pg_temp.order_with(jsonb_build_array(
        jsonb_build_object('product_id', (select id from public.products where name = 'Cotton T-Shirt'),
-                          'variant_id', (select id from public.product_variants where label = '2Y'), 'quantity', 5),
+                          'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id where p.name = 'Cotton T-Shirt' and v.label = '2Y'), 'quantity', 5),
        jsonb_build_object('product_id', (select id from public.products where name = 'Cotton T-Shirt'),
-                          'variant_id', (select id from public.product_variants where label = '4Y'), 'quantity', 8),
+                          'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id where p.name = 'Cotton T-Shirt' and v.label = '4Y'), 'quantity', 8),
        jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg'),
                           'variant_id', (select id from public.product_variants where label = 'Chocolate'), 'quantity', 10)))$q$,
     'error', 'at most 20 pieces')),
@@ -2999,6 +2999,48 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
     $q$update public.products set new_mode = 'on' where shop_id = (select id from public.shops where slug = 'kefada-demo')$q$, 'empty',
     p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+-- ---- Step 10.4: subdomains + review page ----
+('database', 'every subdomain word is reserved for shops',
+  pg_temp.sec_check(null, null,
+    $q$select w from unnest(pg_temp.unblocked_slugs(array[
+       'www', 'app', 'api', 'admin', 'mail', 'cdn', 'static', 'assets', 'img', 'media', 'files', 'status', 'docs',
+       'dev', 'staging', 'test', 'beta', 'mobile', 'email', 'smtp', 'ftp', 'ns1', 'ns2', 'review', 'try'])) as w$q$, 'empty')),
+('database', 'a normal shop address is still allowed (control)',
+  pg_temp.sec_check(null, null,
+    $q$insert into public.shops (name, slug) values ('Ok', 'rania-sweets') returning 1$q$, 'rows')),
+('server', 'review page reads the items of a PAID order (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where jsonb_array_length(public.review_order(pg_temp.review_token()) -> 'items') > 0
+         and public.review_order(pg_temp.review_token()) ->> 'shop_slug' = 'kefada-demo'$q$, 'rows', p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
+      select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
+('server', 'review page never shows the customer, phone or prices',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.review_order(pg_temp.review_token())::text ~* '(phone|customer|price|address|total)'$q$, 'empty', p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
+      select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
+('server', 'review page: a made-up token gives nothing',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.review_order(repeat('a', 48)) is not null or public.review_order('x') is not null$q$, 'empty', p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
+      select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
+('server', 'review page: an order that is NOT paid gives nothing',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.review_order((select token from public.order_review_tokens where order_id = pg_temp.last_order_id())) is not null$q$, 'empty',
+    p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo'; select pg_temp.demo_order();
+      insert into public.order_review_tokens (shop_id, order_id) select shop_id, id from public.orders where id = pg_temp.last_order_id() on conflict do nothing$q$)),
+('server', 'review page: reviews turned off gives nothing',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.review_order(pg_temp.review_token()) is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.pay_last_order(); update public.shops set reviews_on = false where slug = 'kefada-demo'$q$)),
+('server', 'review page marks items already reviewed',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'Great');
+       select 1 from jsonb_array_elements(public.review_order(pg_temp.review_token()) -> 'items') i
+        where (i ->> 'reviewed')::boolean and i ->> 'name' = 'Building Blocks Set'$q$, 'rows', p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
+      select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
+('anon', 'read an order through the review function',
+  pg_temp.sec_check('anon', null, $q$select public.review_order('x')$q$, 'error', 'permission denied')),
+('authenticated', 'logged-in user reads an order through the review function',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002', $q$select public.review_order('x')$q$, 'error', 'permission denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('config', 'previews are never granted to anon',
   pg_temp.sec_check(null, null,
     $q$select 1 where has_table_privilege('anon', 'public.shop_theme_previews', 'SELECT, INSERT, UPDATE, DELETE')$q$, 'empty'));
