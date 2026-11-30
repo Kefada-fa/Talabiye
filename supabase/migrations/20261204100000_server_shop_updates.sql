@@ -1,0 +1,14 @@
+-- =====================================================================
+-- Server key (service_role) can update shops again.
+--
+-- The shops table's checks (theme settings, hours, filters, About text…)
+-- call helper functions in the "private" schema. service_role already has
+-- full access to the shop tables, but was never allowed to USE that schema,
+-- so every direct shop update with the server key failed with
+-- "permission denied for schema private" (found by npm run demo:photos:
+-- section pictures and the About photo could not be saved).
+--
+-- Only schema USAGE is added: service_role still runs only the functions it
+-- is allowed to execute. Nothing changes for anon / authenticated.
+-- =====================================================================
+grant usage on schema private to service_role;

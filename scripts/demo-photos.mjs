@@ -127,6 +127,7 @@ const PHOTO_SLOTS = {
 async function fillSections(shop, look) {
   if (!Array.isArray(shop.sections)) return 0;
   const sections = structuredClone(shop.sections);
+  const uploaded = [];
   let n = 0;
   for (const s of sections) {
     const slots = PHOTO_SLOTS[s.type]?.(s.content ?? {}) ?? [];
@@ -134,13 +135,17 @@ async function fillSections(shop, look) {
       if (obj[key]) continue;
       const path = `${shop.id}/section-${randomUUID()}.webp`;
       await upload("shop-assets", path, await draw(label, look, w, h));
+      uploaded.push(path);
       obj[key] = path;
       n += 1;
     }
   }
   if (n) {
     const { error } = await db.from("shops").update({ sections }).eq("id", shop.id).in("slug", DEMO_SLUGS);
-    if (error) throw new Error(`saving sections failed: ${error.message}`);
+    if (error) {
+      await db.storage.from("shop-assets").remove(uploaded); // don't leave unused pictures behind
+      throw new Error(`saving sections failed: ${error.message}`);
+    }
   }
   return n;
 }
@@ -169,7 +174,10 @@ async function fillAbout(shop, look) {
   const path = `${shop.id}/about-${randomUUID()}.webp`;
   await upload("shop-assets", path, await draw(shop.name, look, 1200, 900));
   const { error } = await db.from("shops").update({ about_photo_path: path }).eq("id", shop.id).in("slug", DEMO_SLUGS);
-  if (error) throw new Error(`saving the About photo failed: ${error.message}`);
+  if (error) {
+    await db.storage.from("shop-assets").remove([path]);
+    throw new Error(`saving the About photo failed: ${error.message}`);
+  }
   return 1;
 }
 

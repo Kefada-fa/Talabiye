@@ -3036,6 +3036,11 @@ insert into sec_results (who, test, result) values
        select 1 from jsonb_array_elements(public.review_order(pg_temp.review_token()) -> 'items') i
         where (i ->> 'reviewed')::boolean and i ->> 'name' = 'Building Blocks Set'$q$, 'rows', p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
+('server', 'the server key can update a shop (its checks use private helpers)',
+  pg_temp.sec_check('service_role', null,
+    $q$update public.shops set sections = sections, about_photo_path = null where slug = 'kefada-demo' returning 1$q$, 'rows',
+    -- forget cached plans, like a fresh connection (each server request is one)
+    p_setup => $q$discard plans$q$)),
 ('anon', 'read an order through the review function',
   pg_temp.sec_check('anon', null, $q$select public.review_order('x')$q$, 'error', 'permission denied')),
 ('authenticated', 'logged-in user reads an order through the review function',
