@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fill, t } from "@/lib/i18n";
 import { clampFocus, DEFAULT_FOCUS, FocusedPhoto, type PhotoFocus } from "@/components/photo/focused-photo";
 import { primaryButton, secondaryButton } from "@/components/backoffice/settings/kit";
@@ -40,6 +41,8 @@ export function AdjustPhotoDialog({
 }) {
   const [focus, setFocus] = useState(initial);
   const shapes = frames?.length ? frames : [{ className: "aspect-[4/5] w-full max-w-[18rem] rounded-2xl" }];
+  const [view, setView] = useState(0);
+  const shape = shapes[Math.min(view, shapes.length - 1)];
   const frame = useRef<HTMLDivElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -73,7 +76,9 @@ export function AdjustPhotoDialog({
 
   const changed = focus.x !== DEFAULT_FOCUS.x || focus.y !== DEFAULT_FOCUS.y || focus.zoom !== DEFAULT_FOCUS.zoom;
 
-  return (
+  // Drawn on <body>, outside the page: inside a card that can be dragged
+  // (Page sections), dragging the zoom bar would drag the whole card.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label={a.title}>
       <button type="button" aria-label={a.cancel} onClick={onCancel} className="absolute inset-0 bg-black/60" />
       <div className="relative flex max-h-[95vh] w-full flex-col gap-4 overflow-y-auto rounded-t-3xl bg-bo-card p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-xl md:max-w-md md:rounded-bo-card">
@@ -87,26 +92,39 @@ export function AdjustPhotoDialog({
           </button>
         </div>
 
-        {/* The exact shape(s) the photo is shown in (default: the 4:5 card). */}
-        {shapes.length > 1 && shapes[0].label && <p className="text-center text-xs font-semibold text-bo-muted">{shapes[0].label}</p>}
+        {/* Several shapes (e.g. phone + computer): one tab each, the same
+            position in all of them; drag in whichever tab is open. */}
+        {shapes.length > 1 && (
+          <div role="tablist" aria-label={a.views} className="flex shrink-0 gap-1 rounded-full bg-bo-page p-1">
+            {shapes.map((f, i) => (
+              <button
+                key={i}
+                type="button"
+                role="tab"
+                aria-selected={i === view}
+                onClick={() => setView(i)}
+                className={`min-h-11 flex-1 rounded-full px-4 text-sm font-semibold ${i === view ? "bg-bo-card text-bo-ink shadow" : "text-bo-muted hover:text-bo-ink"}`}
+              >
+                {f.label ?? i + 1}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* The exact shape the photo is shown in (default: the 4:5 card).
+            shrink-0: in a short window it scrolls instead of squashing to nothing. */}
         <div
           ref={frame}
+          role={shapes.length > 1 ? "tabpanel" : undefined}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onUp}
           onWheel={onWheel}
-          style={shapes[0].style}
-          className={`mx-auto cursor-grab touch-none overflow-hidden border-2 border-bo-accent bg-bo-page active:cursor-grabbing ${shapes[0].className}`}
+          style={shape.style}
+          className={`mx-auto shrink-0 cursor-grab touch-none overflow-hidden border-2 border-bo-accent bg-bo-page active:cursor-grabbing ${shape.className}`}
         >
           <FocusedPhoto src={src} alt="" focus={focus} draggable={false} className="h-full w-full" imgClassName="pointer-events-none" />
         </div>
-        {shapes.slice(1).map((f, i) => (
-          <div key={i} className="flex flex-col items-center gap-1">
-            {f.label && <p className="text-xs font-semibold text-bo-muted">{f.label}</p>}
-            <FocusedPhoto src={src} alt="" focus={focus} draggable={false} style={f.style} className={`mx-auto border border-bo-border bg-bo-page ${f.className}`} />
-          </div>
-        ))}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="photo-zoom" className="flex justify-between text-sm font-semibold">
@@ -137,6 +155,7 @@ export function AdjustPhotoDialog({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

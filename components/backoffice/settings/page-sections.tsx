@@ -279,7 +279,9 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
           return (
             <li
               key={s.id}
-              draggable={!readOnly && !pinned}
+              // Not while its form is open: selecting text or sliding a bar
+              // inside it would drag the whole card.
+              draggable={!readOnly && !pinned && !isOpen}
               onDragStart={(e) => {
                 setDragId(s.id);
                 e.dataTransfer.effectAllowed = "move";

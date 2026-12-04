@@ -811,6 +811,7 @@ export const en = {
         cancel: "Close",
         button: "Adjust",
         buttonFor: "Adjust photo {n}",
+        views: "Show it as on",
       },
 
       viewer: {
