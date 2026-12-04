@@ -1787,6 +1787,39 @@ insert into sec_results (who, test, result) values
     $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys'), 'girls')$q$,
     'error', 'already in the list',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'rename a category also renames the links to it in Page sections',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.rename_catalog_label((select l.id from public.shop_catalog_labels l join public.shops s on s.id = l.shop_id
+                                            where s.slug = 'kefada-demo' and l.name = 'Boys'), 'Big Boys');
+       select 1 from public.shops where slug = 'kefada-demo'
+          and sections::text like '%"category": "Big Boys"%' and sections::text not like '%"category": "Boys"%'$q$, 'rows',
+    p_setup => $q$update public.shops set sections = '[{"id": "t-1", "type": "category_tiles", "visible": true, "content": {"tiles": [{"label": {"en": "B"}, "target": {"to": "category", "category": "Boys"}}, {"label": {"en": "G"}, "target": {"to": "category", "category": "Gifts"}}]}}, {"id": "r-1", "type": "product_row", "visible": true, "content": {"source": "collection", "collection": "Summer 2026"}}, {"id": "h-1", "type": "hero", "visible": true, "content": {"target": {"to": "collection", "collection": "Summer 2026"}}}]'::jsonb where slug = 'kefada-demo';
+      select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'rename a collection also renames item-row and link collections',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.rename_catalog_label((select l.id from public.shop_catalog_labels l join public.shops s on s.id = l.shop_id
+                                            where s.slug = 'kefada-demo' and l.name = 'Summer 2026'), 'Summer 26');
+       select 1 from public.shops where slug = 'kefada-demo'
+          and sections::text like '%"collection": "Summer 26"%' and sections::text not like '%"collection": "Summer 2026"%'$q$, 'rows',
+    p_setup => $q$update public.shops set sections = '[{"id": "t-1", "type": "category_tiles", "visible": true, "content": {"tiles": [{"label": {"en": "B"}, "target": {"to": "category", "category": "Boys"}}, {"label": {"en": "G"}, "target": {"to": "category", "category": "Gifts"}}]}}, {"id": "r-1", "type": "product_row", "visible": true, "content": {"source": "collection", "collection": "Summer 2026"}}, {"id": "h-1", "type": "hero", "visible": true, "content": {"target": {"to": "collection", "collection": "Summer 2026"}}}]'::jsonb where slug = 'kefada-demo';
+      select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'delete a category turns links to it into "no link"',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.delete_catalog_label((select l.id from public.shop_catalog_labels l join public.shops s on s.id = l.shop_id
+                                            where s.slug = 'kefada-demo' and l.name = 'Gifts'));
+       select 1 from public.shops where slug = 'kefada-demo' and sections::text not like '%"Gifts"%'$q$, 'rows',
+    p_setup => $q$update public.shops set sections = '[{"id": "t-1", "type": "category_tiles", "visible": true, "content": {"tiles": [{"label": {"en": "B"}, "target": {"to": "category", "category": "Boys"}}, {"label": {"en": "G"}, "target": {"to": "category", "category": "Gifts"}}]}}, {"id": "r-1", "type": "product_row", "visible": true, "content": {"source": "collection", "collection": "Summer 2026"}}, {"id": "h-1", "type": "hero", "visible": true, "content": {"target": {"to": "collection", "collection": "Summer 2026"}}}]'::jsonb where slug = 'kefada-demo';
+      select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff rewrite section links directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select private.relabel_shop_links((select id from public.shops where slug = 'kefada-demo'), 'category', 'Boys', 'Hacked')$q$, 'error', 'Not allowed',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('other owner', 'rewrite ANOTHER shop''s section links',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select private.relabel_shop_links((select id from public.shops where slug = 'kefada-demo'), 'category', 'Boys', 'Hacked')$q$, 'error', 'Not allowed')),
+('anon', 'rewrite section links',
+  pg_temp.sec_check('anon', null,
+    $q$select private.relabel_shop_links((select id from public.shops where slug = 'kefada-demo'), 'category', 'Boys', 'Hacked')$q$, 'error', 'permission denied')),
 ('owner', 'delete a category removes it from its products (products stay)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$select public.delete_catalog_label((select id from public.shop_catalog_labels where name = 'Girls'));

@@ -98,3 +98,59 @@ test("All items is always live, even if saved hidden", () => {
   const a = { ...newSection("all_items", () => "abcdef13"), visible: false } as AnySection;
   assert.equal(sectionStatus(a, "pulse", ctx(false)).state, "live");
 });
+
+// ------------------------------------------------------------ link picker (#3)
+import { customLinkProblem, pickerValue, targetFromPicker } from "../lib/storefront/link-picker";
+import { linkTarget, target as readTarget, SHOP_PAGES } from "../lib/storefront/section-types";
+import { pageHref, targetHref } from "../lib/storefront/view";
+import { pageSlice } from "../lib/storefront/paging";
+
+test("link picker: every choice round-trips (page, collection, category, item, custom, none)", () => {
+  for (const p of SHOP_PAGES) assert.deepEqual(targetFromPicker(pickerValue({ to: "page", page: p }), { to: "none" }), { to: "page", page: p });
+  assert.deepEqual(targetFromPicker("collection:Summer: 2026", { to: "none" }), { to: "collection", collection: "Summer: 2026" }, "names with ':' survive");
+  assert.deepEqual(targetFromPicker("category:Boys", { to: "none" }), { to: "category", category: "Boys" });
+  assert.deepEqual(targetFromPicker("product", { to: "product", product_id: "abc" }), { to: "product", product_id: "abc" }, "keeps the chosen item");
+  assert.deepEqual(targetFromPicker("link", { to: "none" }), { to: "link", link: "" });
+  assert.deepEqual(targetFromPicker("none", { to: "page", page: "home" }), { to: "none" });
+  assert.deepEqual(targetFromPicker("page:evil", { to: "none" }), { to: "none" }, "unknown page → nothing");
+});
+
+test("link picker: custom links must be https (older '/…' shop paths still accepted)", () => {
+  assert.equal(customLinkProblem("https://instagram.com/x"), null);
+  assert.equal(customLinkProblem("/old-path"), null);
+  for (const bad of ["http://x.com", "javascript:alert(1)", "//evil.com", "www.x.com"]) assert.ok(customLinkProblem(bad), bad);
+});
+
+test("page links work on the shop's own address and on /<shop>", () => {
+  assert.equal(pageHref("", "home"), "/");
+  assert.equal(pageHref("/kefada", "home"), "/kefada");
+  assert.equal(pageHref("", "items"), "/#all-items");
+  assert.equal(pageHref("/kefada", "all"), "/kefada/items");
+  assert.equal(pageHref("", "new"), "/?show=new#all-items");
+  assert.equal(pageHref("", "sale"), "/?show=sale#all-items");
+  assert.equal(pageHref("/kefada", "policy"), "/kefada/policy");
+  assert.equal(targetHref("", { to: "page", page: "contact" }), "/contact");
+});
+
+test("older typed shop paths become page choices; saved choices are read safely", () => {
+  assert.deepEqual(linkTarget("/about"), { to: "page", page: "about" });
+  assert.deepEqual(linkTarget("/policy/"), { to: "page", page: "policy" });
+  assert.deepEqual(linkTarget("/"), { to: "page", page: "home" });
+  assert.deepEqual(linkTarget("https://x.com"), { to: "link", link: "https://x.com" });
+  assert.deepEqual(readTarget({ to: "link", link: "/contact" }), { to: "page", page: "contact" });
+  assert.deepEqual(readTarget({ to: "page", page: "nope" }), { to: "page", page: "home" });
+  const footer = readSections([{ id: "f", type: "footer_links", visible: true, content: { links: [{ label: { en: "Policy" }, link: "/policy" }] } }], []);
+  const f = footer.find((s) => s.type === "footer_links");
+  assert.deepEqual(f?.type === "footer_links" && f.content.links[0].target, { to: "page", page: "policy" }, "old footer links still work");
+});
+
+// ------------------------------------------------------------ Load more (#8)
+test("Load more: batches of 12 / 24 / 48 over the filtered list", () => {
+  const list = Array.from({ length: 60 }, (_, i) => i);
+  assert.deepEqual(pageSlice(list, 24, 1), { items: list.slice(0, 24), shown: 24, total: 60, more: 24 });
+  assert.equal(pageSlice(list, 24, 2).shown, 48);
+  assert.deepEqual({ ...pageSlice(list, 24, 3), items: [] }, { items: [], shown: 60, total: 60, more: 0 });
+  assert.equal(pageSlice(list, 48, 1).more, 12, "the last batch is smaller");
+  assert.equal(pageSlice([], 12, 1).more, 0);
+  assert.equal(pageSlice(list, 12, 0).shown, 12, "at least one batch");
+});

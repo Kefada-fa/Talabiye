@@ -235,7 +235,7 @@ begin
     pg_temp.sec('about', 'about', jsonb_build_object('title', pg_temp.l('Our story'))),
     pg_temp.sec('contact', 'contact', jsonb_build_object('title', pg_temp.l('Visit us'))),
     pg_temp.sec('footer', 'footer_links', jsonb_build_object('links', jsonb_build_array(
-      jsonb_build_object('label', pg_temp.l('Size guide'), 'link', '/policy'))))
+      jsonb_build_object('label', pg_temp.l('Delivery & returns'), 'target', jsonb_build_object('to', 'page', 'page', 'policy')))))
   ));
 end $$;
 

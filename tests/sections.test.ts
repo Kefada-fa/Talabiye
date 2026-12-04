@@ -68,7 +68,8 @@ test("HTML tags are refused, normal < texts are fine", () => {
 });
 
 test("links: only shop pages (/…) or https://", () => {
-  const mk = (link: string) => ({ ...newSection("footer_links", rnd), content: { links: [{ label: { en: "x" }, link }] } }) as AnySection;
+  // (a custom link; older saved "/…" shop paths still work)
+  const mk = (link: string) => ({ ...newSection("footer_links", rnd), content: { links: [{ label: { en: "x" }, target: { to: "link", link } }] } }) as AnySection;
   for (const good of ["/kefada", "/kefada/p/1", "https://instagram.com/kefada"]) assert.deepEqual(checkSection(mk(good)), [], good);
   for (const bad of ["javascript:alert(1)", "//evil.com", "http://evil.com", "data:text/html,x", "mailto:a@b.c"]) {
     assert.equal(checkSection(mk(bad)).length, 1, bad);

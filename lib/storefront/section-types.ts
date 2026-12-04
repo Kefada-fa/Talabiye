@@ -26,9 +26,20 @@ export const isSectionType = (x: unknown): x is SectionType =>
 
 export const MAX_SECTIONS = 30;
 
-/** Where a tile / button / circle leads. */
+/** Pages of the shop a link can open ("Choose a page"). */
+export const SHOP_PAGES = ["home", "items", "all", "new", "sale", "about", "contact", "policy"] as const;
+export type ShopPage = (typeof SHOP_PAGES)[number];
+
+/**
+ * Where a tile / button / circle / footer link leads. The CHOICE is saved
+ * (a page, a collection name, an item id), not a ready-made address, so
+ * links keep working on the shop's own address and after renames
+ * (rename_catalog_label updates collection / category names).
+ * "link" = a custom https:// link (old saved "/…" paths still work).
+ */
 export type LinkTarget = {
-  to: "none" | "collection" | "category" | "product" | "link";
+  to: "none" | "page" | "collection" | "category" | "product" | "link";
+  page?: ShopPage;
   collection?: string;
   category?: string;
   product_id?: string;
@@ -70,7 +81,7 @@ export type SectionContent = {
   review_highlight: { review_id: string | null };
   about: { title: L };
   contact: { title: L };
-  footer_links: { links: { label: L; link: string }[] };
+  footer_links: { links: { label: L; target: LinkTarget }[] };
   /** The shop's welcome words (empty = the old Shop profile "Welcome text"). */
   welcome: { text: L };
   /** The shop's item list (search, filters, sort, Load more). Always on the page. */
@@ -199,13 +210,22 @@ const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object"
 const oneOf = <T extends string>(x: unknown, list: readonly T[], fallback: T): T =>
   typeof x === "string" && (list as readonly string[]).includes(x) ? (x as T) : fallback;
 
-function target(x: unknown): LinkTarget {
+/** A typed address → the matching page when it's one of the shop's own
+ *  pages ("/about" → About), else a custom link. */
+export function linkTarget(link: string): LinkTarget {
+  const own: Record<string, ShopPage> = { "/": "home", "/about": "about", "/contact": "contact", "/policy": "policy", "/items": "all" };
+  const page = own[link.length > 1 && link.endsWith("/") ? link.slice(0, -1) : link];
+  return page ? { to: "page", page } : { to: "link", link };
+}
+
+export function target(x: unknown): LinkTarget {
   const o = obj(x);
-  const to = oneOf(o.to, ["none", "collection", "category", "product", "link"] as const, "none");
+  const to = oneOf(o.to, ["none", "page", "collection", "category", "product", "link"] as const, "none");
+  if (to === "page") return { to, page: oneOf(o.page, SHOP_PAGES, "home") };
   if (to === "collection") return { to, collection: str(o.collection) ?? "" };
   if (to === "category") return { to, category: str(o.category) ?? "" };
   if (to === "product") return { to, product_id: str(o.product_id) ?? "" };
-  if (to === "link") return { to, link: str(o.link) ?? "" };
+  if (to === "link") return linkTarget(str(o.link) ?? "");
   return NONE;
 }
 
@@ -248,7 +268,13 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
     review_highlight: () => ({ review_id: str(o.review_id) }),
     about: () => ({ title: loc(o.title) }),
     contact: () => ({ title: loc(o.title) }),
-    footer_links: () => ({ links: arr(o.links).map((i) => ({ label: loc(obj(i).label), link: str(obj(i).link) ?? "" })) }),
+    // Older footer links were a typed address ("link"): kept as a custom link.
+    footer_links: () => ({
+      links: arr(o.links).map((i) => {
+        const x = obj(i);
+        return { label: loc(x.label), target: x.target ? target(x.target) : str(x.link) ? linkTarget(str(x.link)!) : NONE };
+      }),
+    }),
     welcome: () => ({ text: loc(o.text) }),
     all_items: () => ({ title: loc(o.title), per_load: (PER_LOAD as readonly unknown[]).includes(o.per_load) ? (o.per_load as PerLoad) : 24 }),
   };
@@ -327,6 +353,7 @@ function checkText(v: L, max: number, label: string, out: string[]) {
 }
 
 function checkTarget(x: LinkTarget, label: string, out: string[]) {
+  if (x.to === "page" && !(SHOP_PAGES as readonly string[]).includes(x.page ?? "")) out.push(fill(e().linkMissing, { field: label }));
   if (x.to === "link" && x.link && !isSafeLink(x.link)) out.push(fill(e().link, { field: label }));
   if (x.to === "link" && !x.link) out.push(fill(e().linkMissing, { field: label }));
   if (x.to === "product" && x.product_id && !UUID.test(x.product_id)) out.push(fill(e().product, { field: label }));
@@ -455,8 +482,9 @@ export function checkSection(s: AnySection, productIds?: Set<string>): string[] 
       many(s.content.links.length, LIMITS.footerLinks);
       s.content.links.forEach((l) => {
         checkText(l.label, LIMITS.footerLabel, f().linkLabel, out);
-        if (!l.link) out.push(fill(e().linkMissing, { field: f().footerLink }));
-        else if (!isSafeLink(l.link)) out.push(fill(e().link, { field: f().footerLink }));
+        if (l.target.to === "none") out.push(fill(e().linkMissing, { field: f().footerLink }));
+        checkTarget(l.target, f().footerLink, out);
+        if (l.target.to === "product") ownProduct(l.target.product_id);
       });
       break;
   }
@@ -486,6 +514,7 @@ export function productIdsUsed(list: AnySection[]): string[] {
     if (s.type === "highlights" || s.type === "lookbook") s.content.items.forEach((i) => fromTarget(i.target));
     if (s.type === "category_tiles") s.content.tiles.forEach((i) => fromTarget(i.target));
     if (s.type === "occasions") s.content.chips.forEach((i) => fromTarget(i.target));
+    if (s.type === "footer_links") s.content.links.forEach((i) => fromTarget(i.target));
   }
   return [...new Set(ids)];
 }

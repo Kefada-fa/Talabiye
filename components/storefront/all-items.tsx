@@ -11,6 +11,7 @@ import type { StoreProduct } from "@/lib/storefront/types";
 import { productText, type Reader } from "@/lib/storefront/view";
 import { filterChoices, filterKey, passes, type FilterDef, type FilterState } from "@/lib/storefront/filters";
 import { isOnSale } from "@/lib/storefront/pricing";
+import { pageSlice } from "@/lib/storefront/paging";
 import { ProductCard, type CardData } from "./kit";
 
 
@@ -27,6 +28,7 @@ export function AllItems({
   reader,
   shopName,
   filters,
+  perLoad = 24,
 }: {
   products: StoreProduct[];
   cards: Record<string, CardData>;
@@ -34,6 +36,7 @@ export function AllItems({
   reader: Reader;
   shopName: string;
   filters: FilterDef[]; // the owner's filters, in order (Settings → Filters)
+  perLoad?: number; // items per "Load more" (the All items section: 12 / 24 / 48)
 }) {
   const skin = SKINS[theme];
   const params = useSearchParams();
@@ -78,6 +81,11 @@ export function AllItems({
     if (sort === "high") list.sort((a, b) => priceRange(b).min - priceRange(a).min);
     return list;
   }, [products, active, state, show, query, sort, reader]);
+
+  // Load more: a new search / filter / sort starts again at one batch.
+  const listKey = JSON.stringify([query, sort, state, show]);
+  const [loads, setLoads] = useState({ key: listKey, n: 1 });
+  const page = pageSlice(shown, perLoad, loads.key === listKey ? loads.n : 1);
 
   const chip = (on: boolean) => `${on ? skin.chipOn : skin.chip} shrink-0`;
   const grid = (list: StoreProduct[]) => (
@@ -181,7 +189,9 @@ export function AllItems({
           )}
         </div>
       )}
-      <p className="text-sm text-sf-muted" aria-live="polite">{fill(t.shop.itemsCount, { count: shown.length })}</p>
+      <p className="text-sm text-sf-muted" aria-live="polite">
+        {page.shown < page.total ? fill(t.shop.showingOf, { shown: page.shown, total: page.total }) : fill(t.shop.itemsCount, { count: shown.length })}
+      </p>
       {shown.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-12 text-center">
           <p className="text-sf-muted">{t.shop.noMatch}</p>
@@ -190,7 +200,18 @@ export function AllItems({
           </button>
         </div>
       ) : (
-        grid(shown)
+        <>
+          {grid(page.items)}
+          {page.more > 0 && (
+            <button
+              type="button"
+              onClick={() => setLoads({ key: listKey, n: (loads.key === listKey ? loads.n : 1) + 1 })}
+              className={`${skin.ghost} mx-auto min-h-12 px-8`}
+            >
+              {fill(t.shop.loadMore, { count: page.more })}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

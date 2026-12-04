@@ -52,7 +52,7 @@ test("each type: what it needs, and complete once it has it", () => {
     [sec("shade_finder", { option_name: "Size" }), sec("shade_finder", { option_name: "Shade" }), "swatchOption"],
     [sec("steps"), sec("steps", { steps: [null, { en: "Order" }, null] }), "step"],
     [sec("review_highlight", { review_id: P1 }), sec("review_highlight", { review_id: REVIEW }), "review"],
-    [sec("footer_links", { links: [{ label: { en: "x" }, link: "" }] }), sec("footer_links", { links: [{ label: { en: "x" }, link: "/a" }] }), "link"],
+    [sec("footer_links", { links: [{ label: { en: "x" }, target: { to: "none" } }] }), sec("footer_links", { links: [{ label: { en: "x" }, target: { to: "page", page: "about" } }] }), "link"],
   ];
   for (const [missing, complete, need] of cases) {
     assert.equal(sectionNeed(missing, ctx()), need, `${missing.type} should need ${need}`);

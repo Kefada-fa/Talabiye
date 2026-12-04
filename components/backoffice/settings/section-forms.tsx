@@ -11,6 +11,7 @@ import { mediaUrl, SHOP_ASSETS_BUCKET, SHOP_MEDIA_BUCKET, shopAssetUrl } from "@
 import { HERO_VIDEO_MAX_BYTES } from "@/lib/storefront/safety";
 import { LIMITS, PER_LOAD, TRUST_BADGES, type PerLoad, type AnySection, type LinkTarget, type SectionContent, type TrustBadge } from "@/lib/storefront/section-types";
 import { randomId } from "@/lib/random-id";
+import { LinkPicker } from "./link-picker";
 import { Choice, dangerButton, Field, inputClass, Note, secondaryButton, TextField, Toggle, useReadOnly } from "./kit";
 
 const sp = t.backoffice.shopPage;
@@ -56,31 +57,9 @@ function Select({ label, value, onChange, options, placeholder }: { label: strin
 const labelNames = (ctx: FormContext, kind: "collection" | "category") => ctx.labels.filter((l) => l.kind === kind).map((l) => ({ value: l.name, label: l.name }));
 const productOptions = (ctx: FormContext) => ctx.design.products.map((p) => ({ value: p.id, label: p.name }));
 
-/** Where a tile / circle / button leads. */
+/** Where a tile / circle / button leads ("Choose a page"). */
 function TargetPicker({ label, value, onChange, ctx }: { label: string; value: LinkTarget; onChange: (v: LinkTarget) => void; ctx: FormContext }) {
-  const tg = sp.targets;
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Select
-        label={label}
-        value={value.to}
-        onChange={(to) => onChange({ to: to as LinkTarget["to"] })}
-        options={(["none", "collection", "category", "product", "link"] as const).map((x) => ({ value: x, label: tg[x] }))}
-      />
-      {value.to === "collection" && (
-        <Select label={fl.collection} value={value.collection ?? ""} onChange={(x) => onChange({ to: "collection", collection: x })} options={labelNames(ctx, "collection")} placeholder={sp.chooseCollection} />
-      )}
-      {value.to === "category" && (
-        <Select label={tg.category} value={value.category ?? ""} onChange={(x) => onChange({ to: "category", category: x })} options={labelNames(ctx, "category")} placeholder={sp.chooseCategory} />
-      )}
-      {value.to === "product" && (
-        <Select label={fl.product} value={value.product_id ?? ""} onChange={(x) => onChange({ to: "product", product_id: x })} options={productOptions(ctx)} placeholder={sp.pickProduct} />
-      )}
-      {value.to === "link" && (
-        <TextField label={tg.link} hint={sp.linkHint} value={value.link ?? ""} placeholder="/…  or  https://…" type="url" inputMode="url" onChange={(x) => onChange({ to: "link", link: x.trim() })} />
-      )}
-    </div>
-  );
+  return <LinkPicker label={label} value={value} onChange={onChange} labels={ctx.labels} products={productOptions(ctx).map((o) => ({ id: o.value, name: o.label }))} />;
 }
 
 /** A section photo: made smaller in the browser, uploaded to the shop's
@@ -498,13 +477,13 @@ function TitleOnlyForm({ content: c, set, note }: Props<"about"> & { note: strin
   );
 }
 
-function FooterForm({ content: c, set }: Props<"footer_links">) {
+function FooterForm({ content: c, set, ctx }: Props<"footer_links">) {
   return (
-    <ListEditor items={c.links} max={LIMITS.footerLinks} onChange={(links) => set({ ...c, links })} make={() => ({ label: null, link: "" })}
+    <ListEditor items={c.links} max={LIMITS.footerLinks} onChange={(links) => set({ ...c, links })} make={() => ({ label: null, target: { to: "page" as const, page: "policy" as const } })}
       render={(x, s) => (
         <>
           <LText label={fl.linkLabel} value={x.label} max={LIMITS.footerLabel} onChange={(label) => s({ ...x, label })} />
-          <TextField label={fl.footerLink} hint={sp.linkHint} value={x.link} type="url" inputMode="url" placeholder="/…  or  https://…" onChange={(link) => s({ ...x, link: link.trim() })} />
+          <TargetPicker label={fl.footerLink} value={x.target} onChange={(target) => s({ ...x, target })} ctx={ctx} />
         </>
       )} />
   );

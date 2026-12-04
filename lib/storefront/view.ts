@@ -3,7 +3,7 @@
  * Owner texts are ALWAYS read with ownerText() (language fallback).
  */
 import { ownerText, type Lang, type Localized } from "../i18n/owner-text";
-import type { SectionContent, LinkTarget } from "./section-types";
+import type { SectionContent, LinkTarget, ShopPage } from "./section-types";
 import type { StatusContext } from "./section-status";
 import type { DeliveryArea, StoreProduct, StoreReview, StoreShop } from "./types";
 import { isOnSale } from "./pricing";
@@ -30,9 +30,25 @@ export const shopText = (shop: StoreShop, field: "name" | "tagline" | "hero_text
     r.def,
   );
 
+/** The address of one of the shop's own pages ("Choose a page"). */
+export function pageHref(base: string, page: ShopPage): string {
+  switch (page) {
+    case "home": return base || "/";
+    case "items": return `${base}/#all-items`;
+    case "all": return `${base}/items`;
+    case "new": return `${base}/?show=new#all-items`;
+    case "sale": return `${base}/?show=sale#all-items`;
+    case "about": return `${base}/about`;
+    case "contact": return `${base}/contact`;
+    case "policy": return `${base}/policy`;
+  }
+}
+
 /** Where a tile / button leads (null = nowhere). Links are checked when saved. */
 export function targetHref(base: string, t: LinkTarget): string | null {
   switch (t.to) {
+    case "page":
+      return pageHref(base, t.page ?? "home");
     case "collection":
       return t.collection ? `${base}/?collection=${encodeURIComponent(t.collection)}#all-items` : null;
     case "category":

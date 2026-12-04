@@ -41,7 +41,7 @@ export type SectionStatus =
 
 const has = (v: Localized | null | undefined) => !!v && Object.values(v).some((x) => !!x && x.trim() !== "");
 const targetOk = (t: LinkTarget) =>
-  t.to === "none" || (t.to === "link" ? !!t.link : t.to === "product" ? !!t.product_id : t.to === "collection" ? !!t.collection : !!t.category);
+  t.to === "none" || t.to === "page" || (t.to === "link" ? !!t.link : t.to === "product" ? !!t.product_id : t.to === "collection" ? !!t.collection : !!t.category);
 
 /** What's missing for the section to show (null = complete). */
 export function sectionNeed(s: AnySection, ctx: StatusContext): Need | null {
@@ -95,7 +95,7 @@ export function sectionNeed(s: AnySection, ctx: StatusContext): Need | null {
     case "contact":
       return ctx.hasContact ? null : "contact";
     case "footer_links":
-      return s.content.links.some((l) => has(l.label) && !!l.link) ? null : "link";
+      return s.content.links.some((l) => has(l.label) && l.target.to !== "none" && targetOk(l.target)) ? null : "link";
     case "welcome":
       return has(s.content.text) || ctx.hasWelcome ? null : "text";
     case "all_items":

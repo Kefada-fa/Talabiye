@@ -152,7 +152,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
                 {products.length === 0 ? (
                   <p className="py-16 text-center text-sf-muted">{t.shop.noProducts}</p>
                 ) : (
-                  <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} />
+                  <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} perLoad={s.content.per_load} />
                 )}
                 <div className="flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-muted">
                   {shop.deliveryOn !== shop.pickupOn && <p className="font-semibold text-sf-text">{shop.deliveryOn ? t.shop.notices.deliveryOnly : t.shop.notices.pickupOnly}</p>}

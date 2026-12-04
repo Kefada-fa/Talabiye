@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Testing round fixes (Step 10.5). Run once in the Supabase SQL Editor.
 --
--- Part 1:
+-- Part 1 (sections + quantity), Part 2 (links follow renames):
 --   1. Page sections: two new types, "welcome" (Welcome text) and
 --      "all_items" (the item list, movable) — one of each at most.
 --   2. place_order: no fixed 20-per-item limit any more. One item can have
@@ -627,3 +627,153 @@ begin
 end;
 $$;
 
+
+
+-- =====================================================================
+-- Part 2: links follow collection / category renames.
+--   Page sections save the CHOICE ("collection: Boys"), not an address.
+--   rename_catalog_label() now also renames it inside the shop's sections
+--   (links + "Item row" collections); delete_catalog_label() turns links
+--   to it into "no link". (Part 4 adds Link in bio to the same helper.)
+-- =====================================================================
+
+-- Rewrites one JSON value: every {"to": "<kind>", "<kind>": old} link,
+-- and (collections) every item row's "collection": old.
+create or replace function private.relabel_json(p jsonb, p_kind text, p_old text, p_new text)
+returns jsonb
+language plpgsql immutable set search_path = ''
+as $$
+declare
+  k   text;
+  v   jsonb;
+  out jsonb;
+begin
+  if p is null then
+    return null;
+  end if;
+  if jsonb_typeof(p) = 'array' then
+    return coalesce((select jsonb_agg(private.relabel_json(e, p_kind, p_old, p_new) order by o)
+                       from jsonb_array_elements(p) with ordinality as x(e, o)), '[]'::jsonb);
+  end if;
+  if jsonb_typeof(p) <> 'object' then
+    return p;
+  end if;
+  out := '{}'::jsonb;
+  for k, v in select key, value from jsonb_each(p) loop
+    out := out || jsonb_build_object(k, private.relabel_json(v, p_kind, p_old, p_new));
+  end loop;
+  if out ->> 'to' = p_kind and lower(out ->> p_kind) = lower(p_old) then
+    out := case when p_new is null then jsonb_build_object('to', 'none')
+                else jsonb_set(out, array[p_kind], to_jsonb(p_new)) end;
+  elsif p_kind = 'collection' and out ? 'source' and jsonb_typeof(out -> 'collection') = 'string'
+        and lower(out ->> 'collection') = lower(p_old) then
+    out := jsonb_set(out, '{collection}', coalesce(to_jsonb(p_new), 'null'::jsonb));
+  end if;
+  return out;
+end;
+$$;
+
+-- Owners only (called by the two functions below, which check it too).
+create or replace function private.relabel_shop_links(p_shop_id uuid, p_kind text, p_old text, p_new text)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not private.is_shop_owner(p_shop_id) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  if p_kind not in ('collection', 'category') then
+    raise exception 'Unknown list' using errcode = '22023';
+  end if;
+  update public.shops
+     set sections = private.relabel_json(sections, p_kind, p_old, p_new)
+   where id = p_shop_id and sections is not null;
+end;
+$$;
+
+revoke all on function private.relabel_json(jsonb, text, text, text) from public, anon, authenticated;
+revoke all on function private.relabel_shop_links(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function private.relabel_json(jsonb, text, text, text) to authenticated, service_role;
+grant execute on function private.relabel_shop_links(uuid, text, text, text) to authenticated, service_role;
+
+create or replace function public.rename_catalog_label(p_label_id uuid, p_new_name text)
+returns integer
+language plpgsql security invoker set search_path = ''
+as $$
+declare
+  v_label  public.shop_catalog_labels%rowtype;
+  v_new    text := trim(coalesce(p_new_name, ''));
+  v_count  integer;
+begin
+  select * into v_label from public.shop_catalog_labels where id = p_label_id;
+  if not found or not private.is_shop_owner(v_label.shop_id) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  if char_length(v_new) not between 1 and 50 then
+    raise exception 'Names must be 1 to 50 characters' using errcode = '23514';
+  end if;
+  if exists (select 1 from public.shop_catalog_labels l
+             where l.shop_id = v_label.shop_id and l.kind = v_label.kind
+               and lower(l.name) = lower(v_new) and l.id <> v_label.id) then
+    raise exception 'This name is already in the list' using errcode = '23505';
+  end if;
+
+  if v_label.kind = 'collection' then
+    update public.products p set collection = v_new
+     where p.shop_id = v_label.shop_id and lower(p.collection) = lower(v_label.name);
+  else
+    update public.products p
+       set categories = array(
+             select distinct on (lower(x.c)) x.c
+             from (select case when lower(c) = lower(v_label.name) then v_new else c end as c, o
+                   from unnest(p.categories) with ordinality as u(c, o)) x
+             order by lower(x.c), x.o)
+     where p.shop_id = v_label.shop_id
+       and exists (select 1 from unnest(p.categories) c where lower(c) = lower(v_label.name));
+  end if;
+  get diagnostics v_count = row_count;
+
+  -- Links in Page sections (and Link in bio) follow the new name.
+  perform private.relabel_shop_links(v_label.shop_id, v_label.kind, v_label.name, v_new);
+
+  perform set_config('app.rename_catalog_label', 'on', true);
+  update public.shop_catalog_labels set name = v_new where id = v_label.id;
+  perform set_config('app.rename_catalog_label', 'off', true);
+  return v_count;
+end;
+$$;
+
+create or replace function public.delete_catalog_label(p_label_id uuid)
+returns integer
+language plpgsql security invoker set search_path = ''
+as $$
+declare
+  v_label  public.shop_catalog_labels%rowtype;
+  v_count  integer;
+begin
+  select * into v_label from public.shop_catalog_labels where id = p_label_id;
+  if not found or not private.is_shop_owner(v_label.shop_id) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+
+  if v_label.kind = 'collection' then
+    update public.products p set collection = null
+     where p.shop_id = v_label.shop_id and lower(p.collection) = lower(v_label.name);
+  else
+    update public.products p
+       set categories = array(select c from unnest(p.categories) with ordinality as u(c, o)
+                              where lower(c) <> lower(v_label.name) order by o)
+     where p.shop_id = v_label.shop_id
+       and exists (select 1 from unnest(p.categories) c where lower(c) = lower(v_label.name));
+  end if;
+  get diagnostics v_count = row_count;
+
+  -- Links to it in Page sections (and Link in bio) become "no link".
+  perform private.relabel_shop_links(v_label.shop_id, v_label.kind, v_label.name, null);
+
+  perform set_config('app.rename_catalog_label', 'on', true);
+  delete from public.shop_catalog_labels where id = v_label.id;
+  perform set_config('app.rename_catalog_label', 'off', true);
+  return v_count;
+end;
+$$;

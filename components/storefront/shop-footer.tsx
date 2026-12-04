@@ -4,8 +4,8 @@ import { fill, t } from "@/lib/i18n";
 import { formatIntlPhone } from "@/lib/phone";
 import type { SectionContent } from "@/lib/storefront/section-types";
 import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
-import { deliversEverywhere, isExternal, shopText, txt, type Reader } from "@/lib/storefront/view";
-import { ownLinkHref, shopHref } from "@/lib/storefront/shop-url";
+import { deliversEverywhere, isExternal, shopText, targetHref, txt, type Reader } from "@/lib/storefront/view";
+import { shopHref } from "@/lib/storefront/shop-url";
 import { FooterLanguages } from "./language-switcher";
 import { CurrencySwitch } from "./currency-switch";
 import type { Currency } from "@/lib/storefront/currency";
@@ -94,7 +94,9 @@ export function ShopFooter({
     { href: shopHref(shop.base, "/contact"), label: f.contact },
     shop.policyOn && shop.policyText?.trim() && { href: shopHref(shop.base, "/policy"), label: f.policy },
   ].filter(Boolean) as { href: string; label: string }[];
-  const own = links.filter((l) => txt(l.label, reader) && l.link);
+  const own = links
+    .map((l) => ({ label: txt(l.label, reader), href: targetHref(shop.base, l.target) }))
+    .filter((l): l is { label: string; href: string } => !!l.label && !!l.href);
 
   return (
     <footer id="shop-footer" data-section-id={sectionId} className="mt-auto scroll-mt-24 border-t border-sf-border bg-sf-surface text-sf-text">
@@ -132,10 +134,10 @@ export function ShopFooter({
             <ul className="flex flex-col">
               {own.map((l, i) => (
                 <li key={i}>
-                  {isExternal(l.link) ? (
-                    <a href={l.link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-medium hover:underline">{txt(l.label, reader)}</a>
+                  {isExternal(l.href) ? (
+                    <a href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-medium hover:underline">{l.label}</a>
                   ) : (
-                    <Link href={ownLinkHref(shop.base, l.link)} className="inline-flex min-h-11 items-center text-sm font-medium hover:underline">{txt(l.label, reader)}</Link>
+                    <Link href={l.href} className="inline-flex min-h-11 items-center text-sm font-medium hover:underline">{l.label}</Link>
                   )}
                 </li>
               ))}
