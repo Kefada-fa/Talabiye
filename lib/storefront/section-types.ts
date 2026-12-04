@@ -54,14 +54,16 @@ type L = Localized | null;
 export type SectionContent = {
   announcement: { texts: L[]; speed: "slow" | "normal" | "fast" };
   highlights: {
-    items: { title: L; photo: string | null; target: LinkTarget }[];
+    items: { title: L; photo: string | null; photo_focus: Focus; target: LinkTarget }[];
     auto_new: boolean; // automatic "New in" circle (items with the New badge)
     auto_sale: boolean; // automatic "Sale" circle (items on sale)
     new_photo: string | null; // its cover (null = newest item's photo)
+    new_photo_focus: Focus;
     sale_photo: string | null;
+    sale_photo_focus: Focus;
   };
-  hero: { photo: string | null; video: string | null; label: L; headline: L; button: L; target: LinkTarget };
-  category_tiles: { title: L; tiles: { label: L; photo: string | null; target: LinkTarget }[] };
+  hero: { slides: HeroSlide[]; video: string | null; label: L; headline: L; button: L; target: LinkTarget; phone_shape: PhoneShape };
+  category_tiles: { title: L; tiles: { label: L; photo: string | null; photo_focus: Focus; target: LinkTarget }[] };
   product_row: {
     title: L;
     source: "new" | "bestsellers" | "collection" | "picked";
@@ -71,8 +73,8 @@ export type SectionContent = {
     layout: "grid" | "scroll";
     autoplay: boolean; // swipe rows only: slow auto-scroll (default on)
   };
-  lookbook: { title: L; items: { title: L; photo: string | null; target: LinkTarget }[] };
-  promo_banner: { text: L; button: L; photo: string | null; target: LinkTarget };
+  lookbook: { title: L; items: { title: L; photo: string | null; photo_focus: Focus; target: LinkTarget }[] };
+  promo_banner: { text: L; button: L; photo: string | null; photo_focus: Focus; target: LinkTarget };
   occasions: { title: L; chips: { label: L; target: LinkTarget }[] };
   shade_finder: { title: L; option_name: string | null };
   flash_deal: { title: L; product_id: string | null };
@@ -87,6 +89,17 @@ export type SectionContent = {
   /** The shop's item list (search, filters, sort, Load more). Always on the page. */
   all_items: { title: L; per_load: PerLoad };
 };
+
+/** What part of a photo shows in its frame (0–100 % across / down, zoom
+ *  1–3) — the same "Adjust" as product photos. The file is never cut. */
+export type Focus = { x: number; y: number; zoom: number };
+export const NO_FOCUS: Focus = { x: 50, y: 50, zoom: 1 };
+
+/** Hero slides: up to 5 photos (+ one video, which uses the first photo as its cover). */
+export type HeroSlide = { photo: string | null; photo_focus: Focus; w: number | null; h: number | null };
+/** How the hero is shaped on phones: tall 4:5, square, or the photo's own shape. */
+export const PHONE_SHAPES = ["tall", "square", "whole"] as const;
+export type PhoneShape = (typeof PHONE_SHAPES)[number];
 
 export const PER_LOAD = [12, 24, 48] as const;
 export type PerLoad = (typeof PER_LOAD)[number];
@@ -114,6 +127,7 @@ export const LIMITS = {
   highlights: 12,
   heroLabel: 40,
   heroHeadline: 90,
+  heroSlides: 5,
   button: 24,
   tileLabel: 30,
   tiles: 6,
@@ -141,12 +155,12 @@ const NONE: LinkTarget = { to: "none" };
 export function emptyContent<T extends SectionType>(type: T): SectionContent[T] {
   const c: { [K in SectionType]: SectionContent[K] } = {
     announcement: { texts: [], speed: "normal" },
-    highlights: { items: [], auto_new: true, auto_sale: true, new_photo: null, sale_photo: null },
-    hero: { photo: null, video: null, label: null, headline: null, button: null, target: NONE },
+    highlights: { items: [], auto_new: true, auto_sale: true, new_photo: null, new_photo_focus: NO_FOCUS, sale_photo: null, sale_photo_focus: NO_FOCUS },
+    hero: { slides: [], video: null, label: null, headline: null, button: null, target: NONE, phone_shape: "tall" },
     category_tiles: { title: null, tiles: [] },
     product_row: { title: null, source: "new", collection: null, product_ids: [], count: 8, layout: "scroll", autoplay: true },
     lookbook: { title: null, items: [] },
-    promo_banner: { text: null, button: null, photo: null, target: NONE },
+    promo_banner: { text: null, button: null, photo: null, photo_focus: NO_FOCUS, target: NONE },
     occasions: { title: null, chips: [] },
     shade_finder: { title: null, option_name: null },
     flash_deal: { title: null, product_id: null },
@@ -207,6 +221,13 @@ const loc = (x: unknown): L => {
 };
 const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
+const num = (x: unknown, d: number) => (typeof x === "number" && Number.isFinite(x) ? x : d);
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const readFocus = (x: unknown): Focus => {
+  const o = obj(x);
+  return { x: clamp(num(o.x, 50), 0, 100), y: clamp(num(o.y, 50), 0, 100), zoom: clamp(num(o.zoom, 1), 1, 3) };
+};
+const size = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x > 0 && x <= 20000 ? x : null);
 const oneOf = <T extends string>(x: unknown, list: readonly T[], fallback: T): T =>
   typeof x === "string" && (list as readonly string[]).includes(x) ? (x as T) : fallback;
 
@@ -234,14 +255,24 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
   const r: { [K in SectionType]: () => SectionContent[K] } = {
     announcement: () => ({ texts: arr(o.texts).map(loc), speed: oneOf(o.speed, ["slow", "normal", "fast"] as const, "normal") }),
     highlights: () => ({
-      items: arr(o.items).map((i) => ({ title: loc(obj(i).title), photo: str(obj(i).photo), target: target(obj(i).target) })),
+      items: arr(o.items).map((i) => ({ title: loc(obj(i).title), photo: str(obj(i).photo), photo_focus: readFocus(obj(i).photo_focus), target: target(obj(i).target) })),
       auto_new: o.auto_new !== false,
       auto_sale: o.auto_sale !== false,
       new_photo: str(o.new_photo),
+      new_photo_focus: readFocus(o.new_photo_focus),
       sale_photo: str(o.sale_photo),
+      sale_photo_focus: readFocus(o.sale_photo_focus),
     }),
-    hero: () => ({ photo: str(o.photo), video: str(o.video), label: loc(o.label), headline: loc(o.headline), button: loc(o.button), target: target(o.target) }),
-    category_tiles: () => ({ title: loc(o.title), tiles: arr(o.tiles).map((i) => ({ label: loc(obj(i).label), photo: str(obj(i).photo), target: target(obj(i).target) })) }),
+    hero: () => {
+      // Older heroes had ONE "photo": it becomes slide 1.
+      const slides = arr(o.slides).map((x) => {
+        const s = obj(x);
+        return { photo: str(s.photo), photo_focus: readFocus(s.photo_focus), w: size(s.w), h: size(s.h) };
+      });
+      if (slides.length === 0 && str(o.photo)) slides.push({ photo: str(o.photo), photo_focus: readFocus(o.photo_focus), w: null, h: null });
+      return { slides, video: str(o.video), label: loc(o.label), headline: loc(o.headline), button: loc(o.button), target: target(o.target), phone_shape: oneOf(o.phone_shape, PHONE_SHAPES, "tall") };
+    },
+    category_tiles: () => ({ title: loc(o.title), tiles: arr(o.tiles).map((i) => ({ label: loc(obj(i).label), photo: str(obj(i).photo), photo_focus: readFocus(obj(i).photo_focus), target: target(obj(i).target) })) }),
     product_row: () => ({
       title: loc(o.title),
       source: oneOf(o.source, ["new", "bestsellers", "collection", "picked"] as const, "new"),
@@ -251,8 +282,8 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
       layout: oneOf(o.layout, ["grid", "scroll"] as const, "scroll"),
       autoplay: o.autoplay !== false,
     }),
-    lookbook: () => ({ title: loc(o.title), items: arr(o.items).map((i) => ({ title: loc(obj(i).title), photo: str(obj(i).photo), target: target(obj(i).target) })) }),
-    promo_banner: () => ({ text: loc(o.text), button: loc(o.button), photo: str(o.photo), target: target(o.target) }),
+    lookbook: () => ({ title: loc(o.title), items: arr(o.items).map((i) => ({ title: loc(obj(i).title), photo: str(obj(i).photo), photo_focus: readFocus(obj(i).photo_focus), target: target(obj(i).target) })) }),
+    promo_banner: () => ({ text: loc(o.text), button: loc(o.button), photo: str(o.photo), photo_focus: readFocus(o.photo_focus), target: target(o.target) }),
     occasions: () => ({ title: loc(o.title), chips: arr(o.chips).map((i) => ({ label: loc(obj(i).label), target: target(obj(i).target) })) }),
     shade_finder: () => ({ title: loc(o.title), option_name: str(o.option_name) }),
     flash_deal: () => ({ title: loc(o.title), product_id: str(o.product_id) }),
@@ -398,9 +429,10 @@ export function checkSection(s: AnySection, productIds?: Set<string>): string[] 
       checkText(s.content.label, LIMITS.heroLabel, f().label, out);
       checkText(s.content.headline, LIMITS.heroHeadline, f().headline, out);
       checkText(s.content.button, LIMITS.button, f().button, out);
-      checkPhoto(s.content.photo, out);
+      many(s.content.slides.length, LIMITS.heroSlides);
+      s.content.slides.forEach((x) => checkPhoto(x.photo, out));
       if (s.content.video && !/^[0-9a-f-]{36}\/hero\/[A-Za-z0-9-]{1,64}\.(mp4|webm)$/.test(s.content.video)) out.push(e().video);
-      if (s.content.video && !s.content.photo) out.push(e().videoNeedsPhoto);
+      if (s.content.video && !s.content.slides[0]?.photo) out.push(e().videoNeedsPhoto);
       checkTarget(s.content.target, f().buttonOpens, out);
       if (s.content.target.to === "product") ownProduct(s.content.target.product_id);
       break;

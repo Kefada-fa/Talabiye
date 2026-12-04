@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FocusedPhoto } from "@/components/photo/focused-photo";
 import { brand } from "@/config/brand";
 import { fill, t } from "@/lib/i18n";
 import { formatIntlPhone } from "@/lib/phone";
@@ -104,8 +105,7 @@ export function ShopFooter({
         <div className="flex min-w-0 flex-col gap-3">
           <Link href={shopHref(shop.base)} className="flex min-h-11 w-fit items-center gap-3">
             {shop.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- small logo
-              <img src={shop.logoUrl} alt="" className="h-10 w-10 rounded-full border border-sf-border object-cover" />
+              <FocusedPhoto src={shop.logoUrl} focus={shop.logoFocus} alt="" className="h-10 w-10 shrink-0 rounded-full border border-sf-border" />
             ) : null}
             <span className="font-sf-heading text-lg font-semibold [overflow-wrap:anywhere]">{name}</span>
           </Link>

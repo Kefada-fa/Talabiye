@@ -26,7 +26,7 @@ const ctx = (over: Partial<StatusContext> = {}): StatusContext => ({
   now: NOW,
   ...over,
 });
-const sec = <T extends SectionType>(type: T, content: Partial<AnySection["content"]> = {}) =>
+const sec = <T extends SectionType>(type: T, content: Record<string, unknown> = {}) =>
   ({ ...newSection(type, rnd), content: { ...emptyContent(type), ...content } }) as AnySection;
 const photo = `${SHOP}/section-a.webp`;
 
@@ -44,7 +44,7 @@ test("each type: what it needs, and complete once it has it", () => {
   const cases: [AnySection, AnySection, string][] = [
     [sec("announcement"), sec("announcement", { texts: [{ en: "Hi" }] }), "message"],
     [sec("highlights", { items: [{ title: { en: "x" }, photo: null, target: { to: "none" } }] }), sec("highlights", { items: [{ title: null, photo, target: { to: "none" } }] }), "photo"],
-    [sec("hero", { headline: { en: "x" } }), sec("hero", { photo }), "photo"],
+    [sec("hero", { headline: { en: "x" } }), sec("hero", { slides: [{ photo, photo_focus: { x: 50, y: 50, zoom: 1 }, w: null, h: null }] }), "photo"],
     [sec("category_tiles"), sec("category_tiles", { tiles: [{ label: null, photo, target: { to: "collection", collection: "Boys" } }] }), "photo"],
     [sec("lookbook"), sec("lookbook", { items: [{ title: null, photo, target: { to: "none" } }] }), "photo"],
     [sec("promo_banner", { photo }), sec("promo_banner", { text: { en: "Sale" } }), "text"],

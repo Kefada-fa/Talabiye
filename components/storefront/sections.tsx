@@ -10,12 +10,13 @@ import { deliversEverywhere, isExternal, productText, rowProducts, shopText, tar
 import type { DeliveryArea } from "@/lib/storefront/types";
 import { ProductCard, SectionTitle, Stars, type CardData } from "./kit";
 import { ShopImage } from "./shop-image";
-import { HeroVideo } from "./hero-video";
+import { HeroSlideshow } from "./hero-slideshow";
+import type { PhotoFocus } from "@/components/photo/focused-photo";
 import { Countdown, UntilEnd } from "./countdown";
 import { ShadeFinder, type Shade } from "./shade-finder";
 import { RowCarousel } from "./row-carousel";
 import { badgeColumns } from "@/lib/storefront/layout-rules";
-import { HERO_SCRIM_MAX, HERO_SCRIM_MIN } from "@/lib/storefront/hero";
+import { HERO_SCRIM_MAX, HERO_SCRIM_MIN, heroSlides, phoneShape } from "@/lib/storefront/hero";
 import { isOnSale } from "@/lib/storefront/pricing";
 import { shopHref } from "@/lib/storefront/shop-url";
 
@@ -86,15 +87,18 @@ function Highlights({ s, ctx }: { s: Section<"highlights">; ctx: PageCtx }) {
   const pick = (ok: (p: (typeof ctx.products)[number]) => boolean) => ctx.products.find((p) => ok(p) && p.photos[0]) ?? ctx.products.find(ok);
   const newest = pick((p) => p.isNew);
   const sale = pick((p) => isOnSale(p));
+  // The owner's cover (with its Adjust) — else that item's first photo (with the item's Adjust).
+  const cover = (own: string | null, focus: PhotoFocus, item: (typeof ctx.products)[number]) =>
+    own ? { photo: photoOf(own), focus } : { photo: item.photos[0] ?? null, focus: item.photoFocus[0] ?? focus };
   const auto = [
-    c.auto_new && newest && { key: "new", title: t.shop.newIn, photo: photoOf(c.new_photo) ?? newest.photos[0] ?? null, href: shopHref(ctx.shop.base, "/?show=new#all-items") },
-    c.auto_sale && sale && { key: "sale", title: t.shop.onSale, photo: photoOf(c.sale_photo) ?? sale.photos[0] ?? null, href: shopHref(ctx.shop.base, "/?show=sale#all-items") },
-  ].filter(Boolean) as { key: string; title: string; photo: string | null; href: string }[];
+    c.auto_new && newest && { key: "new", title: t.shop.newIn, ...cover(c.new_photo, c.new_photo_focus, newest), href: shopHref(ctx.shop.base, "/?show=new#all-items") },
+    c.auto_sale && sale && { key: "sale", title: t.shop.onSale, ...cover(c.sale_photo, c.sale_photo_focus, sale), href: shopHref(ctx.shop.base, "/?show=sale#all-items") },
+  ].filter(Boolean) as { key: string; title: string; photo: string | null; focus: PhotoFocus; href: string }[];
   const items = c.items.filter((i) => i.photo);
-  const circle = (photo: string | null, title: string) => (
+  const circle = (photo: string | null, focus: PhotoFocus, title: string) => (
     <>
       <span className={`block ${skin.circle}`}>
-        <ShopImage src={photo} alt="" sizes="80px" className="h-[68px] w-[68px] rounded-full border-2 border-sf-bg" />
+        <ShopImage src={photo} focus={focus} alt="" sizes="80px" className="h-[68px] w-[68px] rounded-full border-2 border-sf-bg" />
       </span>
       {title && <span className="line-clamp-2 text-xs font-medium leading-tight">{title}</span>}
     </>
@@ -105,7 +109,7 @@ function Highlights({ s, ctx }: { s: Section<"highlights">; ctx: PageCtx }) {
       <ul className="sf-scroller -mx-4 flex gap-4 overflow-x-auto scroll-px-4 px-4 py-2">
         {auto.map((a) => (
           <li key={a.key} className="w-20 shrink-0">
-            <Link href={a.href} className="flex flex-col items-center gap-1.5 text-center">{circle(a.photo, a.title)}</Link>
+            <Link href={a.href} className="flex flex-col items-center gap-1.5 text-center">{circle(a.photo, a.focus, a.title)}</Link>
           </li>
         ))}
         {items.map((i, n) => {
@@ -113,7 +117,7 @@ function Highlights({ s, ctx }: { s: Section<"highlights">; ctx: PageCtx }) {
           return (
             <li key={n} className="w-20 shrink-0">
               <Go to={i.target} base={ctx.shop.base} className="flex flex-col items-center gap-1.5 text-center" label={title || undefined}>
-                {circle(photoOf(i.photo), title)}
+                {circle(photoOf(i.photo), i.photo_focus, title)}
               </Go>
             </li>
           );
@@ -133,16 +137,22 @@ function Hero({ s, ctx }: { s: Section<"hero">; ctx: PageCtx }) {
   const href = targetHref(ctx.shop.base, c.target);
   const hasText = !!(label || headline || (button && href));
   const frame = ctx.theme === "pulse" ? "border border-sf-accent shadow-[0_0_40px_-12px_var(--sf-accent)]" : ctx.theme === "bloom" ? "border-2 border-sf-text shadow-[6px_6px_0_0_var(--sf-text)]" : "";
+  // Phones: the owner's "Phone shape". Tablets 16:9, computers the wide 70vh frame.
+  const shape = phoneShape(c.phone_shape, c.slides.find((x) => !!x.photo) ?? null);
+  const slides = heroSlides(c.slides, c.video).map((x) => ({ src: photoOf(x.photo), focus: x.focus, video: x.video ? mediaUrl(x.video) : null }));
   return (
     <Wrap>
-      <div className={`relative isolate aspect-[4/5] w-full overflow-hidden rounded-3xl sm:aspect-[16/9] md:aspect-auto md:h-[70vh] md:max-h-[70vh] md:min-h-[420px] ${frame}`}>
-        <ShopImage src={photoOf(c.photo)} alt={headline} sizes="(min-width: 1200px) 1200px, 100vw" preload className="absolute inset-0 h-full w-full" />
-        {c.video && <HeroVideo src={mediaUrl(c.video)} poster={photoOf(c.photo)} />}
+      <HeroSlideshow
+        slides={slides}
+        alt={headline}
+        frameClass={`rounded-3xl ${shape.className} sm:aspect-[16/9] md:aspect-auto md:h-[70vh] md:max-h-[70vh] md:min-h-[420px] ${frame}`}
+        frameStyle={shape.ratio ? ({ "--hero-ratio": shape.ratio } as React.CSSProperties) : undefined}
+      >
         {hasText && (
           <>
             {/* Scrim: at least ${HERO_SCRIM_MIN} black under the text (white text stays 4.5:1 even on a white photo). */}
             <div aria-hidden className="absolute inset-x-0 bottom-0 h-[70%]" style={{ background: `linear-gradient(to top, rgba(0,0,0,${HERO_SCRIM_MAX}) 0%, rgba(0,0,0,${HERO_SCRIM_MIN}) 55%, rgba(0,0,0,0) 100%)` }} />
-            <div className="absolute inset-x-0 bottom-0 flex max-h-[55%] flex-col items-start gap-3 overflow-hidden p-5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,.35)] md:p-10">
+            <div className={`absolute inset-x-0 bottom-0 flex max-h-[55%] flex-col items-start gap-3 overflow-hidden p-5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,.35)] md:p-10 ${slides.length > 1 ? "pb-12 md:pb-14" : ""}`}>
               {label && <p className="text-xs font-semibold uppercase tracking-[0.2em]">{label}</p>}
               {headline && <h1 className={`${skin.display} line-clamp-4 max-w-3xl text-white`}>{headline}</h1>}
               {button && href && (
@@ -153,7 +163,7 @@ function Hero({ s, ctx }: { s: Section<"hero">; ctx: PageCtx }) {
             </div>
           </>
         )}
-      </div>
+      </HeroSlideshow>
     </Wrap>
   );
 }
@@ -174,6 +184,7 @@ function CategoryTiles({ s, ctx }: { s: Section<"category_tiles">; ctx: PageCtx 
               <Go to={i.target} base={ctx.shop.base} className={`group relative block h-full overflow-hidden ${skin.card}`}>
                 <ShopImage
                   src={photoOf(i.photo)}
+                  focus={i.photo_focus}
                   alt=""
                   sizes="(min-width: 768px) 33vw, 50vw"
                   className={`${bento && n === 0 ? "aspect-[4/3] md:aspect-auto md:h-full" : "aspect-[4/5]"} w-full ${skin.photo} transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none`}
@@ -238,7 +249,7 @@ function Lookbook({ s, ctx }: { s: Section<"lookbook">; ctx: PageCtx }) {
           return (
             <li key={n} className="w-[72%] shrink-0 sm:w-[40%] lg:w-[30%]">
               <Go to={i.target} base={ctx.shop.base} className="group relative block overflow-hidden">
-                <ShopImage src={photoOf(i.photo)} alt={title} sizes="(min-width: 1024px) 30vw, 72vw" className={`aspect-[3/4] w-full ${skin.photo}`} />
+                <ShopImage src={photoOf(i.photo)} focus={i.photo_focus} alt={title} sizes="(min-width: 1024px) 30vw, 72vw" className={`aspect-[3/4] w-full ${skin.photo}`} />
                 {title && (
                   <span className={`absolute bottom-3 start-3 max-w-[85%] bg-sf-surface/90 px-3 py-1.5 text-sm ${ctx.theme === "atelier" ? "font-sf-heading italic" : "rounded-full font-semibold"}`}>
                     {title}
@@ -263,7 +274,7 @@ function PromoBanner({ s, ctx }: { s: Section<"promo_banner">; ctx: PageCtx }) {
   return (
     <Wrap>
       <div className={`grid items-center overflow-hidden ${skin.card} ${c.photo ? "sm:grid-cols-2" : ""} ${ctx.theme === "pulse" ? "border-sf-accent shadow-[0_0_30px_-10px_var(--sf-accent)]" : ""}`}>
-        {c.photo && <ShopImage src={photoOf(c.photo)} alt="" sizes="(min-width: 640px) 50vw, 100vw" className="aspect-[16/10] w-full sm:aspect-auto sm:h-full sm:min-h-60" />}
+        {c.photo && <ShopImage src={photoOf(c.photo)} focus={c.photo_focus} alt="" sizes="(min-width: 640px) 50vw, 100vw" className="aspect-[16/10] w-full sm:aspect-auto sm:h-full sm:min-h-60" />}
         <div className="flex flex-col items-start gap-4 p-6 md:p-10">
           <p className={`${skin.heading} text-2xl md:text-3xl`}>{text}</p>
           {button && href && (

@@ -17,6 +17,7 @@ export type StoreShop = {
   slug: string;
   description: string | null;
   logoUrl: string | null;
+  logoFocus: PhotoFocus; // the owner's "Adjust" of the logo (round frame)
   whatsappNumber: string | null;
   deliveryOn: boolean;
   pickupOn: boolean; // off by default: delivery-only shops
@@ -68,6 +69,7 @@ export type StoreShop = {
   xHandle: string | null;
   callNumber: string | null; // +961…; null = call the WhatsApp number
   aboutPhotoUrl: string | null;
+  aboutPhotoFocus: PhotoFocus;
   /** "" on the shop's own subdomain, "/<slug>" on the main domain (build links with shopHref). */
   base: string;
   translations: Translations | null; // name / tagline / hero text… in other languages

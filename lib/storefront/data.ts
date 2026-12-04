@@ -13,6 +13,7 @@ import { parseFilters } from "./filters";
 import { parseHours } from "./hours";
 import { isShopType } from "./shopTypes";
 import { mediaUrl, photoUrl, shopAssetUrl } from "./photos";
+import { readFocus } from "./section-types";
 import type {
   DeliveryArea,
   StoreOptionType,
@@ -52,7 +53,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "theme, theme_settings, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
         "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations, " +
-        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path",
+        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -68,6 +69,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     slug: s.slug as string,
     description: (s.description as string | null) ?? null,
     logoUrl: shopAssetUrl(s.logo_path as string | null) ?? ((s.logo_url as string | null) || null),
+    logoFocus: readFocus(s.logo_focus),
     whatsappNumber: (s.whatsapp_number as string | null) ?? null,
     deliveryOn: Boolean(s.delivery_on),
     pickupOn: Boolean(s.pickup_on),
@@ -118,6 +120,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     xHandle: (s.x_handle as string | null) ?? null,
     callNumber: (s.call_number as string | null) ?? null,
     aboutPhotoUrl: shopAssetUrl((s.about_photo_path as string | null) ?? null),
+    aboutPhotoFocus: readFocus(s.about_photo_focus),
     // On its subdomain (proxy.ts said so) links have no /<slug> in front.
     base: (await headers()).get(SHOP_HEADER) === slug ? "" : `/${slug}`,
     translations: (s.translations as Translations | null) ?? null,

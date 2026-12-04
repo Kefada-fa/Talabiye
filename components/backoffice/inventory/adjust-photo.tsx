@@ -20,9 +20,16 @@ export function AdjustPhotoDialog({
   onCancel,
   onSkip,
   saving,
+  frames,
+  title,
 }: {
   src: string;
   initial: PhotoFocus;
+  /** The shapes it's shown in. The FIRST one is where you drag; the others
+   *  preview the same position (e.g. phone + computer for the hero).
+   *  Default: the 4:5 product card. */
+  frames?: { label?: string; className: string; style?: React.CSSProperties }[];
+  title?: string;
   step?: { n: number; of: number }; // "Photo 2 of 3" when several were added
   onSave: (f: PhotoFocus) => void;
   onCancel: () => void;
@@ -30,6 +37,7 @@ export function AdjustPhotoDialog({
   saving: boolean;
 }) {
   const [focus, setFocus] = useState(initial);
+  const shapes = frames?.length ? frames : [{ className: "aspect-[4/5] w-full max-w-[18rem] rounded-2xl" }];
   const frame = useRef<HTMLDivElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -69,7 +77,7 @@ export function AdjustPhotoDialog({
       <div className="relative flex max-h-[95vh] w-full flex-col gap-4 overflow-y-auto rounded-t-3xl bg-bo-card p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-xl md:max-w-md md:rounded-bo-card">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-bo-heading text-lg font-semibold">{a.title}</h2>
+            <h2 className="font-bo-heading text-lg font-semibold">{title ?? a.title}</h2>
             <p className="text-sm text-bo-muted">{step && step.of > 1 ? `${fill(a.step, step)} · ` : ""}{a.hint}</p>
           </div>
           <button ref={closeRef} type="button" onClick={onCancel} aria-label={a.cancel} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl hover:bg-bo-page">
@@ -77,7 +85,8 @@ export function AdjustPhotoDialog({
           </button>
         </div>
 
-        {/* The card's exact shape (4:5) */}
+        {/* The exact shape(s) the photo is shown in (default: the 4:5 card). */}
+        {shapes.length > 1 && shapes[0].label && <p className="text-center text-xs font-semibold text-bo-muted">{shapes[0].label}</p>}
         <div
           ref={frame}
           onPointerDown={onDown}
@@ -85,10 +94,17 @@ export function AdjustPhotoDialog({
           onPointerUp={onUp}
           onPointerCancel={onUp}
           onWheel={onWheel}
-          className="mx-auto aspect-[4/5] w-full max-w-[18rem] cursor-grab touch-none overflow-hidden rounded-2xl border-2 border-bo-accent bg-bo-page active:cursor-grabbing"
+          style={shapes[0].style}
+          className={`mx-auto cursor-grab touch-none overflow-hidden border-2 border-bo-accent bg-bo-page active:cursor-grabbing ${shapes[0].className}`}
         >
           <FocusedPhoto src={src} alt="" focus={focus} draggable={false} className="h-full w-full" imgClassName="pointer-events-none" />
         </div>
+        {shapes.slice(1).map((f, i) => (
+          <div key={i} className="flex flex-col items-center gap-1">
+            {f.label && <p className="text-xs font-semibold text-bo-muted">{f.label}</p>}
+            <FocusedPhoto src={src} alt="" focus={focus} draggable={false} style={f.style} className={`mx-auto border border-bo-border bg-bo-page ${f.className}`} />
+          </div>
+        ))}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="photo-zoom" className="flex justify-between text-sm font-semibold">

@@ -19,6 +19,8 @@ export type PreparedImage = {
   type: string;
   url: string;
   sourceWidth: number; // width of the ORIGINAL photo (for "small photo" warnings)
+  width: number; // the saved picture's size (hero "Whole photo" uses its shape)
+  height: number;
 };
 
 export class ImageError extends Error {}
@@ -67,7 +69,7 @@ export async function prepareImage(file: File, kind: "logo" | "share" | "product
       const blob = await toBlob(canvas, type, quality);
       if (!blob || blob.type !== type) break; // this browser can't make this type
       if (blob.size <= MAX_ASSET_BYTES) {
-        return { blob, type, ext: type === "image/webp" ? "webp" : "jpg", url: URL.createObjectURL(blob), sourceWidth };
+        return { blob, type, ext: type === "image/webp" ? "webp" : "jpg", url: URL.createObjectURL(blob), sourceWidth, width: canvas.width, height: canvas.height };
       }
     }
   }

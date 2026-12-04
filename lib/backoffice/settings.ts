@@ -1,4 +1,5 @@
 import "server-only";
+import { readFocus } from "@/lib/storefront/section-types";
 import { createClient } from "@/lib/supabase/server";
 import { shopAssetUrl } from "@/lib/storefront/photos";
 import type { CatalogLabel, ShopSettings } from "@/lib/settings/types";
@@ -28,7 +29,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
           "reviews_on, reviews_need_approval, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
           "day_choice_on, day_today_until, day_max_ahead, landmark_on, about_text, contact_text, whatsapp_float_on, " +
           "lbp_on, lbp_rate, languages, default_language, maps_url, shop_type, filters, hours, address_text, tiktok, x_handle, " +
-          "call_number, about_photo_path",
+          "call_number, about_photo_path, logo_focus, about_photo_focus",
       )
       .eq("id", shopId)
       .maybeSingle(),
@@ -96,6 +97,8 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     xHandle: (s.x_handle as string | null) ?? null,
     callNumber: (s.call_number as string | null) ?? null,
     aboutPhotoUrl: shopAssetUrl((s.about_photo_path as string | null) ?? null),
+    aboutPhotoFocus: readFocus(s.about_photo_focus),
+    logoFocus: readFocus(s.logo_focus),
     logoPath,
     logoUrl: shopAssetUrl(logoPath) ?? ((s.logo_url as string | null) || null),
     description: (s.description as string | null) ?? null,

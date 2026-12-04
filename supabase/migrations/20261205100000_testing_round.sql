@@ -1,7 +1,8 @@
 -- =====================================================================
 -- Testing round fixes (Step 10.5). Run once in the Supabase SQL Editor.
 --
--- Part 1 (sections + quantity), Part 2 (links follow renames):
+-- Part 1 (sections + quantity), Part 2 (links follow renames),
+-- Part 3 (photo position + zoom everywhere, hero slideshow):
 --   1. Page sections: two new types, "welcome" (Welcome text) and
 --      "all_items" (the item list, movable) — one of each at most.
 --   2. place_order: no fixed 20-per-item limit any more. One item can have
@@ -46,6 +47,12 @@ begin
   end if;
   if (select count(distinct s ->> 'id') from jsonb_array_elements(p) s) <> jsonb_array_length(p) then
     return 'Two sections have the same id';
+  end if;
+  -- A hero shows at most 5 photos (Part 3: slideshow).
+  if exists (select 1 from jsonb_array_elements(p) s
+             where s ->> 'type' = 'hero' and jsonb_typeof(s -> 'content' -> 'slides') = 'array'
+               and jsonb_array_length(s -> 'content' -> 'slides') > 5) then
+    return 'A big banner can have at most 5 photos';
   end if;
   -- One "Welcome text" and one "All items" at most (the app adds missing ones).
   if (select count(*) from jsonb_array_elements(p) s where s ->> 'type' = 'welcome') > 1
@@ -777,3 +784,33 @@ begin
   return v_count;
 end;
 $$;
+
+
+-- =====================================================================
+-- Part 3: "Adjust" (position + zoom) for the logo and the About photo.
+--   Section photos keep theirs next to the photo ("photo_focus"); the
+--   hero has up to 5 slides (checked above). The photo file is never cut.
+-- =====================================================================
+create or replace function private.focus_ok(p jsonb)
+returns boolean
+language sql immutable set search_path = ''
+as $$
+  select p is null or (
+    jsonb_typeof(p) = 'object'
+    and (select count(*) from jsonb_object_keys(p) k where k not in ('x', 'y', 'zoom')) = 0
+    and jsonb_typeof(p -> 'x') = 'number' and (p ->> 'x')::numeric between 0 and 100
+    and jsonb_typeof(p -> 'y') = 'number' and (p ->> 'y')::numeric between 0 and 100
+    and jsonb_typeof(p -> 'zoom') = 'number' and (p ->> 'zoom')::numeric between 1 and 3
+  );
+$$;
+revoke all on function private.focus_ok(jsonb) from public, anon, authenticated;
+grant execute on function private.focus_ok(jsonb) to authenticated, service_role;
+
+alter table public.shops
+  add column logo_focus        jsonb,   -- null = centred, 100 %
+  add column about_photo_focus jsonb,
+  add constraint shops_logo_focus_ok check (private.focus_ok(logo_focus)),
+  add constraint shops_about_photo_focus_ok check (private.focus_ok(about_photo_focus));
+
+-- Owners change them (RLS "Owners can update their shops"); staff can't.
+grant update (logo_focus, about_photo_focus) on public.shops to authenticated;

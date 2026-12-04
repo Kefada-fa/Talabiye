@@ -57,7 +57,7 @@ export function sectionNeed(s: AnySection, ctx: StatusContext): Need | null {
         ? null
         : "photo";
     case "hero":
-      return s.content.photo ? null : "photo";
+      return s.content.slides.some((x) => !!x.photo) ? null : "photo";
     case "category_tiles":
       return s.content.tiles.some((i) => i.photo && targetOk(i.target)) ? null : "photo";
     case "product_row": {

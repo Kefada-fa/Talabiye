@@ -6,6 +6,7 @@
  * the lower part of the photo (where the scrim is that dark).
  */
 import { contrastRatio } from "../settings/contrast";
+import type { Focus, HeroSlide, PhoneShape } from "./section-types";
 
 export const HERO_SCRIM_MIN = 0.6; // black opacity under the text, at least
 export const HERO_SCRIM_MAX = 0.82; // at the very bottom
@@ -19,3 +20,36 @@ export function underScrim(alpha: number, photo = "#FFFFFF"): string {
 
 /** Worst-case contrast of the white hero text. */
 export const heroTextContrast = () => contrastRatio("#FFFFFF", underScrim(HERO_SCRIM_MIN)) ?? 0;
+
+// ------------------------------------------------------------ slideshow (10.5)
+
+export const HERO_SLIDE_MS = 5000; // each photo
+export const HERO_VIDEO_SLIDE_MS = 10000; // the video slide
+
+/** Slide number that loops (−1 → last, n → 0). */
+export const nextSlide = (i: number, n: number) => (n <= 0 ? 0 : ((i % n) + n) % n);
+
+/**
+ * What the slideshow shows, in order: the video first (its cover = the
+ * first photo), then the other photos — or just the photos. Slides
+ * without a photo are skipped. Max 5 photos.
+ */
+export function heroSlides(slides: HeroSlide[], video: string | null): { photo: string; focus: Focus; video: string | null }[] {
+  const photos = slides.filter((s): s is HeroSlide & { photo: string } => !!s.photo).slice(0, 5);
+  return photos.map((s, i) => ({ photo: s.photo, focus: s.photo_focus, video: i === 0 ? video : null }));
+}
+
+/**
+ * The hero's shape on phones: Tall 4:5, Square, or the first photo's own
+ * shape ("Whole photo", no cropping; 4:5 when its size isn't known).
+ * Computers: always the wide 70vh frame (same focus point).
+ */
+export function phoneShape(shape: PhoneShape, first?: HeroSlide | null): { className: string; ratio: string | null } {
+  if (shape === "square") return { className: "aspect-square", ratio: null };
+  if (shape === "whole" && first?.w && first?.h) {
+    // Very tall / very wide photos are kept between 9:16 and 16:9.
+    const r = Math.min(16 / 9, Math.max(9 / 16, first.w / first.h));
+    return { className: "aspect-(--hero-ratio)", ratio: r.toFixed(4) };
+  }
+  return { className: "aspect-[4/5]", ratio: null };
+}

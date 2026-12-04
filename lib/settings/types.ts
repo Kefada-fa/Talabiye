@@ -1,3 +1,4 @@
+import type { Focus } from "@/lib/storefront/section-types";
 // Shape of everything the Settings page shows. Safe for client code.
 import type { Lang, Localized } from "@/lib/i18n/owner-text";
 import type { ThemeId } from "@/lib/storefront/themes";
@@ -38,8 +39,10 @@ export type ShopSettings = {
   xHandle: string | null;
   callNumber: string | null; // +961…, landline allowed
   aboutPhotoUrl: string | null;
+  aboutPhotoFocus: Focus; // "Adjust" of the About photo
   logoPath: string | null;
   logoUrl: string | null;
+  logoFocus: Focus; // "Adjust" of the logo (round)
   // link preview
   description: string | null;
   shareImagePath: string | null;

@@ -154,3 +154,53 @@ test("Load more: batches of 12 / 24 / 48 over the filtered list", () => {
   assert.equal(pageSlice([], 12, 1).more, 0);
   assert.equal(pageSlice(list, 12, 0).shown, 12, "at least one batch");
 });
+
+// ------------------------------------------------------------ photos + hero slideshow (#2, #5, #6)
+import { heroSlides, nextSlide, phoneShape, HERO_SLIDE_MS } from "../lib/storefront/hero";
+import { normalizeContent, readFocus, LIMITS } from "../lib/storefront/section-types";
+
+const SHOP_ID = "11111111-1111-4111-8111-111111111111";
+const slide = (photo: string | null, w: number | null = null, h: number | null = null) => ({ photo, photo_focus: { x: 50, y: 50, zoom: 1 }, w, h });
+
+test("photo position: numbers only, kept in range (0–100 %, zoom 1–3)", () => {
+  assert.deepEqual(readFocus({ x: 140, y: -5, zoom: 9 }), { x: 100, y: 0, zoom: 3 });
+  assert.deepEqual(readFocus({ x: "50", y: null, zoom: "x" }), { x: 50, y: 50, zoom: 1 });
+  assert.deepEqual(readFocus(undefined), { x: 50, y: 50, zoom: 1 });
+});
+
+test("hero: an older single photo becomes slide 1; at most 5 photos", () => {
+  const old = normalizeContent("hero", { photo: `${SHOP_ID}/section-a.webp`, video: null });
+  assert.equal(old.slides.length, 1);
+  assert.equal(old.slides[0].photo, `${SHOP_ID}/section-a.webp`);
+  assert.equal(old.phone_shape, "tall", "default phone shape");
+  assert.equal(LIMITS.heroSlides, 5);
+  const six = { ...newSection("hero", () => "abcdef20"), content: { ...normalizeContent("hero", {}), slides: Array.from({ length: 6 }, () => slide(`${SHOP_ID}/section-a.webp`)) } } as AnySection;
+  assert.ok(checkSection(six).length > 0, "6 photos refused");
+});
+
+test("slideshow: video first (photo 1 is its cover), empty slides skipped, loops", () => {
+  const s = heroSlides([slide("a"), slide(null), slide("b"), slide("c")], "v.mp4");
+  assert.deepEqual(s.map((x) => [x.photo, x.video]), [["a", "v.mp4"], ["b", null], ["c", null]]);
+  assert.deepEqual(heroSlides([slide("a")], null).map((x) => x.video), [null]);
+  assert.equal(heroSlides(Array.from({ length: 7 }, (_, i) => slide(`p${i}`)), null).length, 5);
+  assert.equal(nextSlide(3, 3), 0, "after the last → first");
+  assert.equal(nextSlide(-1, 3), 2, "before the first → last");
+  assert.equal(nextSlide(5, 0), 0);
+  assert.ok(HERO_SLIDE_MS >= 4000 && HERO_SLIDE_MS <= 6000, "about 5 s");
+});
+
+test("phone shape: tall 4:5, square, or the photo's own shape (kept between 9:16 and 16:9)", () => {
+  assert.equal(phoneShape("tall").className, "aspect-[4/5]");
+  assert.equal(phoneShape("square").className, "aspect-square");
+  assert.equal(phoneShape("whole", slide("a", 1600, 1000)).ratio, (1.6).toFixed(4));
+  assert.equal(phoneShape("whole", slide("a", 100, 1000)).ratio, (9 / 16).toFixed(4), "very tall photo limited");
+  assert.equal(phoneShape("whole", slide("a")).className, "aspect-[4/5]", "unknown size → 4:5");
+});
+
+test("every section photo keeps its position", () => {
+  const tiles = normalizeContent("category_tiles", { tiles: [{ photo: `${SHOP_ID}/section-a.webp`, photo_focus: { x: 10, y: 20, zoom: 2 } }] });
+  assert.deepEqual(tiles.tiles[0].photo_focus, { x: 10, y: 20, zoom: 2 });
+  const circles = normalizeContent("highlights", { new_photo_focus: { x: 1, y: 2, zoom: 1.5 } });
+  assert.deepEqual(circles.new_photo_focus, { x: 1, y: 2, zoom: 1.5 });
+  assert.deepEqual(normalizeContent("promo_banner", {}).photo_focus, { x: 50, y: 50, zoom: 1 });
+});

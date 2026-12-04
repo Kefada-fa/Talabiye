@@ -104,6 +104,8 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
   const v = sec.value;
   const e = sec.errors;
   const [aboutPhoto, setAboutPhoto] = useState<ImageChoice>({ kind: "keep" });
+  const [aboutFocus, setAboutFocus] = useState(settings.aboutPhotoFocus);
+  const aboutFocusChanged = JSON.stringify(aboutFocus) !== JSON.stringify(settings.aboutPhotoFocus);
   // An older saved map link that isn't Google Maps / Waze: hidden on the shop.
   const oldMapLink = !!settings.mapsUrl && !isDirectionsLink(settings.mapsUrl) && v.mapsUrl === settings.mapsUrl;
   const rate = Number(v.lbpRate.replace(/[ ,]/g, ""));
@@ -123,12 +125,12 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
       pending={sec.pending}
       error={sec.error}
       savedAt={sec.savedAt}
-      dirty={sec.dirty || aboutPhoto.kind !== "keep"}
+      dirty={sec.dirty || aboutPhoto.kind !== "keep" || aboutFocusChanged}
       onSave={() =>
         sec.save(
           async (value) => {
             // About photo first (upload + save its path), then the fields.
-            const img = await saveImageChoice(settings.shopId, "about", aboutPhoto);
+            const img = await saveImageChoice(settings.shopId, "about", aboutPhoto, { value: aboutFocus, changed: aboutFocusChanged });
             if (!img.ok) return img;
             if (aboutPhoto.kind !== "keep") setAboutPhoto({ kind: "keep" });
             return saveShopInfoAction(value);
@@ -179,6 +181,8 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
         currentUrl={settings.aboutPhotoUrl}
         choice={aboutPhoto}
         onChange={setAboutPhoto}
+        focus={aboutFocus}
+        onFocus={setAboutFocus}
         chooseLabel={i.aboutPhotoChoose}
         changeLabel={i.aboutPhotoChange}
         removeLabel={i.aboutPhotoRemove}

@@ -1,5 +1,6 @@
 "use server";
 
+import { readFocus } from "@/lib/storefront/section-types";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { fill, t } from "@/lib/i18n";
@@ -195,6 +196,20 @@ export async function saveShopImageAction(kind: "logo" | "share" | "about", path
     const { error: rmError } = await supabase.storage.from(SHOP_ASSETS_BUCKET).remove([oldPath]);
     if (rmError) console.error("[settings] could not remove old picture:", rmError.message);
   }
+  refresh();
+  return { ok: true };
+}
+
+/** "Adjust" of the logo / About photo (what part shows; the file is never cut). Owners only. */
+export async function saveImageFocusAction(kind: "logo" | "about", focus: unknown): Promise<SaveResult> {
+  if (kind !== "logo" && kind !== "about") return { ok: false, error: s.errors.generic };
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  const f = readFocus(focus); // numbers only, kept in range
+  const field = kind === "logo" ? "logo_focus" : "about_photo_focus";
+  const { data, error } = await owner.supabase.from("shops").update({ [field]: f }).eq("id", owner.shopId).select("id");
+  if (error) return dbError(error);
+  if (!data || data.length === 0) return NOT_OWNER;
   refresh();
   return { ok: true };
 }

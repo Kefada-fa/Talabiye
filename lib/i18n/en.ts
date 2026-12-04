@@ -132,6 +132,7 @@ export const en = {
     social: { instagram: "{shop} on Instagram", facebook: "{shop} on Facebook", tiktok: "{shop} on TikTok", x: "{shop} on X", whatsapp: "Chat with {shop} on WhatsApp" },
     aboutPage: { title: "About {shop}" },
     itemsPage: { title: "All items · {shop}" },
+    hero: { carousel: "Slideshow", slide: "Slide", slideOf: "Slide {n} of {total}", previous: "Previous slide", next: "Next slide", pause: "Pause the slideshow", play: "Play the slideshow" },
     contactPage: {
       title: "Contact {shop}",
       call: "Call",
@@ -901,6 +902,14 @@ export const en = {
         link: "A link",
       },
       linkHint: "A page of your shop (starting with /) or a link starting with https://",
+      adjust: "Adjust",
+      adjustTitle: "Adjust photo — drag to choose what shows",
+      heroSlidesHint: "Up to 5 photos: they change every 5 seconds. With a video, photo 1 is its cover.",
+      heroSlide: "Photo {n}",
+      heroPhone: "Phone",
+      heroComputer: "Computer",
+      phoneShape: "Shape on phones",
+      phoneShapes: { tall: "Tall (4:5)", square: "Square", whole: "Whole photo (no cropping)" },
       linkPicker: {
         none: "Nothing (no link)",
         pages: "Pages of your shop",

@@ -9,9 +9,12 @@ import { ACCEPT_ATTR, ImageError, prepareImage } from "@/lib/settings/image";
 import { createClient } from "@/lib/supabase/client";
 import { mediaUrl, SHOP_ASSETS_BUCKET, SHOP_MEDIA_BUCKET, shopAssetUrl } from "@/lib/storefront/photos";
 import { HERO_VIDEO_MAX_BYTES } from "@/lib/storefront/safety";
-import { LIMITS, PER_LOAD, TRUST_BADGES, type PerLoad, type AnySection, type LinkTarget, type SectionContent, type TrustBadge } from "@/lib/storefront/section-types";
+import { LIMITS, NO_FOCUS, PER_LOAD, PHONE_SHAPES, TRUST_BADGES, type Focus, type HeroSlide, type PerLoad, type PhoneShape, type AnySection, type LinkTarget, type SectionContent, type TrustBadge } from "@/lib/storefront/section-types";
 import { randomId } from "@/lib/random-id";
 import { LinkPicker } from "./link-picker";
+import { FocusedPhoto } from "@/components/photo/focused-photo";
+import { AdjustPhotoDialog } from "@/components/backoffice/inventory/adjust-photo";
+import { phoneShape } from "@/lib/storefront/hero";
 import { Choice, dangerButton, Field, inputClass, Note, secondaryButton, TextField, Toggle, useReadOnly } from "./kit";
 
 const sp = t.backoffice.shopPage;
@@ -62,14 +65,43 @@ function TargetPicker({ label, value, onChange, ctx }: { label: string; value: L
   return <LinkPicker label={label} value={value} onChange={onChange} labels={ctx.labels} products={productOptions(ctx).map((o) => ({ id: o.value, name: o.label }))} />;
 }
 
+/** The shape a photo is shown in on the shop page (the Adjust frame uses it). */
+type Frames = { label?: string; className: string; style?: React.CSSProperties }[];
+const FRAMES = {
+  circle: [{ className: "aspect-square w-56 rounded-full" }],
+  tile: [{ className: "aspect-[4/5] w-full max-w-[16rem] rounded-2xl" }],
+  look: [{ className: "aspect-[3/4] w-full max-w-[16rem] rounded-2xl" }],
+  wide: [{ className: "aspect-[16/10] w-full max-w-sm rounded-xl" }],
+} satisfies Record<string, Frames>;
+
 /** A section photo: made smaller in the browser, uploaded to the shop's
- *  own folder ("shop-assets/<shop>/section-…"), saved with the page. */
-function PhotoField({ value, onChange, ctx }: { value: string | null; onChange: (v: string | null) => void; ctx: FormContext }) {
+ *  own folder ("shop-assets/<shop>/section-…"), saved with the page.
+ *  "Adjust" = what part shows in its frame (drag + zoom); the file is never cut. */
+function PhotoField({
+  value,
+  onChange,
+  focus,
+  onFocus,
+  frames,
+  onSize,
+  ctx,
+  label,
+}: {
+  value: string | null;
+  onChange: (v: string | null) => void;
+  focus: Focus;
+  onFocus: (f: Focus) => void;
+  frames: Frames;
+  onSize?: (w: number, h: number) => void; // the hero's "Whole photo" shape
+  ctx: FormContext;
+  label?: string;
+}) {
   const readOnly = useReadOnly();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [small, setSmall] = useState<number | null>(null); // width of a just-chosen small photo
+  const [adjusting, setAdjusting] = useState(false);
   const url = shopAssetUrl(value);
 
   async function onFile(file: File | undefined) {
@@ -83,6 +115,9 @@ function PhotoField({ value, onChange, ctx }: { value: string | null; onChange: 
       const { error: up } = await createClient().storage.from(SHOP_ASSETS_BUCKET).upload(path, img.blob, { contentType: img.type, cacheControl: "31536000", upsert: false });
       if (up) throw new Error(up.message);
       onChange(path);
+      onFocus(NO_FOCUS); // a new photo starts centred…
+      onSize?.(img.width, img.height);
+      setAdjusting(true); // …and opens Adjust right away
     } catch (e) {
       setError(e instanceof ImageError ? e.message : t.backoffice.settings.image.uploadFailed);
     } finally {
@@ -93,15 +128,10 @@ function PhotoField({ value, onChange, ctx }: { value: string | null; onChange: 
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-sm font-semibold">{sp.photo}</span>
+      <span className="text-sm font-semibold">{label ?? sp.photo}</span>
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-bo-border bg-bo-page">
-          {url ? (
-            // eslint-disable-next-line @next/next/no-img-element -- the shop's own uploaded photo
-            <img src={url} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span className="text-xs text-bo-muted">—</span>
-          )}
+          {url ? <FocusedPhoto src={url} alt="" focus={focus} className="h-full w-full" /> : <span className="text-xs text-bo-muted">—</span>}
         </div>
         {!readOnly && (
           <div className="flex flex-wrap gap-2">
@@ -110,6 +140,9 @@ function PhotoField({ value, onChange, ctx }: { value: string | null; onChange: 
               {busy ? sp.uploading : url ? sp.changePhoto : sp.choosePhoto}
             </button>
             {url && (
+              <button type="button" className={secondaryButton} onClick={() => setAdjusting(true)}>{sp.adjust}</button>
+            )}
+            {url && (
               <button type="button" className={dangerButton} onClick={() => onChange(null)}>{sp.removePhoto}</button>
             )}
           </div>
@@ -117,6 +150,20 @@ function PhotoField({ value, onChange, ctx }: { value: string | null; onChange: 
       </div>
       {small !== null && url && <Note tone="warning">{fill(sp.photoSmall, { width: small })}</Note>}
       {error ? <p role="alert" className="text-sm font-medium text-status-refused-fg">{error}</p> : <p className="text-sm text-bo-muted">{sp.photoHint}</p>}
+      {adjusting && url && (
+        <AdjustPhotoDialog
+          src={url}
+          initial={focus}
+          frames={frames}
+          title={sp.adjustTitle}
+          saving={false}
+          onCancel={() => setAdjusting(false)}
+          onSave={(f) => {
+            onFocus(f); // saved with the page (Save button)
+            setAdjusting(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -251,22 +298,22 @@ function HighlightsForm({ content: c, set, ctx }: Props<"highlights">) {
       {c.auto_new && (
         <div className="border-s-4 border-bo-border ps-3">
           <span className="text-sm font-semibold">{sp.autoCover}</span>
-          <PhotoField value={c.new_photo} onChange={(new_photo) => set({ ...c, new_photo })} ctx={ctx} />
+          <PhotoField value={c.new_photo} onChange={(new_photo) => set({ ...c, new_photo })} focus={c.new_photo_focus} onFocus={(new_photo_focus) => set({ ...c, new_photo_focus })} frames={FRAMES.circle} ctx={ctx} />
         </div>
       )}
       <Toggle label={sp.autoSale} checked={c.auto_sale} onChange={(v) => set({ ...c, auto_sale: v })} />
       {c.auto_sale && (
         <div className="border-s-4 border-bo-border ps-3">
           <span className="text-sm font-semibold">{sp.autoCover}</span>
-          <PhotoField value={c.sale_photo} onChange={(sale_photo) => set({ ...c, sale_photo })} ctx={ctx} />
+          <PhotoField value={c.sale_photo} onChange={(sale_photo) => set({ ...c, sale_photo })} focus={c.sale_photo_focus} onFocus={(sale_photo_focus) => set({ ...c, sale_photo_focus })} frames={FRAMES.circle} ctx={ctx} />
         </div>
       )}
     </div>
-    <ListEditor items={c.items} max={LIMITS.highlights} onChange={(items) => set({ ...c, items })} make={() => ({ title: null, photo: null, target: NONE })}
+    <ListEditor items={c.items} max={LIMITS.highlights} onChange={(items) => set({ ...c, items })} make={() => ({ title: null, photo: null, photo_focus: NO_FOCUS, target: NONE })}
       render={(x, s) => (
         <>
           <LText label={fl.circleTitle} value={x.title} max={LIMITS.highlightTitle} onChange={(title) => s({ ...x, title })} />
-          <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} ctx={ctx} />
+          <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} focus={x.photo_focus} onFocus={(photo_focus) => s({ ...x, photo_focus })} frames={FRAMES.circle} ctx={ctx} />
           <TargetPicker label={fl.opens} value={x.target} onChange={(target) => s({ ...x, target })} ctx={ctx} />
         </>
       )} />
@@ -274,11 +321,53 @@ function HighlightsForm({ content: c, set, ctx }: Props<"highlights">) {
   );
 }
 
+/** The hero's Adjust frames: the chosen phone shape + the computer's wide frame. */
+function heroFrames(shape: PhoneShape, slide: HeroSlide | null): Frames {
+  const phone = phoneShape(shape, slide);
+  return [
+    { label: sp.heroPhone, className: `w-full max-w-[15rem] rounded-2xl ${phone.className}`, style: phone.ratio ? ({ "--hero-ratio": phone.ratio } as React.CSSProperties) : undefined },
+    { label: sp.heroComputer, className: "aspect-[16/7] w-full max-w-sm rounded-xl" },
+  ];
+}
+
 function HeroForm({ content: c, set, ctx }: Props<"hero">) {
+  const first = c.slides.find((x) => !!x.photo) ?? null;
+  const preview = heroFrames(c.phone_shape, first);
+  const firstUrl = shopAssetUrl(first?.photo ?? null);
   return (
     <>
-      <PhotoField value={c.photo} onChange={(photo) => set({ ...c, photo })} ctx={ctx} />
+      <p className="text-sm text-bo-muted">{sp.heroSlidesHint}</p>
+      <ListEditor
+        items={c.slides}
+        max={LIMITS.heroSlides}
+        onChange={(slides) => set({ ...c, slides })}
+        make={() => ({ photo: null, photo_focus: NO_FOCUS, w: null, h: null })}
+        render={(x, s, i) => (
+          <PhotoField
+            label={fill(sp.heroSlide, { n: i + 1 })}
+            value={x.photo}
+            onChange={(photo) => s({ ...x, photo, ...(photo ? {} : { w: null, h: null }) })}
+            focus={x.photo_focus}
+            onFocus={(photo_focus) => s({ ...x, photo_focus })}
+            onSize={(w, h) => s({ ...x, w, h })}
+            frames={heroFrames(c.phone_shape, x)}
+            ctx={ctx}
+          />
+        )}
+      />
       <VideoField value={c.video} onChange={(video) => set({ ...c, video })} ctx={ctx} />
+      <Choice label={sp.phoneShape} value={c.phone_shape} options={PHONE_SHAPES.map((x) => ({ value: x, label: sp.phoneShapes[x] }))} onChange={(phone_shape) => set({ ...c, phone_shape })} />
+      {/* Both sizes at once: the same focus point on phone and computer. */}
+      {firstUrl && first && (
+        <div className="flex flex-wrap items-end gap-4 rounded-xl border border-bo-border bg-bo-page/50 p-3">
+          {preview.map((f, i) => (
+            <div key={i} className="flex min-w-0 flex-1 basis-40 flex-col items-center gap-1">
+              <span className="text-xs font-semibold text-bo-muted">{f.label}</span>
+              <FocusedPhoto src={firstUrl} alt="" focus={first.photo_focus} style={f.style} className={`${f.className} border border-bo-border`} />
+            </div>
+          ))}
+        </div>
+      )}
       <LText label={fl.label} value={c.label} max={LIMITS.heroLabel} onChange={(label) => set({ ...c, label })} />
       <LText label={fl.headline} value={c.headline} max={LIMITS.heroHeadline} onChange={(headline) => set({ ...c, headline })} multiline />
       <LText label={fl.button} value={c.button} max={LIMITS.button} onChange={(button) => set({ ...c, button })} />
@@ -291,11 +380,11 @@ function TilesForm({ content: c, set, ctx }: Props<"category_tiles">) {
   return (
     <>
       <LText label={fl.title} value={c.title} max={LIMITS.title} onChange={(title) => set({ ...c, title })} />
-      <ListEditor items={c.tiles} max={LIMITS.tiles} onChange={(tiles) => set({ ...c, tiles })} make={() => ({ label: null, photo: null, target: { to: "collection", collection: "" } as LinkTarget })}
+      <ListEditor items={c.tiles} max={LIMITS.tiles} onChange={(tiles) => set({ ...c, tiles })} make={() => ({ label: null, photo: null, photo_focus: NO_FOCUS, target: { to: "collection", collection: "" } as LinkTarget })}
         render={(x, s) => (
           <>
             <LText label={fl.tileLabel} value={x.label} max={LIMITS.tileLabel} onChange={(label) => s({ ...x, label })} />
-            <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} ctx={ctx} />
+            <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} focus={x.photo_focus} onFocus={(photo_focus) => s({ ...x, photo_focus })} frames={FRAMES.tile} ctx={ctx} />
             <TargetPicker label={fl.opens} value={x.target} onChange={(target) => s({ ...x, target })} ctx={ctx} />
           </>
         )} />
@@ -346,10 +435,10 @@ function LookbookForm({ content: c, set, ctx }: Props<"lookbook">) {
   return (
     <>
       <LText label={fl.title} value={c.title} max={LIMITS.title} onChange={(title) => set({ ...c, title })} />
-      <ListEditor items={c.items} max={LIMITS.lookbook} onChange={(items) => set({ ...c, items })} make={() => ({ title: null, photo: null, target: NONE })}
+      <ListEditor items={c.items} max={LIMITS.lookbook} onChange={(items) => set({ ...c, items })} make={() => ({ title: null, photo: null, photo_focus: NO_FOCUS, target: NONE })}
         render={(x, s) => (
           <>
-            <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} ctx={ctx} />
+            <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} focus={x.photo_focus} onFocus={(photo_focus) => s({ ...x, photo_focus })} frames={FRAMES.look} ctx={ctx} />
             <LText label={fl.photoTitle} value={x.title} max={LIMITS.lookbookTitle} onChange={(title) => s({ ...x, title })} />
             <TargetPicker label={fl.opens} value={x.target} onChange={(target) => s({ ...x, target })} ctx={ctx} />
           </>
@@ -362,7 +451,7 @@ function PromoForm({ content: c, set, ctx }: Props<"promo_banner">) {
   return (
     <>
       <LText label={fl.promoText} value={c.text} max={LIMITS.promo} onChange={(text) => set({ ...c, text })} multiline />
-      <PhotoField value={c.photo} onChange={(photo) => set({ ...c, photo })} ctx={ctx} />
+      <PhotoField value={c.photo} onChange={(photo) => set({ ...c, photo })} focus={c.photo_focus} onFocus={(photo_focus) => set({ ...c, photo_focus })} frames={FRAMES.wide} ctx={ctx} />
       <LText label={fl.button} value={c.button} max={LIMITS.button} onChange={(button) => set({ ...c, button })} />
       <TargetPicker label={fl.buttonOpens} value={c.target} onChange={(target) => set({ ...c, target })} ctx={ctx} />
     </>

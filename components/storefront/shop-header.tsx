@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FocusedPhoto } from "@/components/photo/focused-photo";
 import type { Lang } from "@/lib/i18n/owner-text";
 import { SKINS } from "@/lib/storefront/skins";
 import type { ThemeId } from "@/lib/storefront/themes";
@@ -27,8 +28,7 @@ export function ShopHeader({ shop, theme, reader }: { shop: StoreShop; theme: Th
       <div className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-2 md:px-8">
         <Link href={shopHref(shop.base)} aria-label={name} className="flex min-h-11 min-w-0 items-center gap-3">
           {shop.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- small logo, already resized to 512 px on upload
-            <img src={shop.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-full border border-sf-border object-cover" />
+            <FocusedPhoto src={shop.logoUrl} focus={shop.logoFocus} alt="" className="h-10 w-10 shrink-0 rounded-full border border-sf-border" />
           ) : null}
           <HeaderName
             name={name}

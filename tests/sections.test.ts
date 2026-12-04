@@ -77,7 +77,8 @@ test("links: only shop pages (/…) or https://", () => {
 });
 
 test("photos and videos must be the shop's own uploads", () => {
-  const hero = (photo: string | null, video: string | null) => ({ ...newSection("hero", rnd), content: { ...emptyContent("hero"), photo, video } }) as AnySection;
+  const hero = (photo: string | null, video: string | null) =>
+    ({ ...newSection("hero", rnd), content: { ...emptyContent("hero"), slides: photo ? [{ photo, photo_focus: { x: 50, y: 50, zoom: 1 }, w: null, h: null }] : [], video } }) as AnySection;
   assert.deepEqual(checkSection(hero(`${SHOP}/section-abc.webp`, `${SHOP}/hero/v1.mp4`)), []);
   assert.equal(checkSection(hero("https://evil.com/x.jpg", null)).length, 1);
   assert.equal(checkSection(hero(`${SHOP}/logo-abc.webp`, null)).length, 1);

@@ -29,6 +29,8 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
     whatsapp: localPhone(settings.whatsapp),
   });
   const [logo, setLogo] = useState<ImageChoice>({ kind: "keep" });
+  const [logoFocus, setLogoFocus] = useState(settings.logoFocus);
+  const focusChanged = JSON.stringify(logoFocus) !== JSON.stringify(settings.logoFocus);
   const [copied, setCopied] = useState(false);
   const v = sec.value;
   const e = sec.errors;
@@ -39,7 +41,7 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
     sec.save(
       async (value) => {
         // Picture first (upload + save its path), then the text fields.
-        const img = await saveImageChoice(settings.shopId, "logo", logo);
+        const img = await saveImageChoice(settings.shopId, "logo", logo, { value: logoFocus, changed: focusChanged });
         if (!img.ok) return img;
         if (logo.kind !== "keep") setLogo({ kind: "keep" });
         return saveProfileAction(value);
@@ -63,7 +65,7 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
       id="profile"
       title={p.title}
       intro={p.intro}
-      dirty={sec.dirty || logo.kind !== "keep"}
+      dirty={sec.dirty || logo.kind !== "keep" || focusChanged}
       pending={sec.pending}
       error={sec.error}
       savedAt={sec.savedAt}
@@ -101,6 +103,8 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
         currentUrl={settings.logoUrl}
         choice={logo}
         onChange={setLogo}
+        focus={logoFocus}
+        onFocus={setLogoFocus}
         chooseLabel={p.chooseLogo}
         changeLabel={p.changeLogo}
         removeLabel={p.removeLogo}

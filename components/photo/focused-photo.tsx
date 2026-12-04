@@ -35,8 +35,10 @@ export function FocusedPhoto({
   imgClassName = "",
   loading,
   draggable,
+  style,
 }: {
   src: string;
+  style?: React.CSSProperties; // the frame (e.g. its aspect ratio)
   alt: string;
   focus?: PhotoFocus;
   className?: string; // the frame: size / aspect ratio / rounding
@@ -45,7 +47,7 @@ export function FocusedPhoto({
   draggable?: boolean;
 }) {
   return (
-    <div className={`relative overflow-hidden ${className}`}>
+    <div className={`relative overflow-hidden ${className}`} style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element -- storage URLs / local previews */}
       <img
         src={src}

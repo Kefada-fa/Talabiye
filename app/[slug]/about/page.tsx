@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FocusedPhoto } from "@/components/photo/focused-photo";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
@@ -34,10 +35,9 @@ async function About({ params }: { params: PageProps<"/[slug]/about">["params"] 
   return (
     <div className="mx-auto grid w-full max-w-[1200px] items-start gap-8 px-4 py-8 md:grid-cols-2 md:gap-12">
       {photo ? (
-        <ShopImage src={photo} alt={name} sizes="(min-width: 768px) 50vw, 100vw" preload className="aspect-[4/5] w-full rounded-3xl" />
+        <ShopImage src={photo} focus={shop.aboutPhotoFocus} alt={name} sizes="(min-width: 768px) 50vw, 100vw" preload className="aspect-[4/5] w-full rounded-3xl" />
       ) : shop.logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the shop's logo
-        <img src={shop.logoUrl} alt="" className="mx-auto h-40 w-40 rounded-full border border-sf-border object-cover md:mx-0" />
+        <FocusedPhoto src={shop.logoUrl} focus={shop.logoFocus} alt="" className="mx-auto h-40 w-40 rounded-full border border-sf-border md:mx-0" />
       ) : null}
       <div className="flex min-w-0 flex-col gap-5">
         <h1 className={`${skin.heading} text-4xl`}>{fill(t.shop.aboutPage.title, { shop: name })}</h1>
