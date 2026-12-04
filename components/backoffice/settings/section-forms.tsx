@@ -78,22 +78,22 @@ const FRAMES = {
 /** A section photo: made smaller in the browser, uploaded to the shop's
  *  own folder ("shop-assets/<shop>/section-…"), saved with the page.
  *  "Adjust" = what part shows in its frame (drag + zoom); the file is never cut. */
+/** One change to a photo, sent in ONE update (several separate updates
+ *  would each start from the old values and undo each other). */
+type PhotoPick = { photo: string | null; focus: Focus; w?: number | null; h?: number | null };
+
 function PhotoField({
   value,
-  onChange,
   focus,
-  onFocus,
+  onPick,
   frames,
-  onSize,
   ctx,
   label,
 }: {
   value: string | null;
-  onChange: (v: string | null) => void;
   focus: Focus;
-  onFocus: (f: Focus) => void;
+  onPick: (p: PhotoPick) => void;
   frames: Frames;
-  onSize?: (w: number, h: number) => void; // the hero's "Whole photo" shape
   ctx: FormContext;
   label?: string;
 }) {
@@ -115,9 +115,8 @@ function PhotoField({
       const path = `${ctx.shopId}/section-${randomId()}.${img.ext}`;
       const { error: up } = await createClient().storage.from(SHOP_ASSETS_BUCKET).upload(path, img.blob, { contentType: img.type, cacheControl: "31536000", upsert: false });
       if (up) throw new Error(up.message);
-      onChange(path);
-      onFocus(NO_FOCUS); // a new photo starts centred…
-      onSize?.(img.width, img.height);
+      // A new photo starts centred (with its size, for the hero's "Whole photo")…
+      onPick({ photo: path, focus: NO_FOCUS, w: img.width, h: img.height });
       setAdjusting(true); // …and opens Adjust right away
     } catch (e) {
       setError(e instanceof ImageError ? e.message : t.backoffice.settings.image.uploadFailed);
@@ -144,7 +143,7 @@ function PhotoField({
               <button type="button" className={secondaryButton} onClick={() => setAdjusting(true)}>{sp.adjust}</button>
             )}
             {url && (
-              <button type="button" className={dangerButton} onClick={() => onChange(null)}>{sp.removePhoto}</button>
+              <button type="button" className={dangerButton} onClick={() => onPick({ photo: null, focus: NO_FOCUS, w: null, h: null })}>{sp.removePhoto}</button>
             )}
           </div>
         )}
@@ -161,7 +160,7 @@ function PhotoField({
           saving={false}
           onCancel={() => setAdjusting(false)}
           onSave={(f) => {
-            onFocus(f); // saved with the page (Save button)
+            onPick({ photo: value, focus: f }); // saved with the page (Save button)
             setAdjusting(false);
           }}
         />
@@ -300,14 +299,14 @@ function HighlightsForm({ content: c, set, ctx }: Props<"highlights">) {
       {c.auto_new && (
         <div className="border-s-4 border-bo-border ps-3">
           <span className="text-sm font-semibold">{sp.autoCover}</span>
-          <PhotoField value={c.new_photo} onChange={(new_photo) => set({ ...c, new_photo })} focus={c.new_photo_focus} onFocus={(new_photo_focus) => set({ ...c, new_photo_focus })} frames={FRAMES.circle} ctx={ctx} />
+          <PhotoField value={c.new_photo} focus={c.new_photo_focus} onPick={(x) => set({ ...c, new_photo: x.photo, new_photo_focus: x.focus })} frames={FRAMES.circle} ctx={ctx} />
         </div>
       )}
       <Toggle label={sp.autoSale} checked={c.auto_sale} onChange={(v) => set({ ...c, auto_sale: v })} />
       {c.auto_sale && (
         <div className="border-s-4 border-bo-border ps-3">
           <span className="text-sm font-semibold">{sp.autoCover}</span>
-          <PhotoField value={c.sale_photo} onChange={(sale_photo) => set({ ...c, sale_photo })} focus={c.sale_photo_focus} onFocus={(sale_photo_focus) => set({ ...c, sale_photo_focus })} frames={FRAMES.circle} ctx={ctx} />
+          <PhotoField value={c.sale_photo} focus={c.sale_photo_focus} onPick={(x) => set({ ...c, sale_photo: x.photo, sale_photo_focus: x.focus })} frames={FRAMES.circle} ctx={ctx} />
         </div>
       )}
     </div>
@@ -315,7 +314,7 @@ function HighlightsForm({ content: c, set, ctx }: Props<"highlights">) {
       render={(x, s) => (
         <>
           <LText label={fl.circleTitle} value={x.title} max={LIMITS.highlightTitle} onChange={(title) => s({ ...x, title })} />
-          <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} focus={x.photo_focus} onFocus={(photo_focus) => s({ ...x, photo_focus })} frames={FRAMES.circle} ctx={ctx} />
+          <PhotoField value={x.photo} focus={x.photo_focus} onPick={(p) => s({ ...x, photo: p.photo, photo_focus: p.focus })} frames={FRAMES.circle} ctx={ctx} />
           <TargetPicker label={fl.opens} value={x.target} onChange={(target) => s({ ...x, target })} ctx={ctx} />
         </>
       )} />
@@ -353,6 +352,7 @@ function HeroForm({ content: c, set, ctx }: Props<"hero">) {
   const first = c.slides.find((x) => !!x.photo) ?? null;
   const preview = heroFrames(c.phone_shape, first);
   const firstUrl = shopAssetUrl(first?.photo ?? null);
+  const photoCount = c.slides.filter((x) => !!x.photo).length;
   return (
     <>
       <p className="text-sm text-bo-muted">{sp.heroSlidesHint}</p>
@@ -365,16 +365,26 @@ function HeroForm({ content: c, set, ctx }: Props<"hero">) {
           <PhotoField
             label={fill(sp.heroSlide, { n: i + 1 })}
             value={x.photo}
-            onChange={(photo) => s({ ...x, photo, ...(photo ? {} : { w: null, h: null }) })}
             focus={x.photo_focus}
-            onFocus={(photo_focus) => s({ ...x, photo_focus })}
-            onSize={(w, h) => s({ ...x, w, h })}
+            onPick={(p) => s({ ...x, photo: p.photo, photo_focus: p.focus, w: p.w === undefined ? x.w : p.w, h: p.h === undefined ? x.h : p.h })}
             frames={heroFrames(c.phone_shape, x)}
             ctx={ctx}
           />
         )}
       />
       <VideoField value={c.video} onChange={(video) => set({ ...c, video })} ctx={ctx} />
+      {c.video && (
+        // Where the video plays among the photos (it's its own slide).
+        <Select
+          label={sp.videoSlide}
+          value={String(Math.min(c.video_slide, photoCount + 1))}
+          onChange={(v) => set({ ...c, video_slide: Number(v) })}
+          options={Array.from({ length: photoCount + 1 }, (_, i) => ({
+            value: String(i + 1),
+            label: i === 0 ? fill(sp.videoSlideFirst, { n: 1 }) : i === photoCount ? fill(sp.videoSlideLast, { n: i + 1 }) : fill(sp.videoSlideN, { n: i + 1 }),
+          }))}
+        />
+      )}
       <Choice
         label={sp.phoneShape}
         value={c.phone_shape}
@@ -412,7 +422,7 @@ function TilesForm({ content: c, set, ctx }: Props<"category_tiles">) {
         render={(x, s) => (
           <>
             <LText label={fl.tileLabel} value={x.label} max={LIMITS.tileLabel} onChange={(label) => s({ ...x, label })} />
-            <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} focus={x.photo_focus} onFocus={(photo_focus) => s({ ...x, photo_focus })} frames={FRAMES.tile} ctx={ctx} />
+            <PhotoField value={x.photo} focus={x.photo_focus} onPick={(p) => s({ ...x, photo: p.photo, photo_focus: p.focus })} frames={FRAMES.tile} ctx={ctx} />
             <TargetPicker label={fl.opens} value={x.target} onChange={(target) => s({ ...x, target })} ctx={ctx} />
           </>
         )} />
@@ -466,7 +476,7 @@ function LookbookForm({ content: c, set, ctx }: Props<"lookbook">) {
       <ListEditor items={c.items} max={LIMITS.lookbook} onChange={(items) => set({ ...c, items })} make={() => ({ title: null, photo: null, photo_focus: NO_FOCUS, target: NONE })}
         render={(x, s) => (
           <>
-            <PhotoField value={x.photo} onChange={(photo) => s({ ...x, photo })} focus={x.photo_focus} onFocus={(photo_focus) => s({ ...x, photo_focus })} frames={FRAMES.look} ctx={ctx} />
+            <PhotoField value={x.photo} focus={x.photo_focus} onPick={(p) => s({ ...x, photo: p.photo, photo_focus: p.focus })} frames={FRAMES.look} ctx={ctx} />
             <LText label={fl.photoTitle} value={x.title} max={LIMITS.lookbookTitle} onChange={(title) => s({ ...x, title })} />
             <TargetPicker label={fl.opens} value={x.target} onChange={(target) => s({ ...x, target })} ctx={ctx} />
           </>
@@ -479,7 +489,7 @@ function PromoForm({ content: c, set, ctx }: Props<"promo_banner">) {
   return (
     <>
       <LText label={fl.promoText} value={c.text} max={LIMITS.promo} onChange={(text) => set({ ...c, text })} multiline />
-      <PhotoField value={c.photo} onChange={(photo) => set({ ...c, photo })} focus={c.photo_focus} onFocus={(photo_focus) => set({ ...c, photo_focus })} frames={FRAMES.wide} ctx={ctx} />
+      <PhotoField value={c.photo} focus={c.photo_focus} onPick={(p) => set({ ...c, photo: p.photo, photo_focus: p.focus })} frames={FRAMES.wide} ctx={ctx} />
       <LText label={fl.button} value={c.button} max={LIMITS.button} onChange={(button) => set({ ...c, button })} />
       <TargetPicker label={fl.buttonOpens} value={c.target} onChange={(target) => set({ ...c, target })} ctx={ctx} />
     </>

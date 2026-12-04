@@ -62,7 +62,8 @@ export type SectionContent = {
     sale_photo: string | null;
     sale_photo_focus: Focus;
   };
-  hero: { slides: HeroSlide[]; video: string | null; label: L; headline: L; button: L; target: LinkTarget; phone_shape: PhoneShape };
+  /** video_slide: where the video plays in the slideshow (1 = first); photo 1 is its cover while it loads. */
+  hero: { slides: HeroSlide[]; video: string | null; video_slide: number; label: L; headline: L; button: L; target: LinkTarget; phone_shape: PhoneShape };
   category_tiles: { title: L; tiles: { label: L; photo: string | null; photo_focus: Focus; target: LinkTarget }[] };
   product_row: {
     title: L;
@@ -156,7 +157,7 @@ export function emptyContent<T extends SectionType>(type: T): SectionContent[T] 
   const c: { [K in SectionType]: SectionContent[K] } = {
     announcement: { texts: [], speed: "normal" },
     highlights: { items: [], auto_new: true, auto_sale: true, new_photo: null, new_photo_focus: NO_FOCUS, sale_photo: null, sale_photo_focus: NO_FOCUS },
-    hero: { slides: [], video: null, label: null, headline: null, button: null, target: NONE, phone_shape: "tall" },
+    hero: { slides: [], video: null, video_slide: 1, label: null, headline: null, button: null, target: NONE, phone_shape: "tall" },
     category_tiles: { title: null, tiles: [] },
     product_row: { title: null, source: "new", collection: null, product_ids: [], count: 8, layout: "scroll", autoplay: true },
     lookbook: { title: null, items: [] },
@@ -270,7 +271,8 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
         return { photo: str(s.photo), photo_focus: readFocus(s.photo_focus), w: size(s.w), h: size(s.h) };
       });
       if (slides.length === 0 && str(o.photo)) slides.push({ photo: str(o.photo), photo_focus: readFocus(o.photo_focus), w: null, h: null });
-      return { slides, video: str(o.video), label: loc(o.label), headline: loc(o.headline), button: loc(o.button), target: target(o.target), phone_shape: oneOf(o.phone_shape, PHONE_SHAPES, "tall") };
+      const videoSlide = typeof o.video_slide === "number" && Number.isInteger(o.video_slide) ? Math.min(LIMITS.heroSlides + 1, Math.max(1, o.video_slide)) : 1;
+      return { slides, video: str(o.video), video_slide: videoSlide, label: loc(o.label), headline: loc(o.headline), button: loc(o.button), target: target(o.target), phone_shape: oneOf(o.phone_shape, PHONE_SHAPES, "tall") };
     },
     category_tiles: () => ({ title: loc(o.title), tiles: arr(o.tiles).map((i) => ({ label: loc(obj(i).label), photo: str(obj(i).photo), photo_focus: readFocus(obj(i).photo_focus), target: target(obj(i).target) })) }),
     product_row: () => ({

@@ -30,13 +30,19 @@ export const HERO_VIDEO_SLIDE_MS = 10000; // the video slide
 export const nextSlide = (i: number, n: number) => (n <= 0 ? 0 : ((i % n) + n) % n);
 
 /**
- * What the slideshow shows, in order: the video first (its cover = the
- * first photo), then the other photos — or just the photos. Slides
- * without a photo are skipped. Max 5 photos.
+ * What the slideshow shows, in order: the photos (max 5, empty slides
+ * skipped), with the video as its OWN slide at the owner's place
+ * (videoSlide: 1 = first; past the end = last). The video slide shows
+ * photo 1 as its cover while the video loads (and for reduced motion).
  */
-export function heroSlides(slides: HeroSlide[], video: string | null): { photo: string; focus: Focus; video: string | null }[] {
+export function heroSlides(slides: HeroSlide[], video: string | null, videoSlide = 1): { photo: string; focus: Focus; video: string | null }[] {
   const photos = slides.filter((s): s is HeroSlide & { photo: string } => !!s.photo).slice(0, 5);
-  return photos.map((s, i) => ({ photo: s.photo, focus: s.photo_focus, video: i === 0 ? video : null }));
+  const out = photos.map((s) => ({ photo: s.photo, focus: s.photo_focus, video: null as string | null }));
+  if (video && photos.length) {
+    const at = Math.min(Math.max(1, Math.floor(videoSlide)), out.length + 1) - 1;
+    out.splice(at, 0, { photo: photos[0].photo, focus: photos[0].photo_focus, video });
+  }
+  return out;
 }
 
 /**

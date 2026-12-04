@@ -139,7 +139,7 @@ function Hero({ s, ctx }: { s: Section<"hero">; ctx: PageCtx }) {
   const frame = ctx.theme === "pulse" ? "border border-sf-accent shadow-[0_0_40px_-12px_var(--sf-accent)]" : ctx.theme === "bloom" ? "border-2 border-sf-text shadow-[6px_6px_0_0_var(--sf-text)]" : "";
   // Phones: the owner's "Phone shape". Tablets 16:9, computers the wide 70vh frame.
   const shape = phoneShape(c.phone_shape, c.slides.find((x) => !!x.photo) ?? null);
-  const slides = heroSlides(c.slides, c.video).map((x) => ({ src: photoOf(x.photo), focus: x.focus, video: x.video ? mediaUrl(x.video) : null }));
+  const slides = heroSlides(c.slides, c.video, c.video_slide).map((x) => ({ src: photoOf(x.photo), focus: x.focus, video: x.video ? mediaUrl(x.video) : null }));
   return (
     <Wrap>
       <HeroSlideshow

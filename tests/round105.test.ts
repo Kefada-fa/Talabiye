@@ -178,9 +178,15 @@ test("hero: an older single photo becomes slide 1; at most 5 photos", () => {
   assert.ok(checkSection(six).length > 0, "6 photos refused");
 });
 
-test("slideshow: video first (photo 1 is its cover), empty slides skipped, loops", () => {
-  const s = heroSlides([slide("a"), slide(null), slide("b"), slide("c")], "v.mp4");
-  assert.deepEqual(s.map((x) => [x.photo, x.video]), [["a", "v.mp4"], ["b", null], ["c", null]]);
+test("slideshow: video is its own slide at the chosen place (photo 1 = cover), empty slides skipped, loops", () => {
+  const ps = [slide("a"), slide(null), slide("b"), slide("c")];
+  const pairs = (n?: number) => heroSlides(ps, "v.mp4", n).map((x) => [x.photo, x.video]);
+  assert.deepEqual(pairs(), [["a", "v.mp4"], ["a", null], ["b", null], ["c", null]], "default = first");
+  assert.deepEqual(pairs(3), [["a", null], ["b", null], ["a", "v.mp4"], ["c", null]], "slide 3");
+  assert.deepEqual(pairs(9), [["a", null], ["b", null], ["c", null], ["a", "v.mp4"]], "past the end = last");
+  assert.deepEqual(pairs(0)[0], ["a", "v.mp4"], "below 1 = first");
+  assert.deepEqual(heroSlides([], "v.mp4"), [], "no photo = no video slide");
+  assert.equal(normalizeContent("hero", { video_slide: 42 }).video_slide, 6, "kept within 1–6");
   assert.deepEqual(heroSlides([slide("a")], null).map((x) => x.video), [null]);
   assert.equal(heroSlides(Array.from({ length: 7 }, (_, i) => slide(`p${i}`)), null).length, 5);
   assert.equal(nextSlide(3, 3), 0, "after the last → first");
