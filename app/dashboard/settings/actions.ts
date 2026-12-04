@@ -1,5 +1,7 @@
 "use server";
 
+import { linkBioProblems, readLinkBio } from "@/lib/storefront/link-bio";
+import { cleanSizeGuide, readSizeGuide, sizeGuideProblems } from "@/lib/storefront/size-guide";
 import { readFocus } from "@/lib/storefront/section-types";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
@@ -208,6 +210,47 @@ export async function saveImageFocusAction(kind: "logo" | "about", focus: unknow
   const f = readFocus(focus); // numbers only, kept in range
   const field = kind === "logo" ? "logo_focus" : "about_photo_focus";
   const { data, error } = await owner.supabase.from("shops").update({ [field]: f }).eq("id", owner.shopId).select("id");
+  if (error) return dbError(error);
+  if (!data || data.length === 0) return NOT_OWNER;
+  refresh();
+  return { ok: true };
+}
+
+/** A collection's size guide (owners; Settings → Lists). Items of the
+ *  collection show it unless they have their own. */
+export async function setCollectionGuideAction(labelId: string, raw: unknown): Promise<SaveResult> {
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  if (typeof labelId !== "string" || !/^[0-9a-f-]{36}$/i.test(labelId)) return { ok: false, error: s.errors.generic };
+  const { data: label } = await owner.supabase
+    .from("shop_catalog_labels")
+    .select("id, kind, size_guide")
+    .eq("id", labelId)
+    .eq("shop_id", owner.shopId)
+    .maybeSingle();
+  if (!label || label.kind !== "collection") return { ok: false, error: s.errors.generic };
+  const guide = cleanSizeGuide(readSizeGuide(raw));
+  const problem = sizeGuideProblems(guide, owner.shopId)[0];
+  if (problem) return { ok: false, error: problem };
+  const { data, error } = await owner.supabase.from("shop_catalog_labels").update({ size_guide: guide }).eq("id", labelId).select("id");
+  if (error) return dbError(error);
+  if (!data || data.length === 0) return NOT_OWNER;
+  const old = readSizeGuide(label.size_guide);
+  if (old?.kind === "photo" && old.photo !== (guide?.kind === "photo" ? guide.photo : null) && old.photo.startsWith(`${owner.shopId}/sizeguide-`)) {
+    await owner.supabase.storage.from(SHOP_ASSETS_BUCKET).remove([old.photo]);
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Settings → Shop info → Link in bio (owners). */
+export async function saveLinkBioAction(raw: unknown): Promise<SaveResult> {
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  const bio = readLinkBio(raw);
+  const problems = linkBioProblems(bio, s.linkBio.errors);
+  if (problems.length) return { ok: false, error: problems.join(" ") };
+  const { data, error } = await owner.supabase.from("shops").update({ link_bio: bio }).eq("id", owner.shopId).select("id");
   if (error) return dbError(error);
   if (!data || data.length === 0) return NOT_OWNER;
   refresh();

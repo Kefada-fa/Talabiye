@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
-import { getProduct, getProducts, getShopBySlug, getShopReviews } from "@/lib/storefront/data";
+import { getCollectionGuides, getProduct, getProducts, getShopBySlug, getShopReviews } from "@/lib/storefront/data";
+import { guideFor, guideOption } from "@/lib/storefront/size-guide";
+import { photoUrl, shopAssetUrl } from "@/lib/storefront/photos";
 import { getShopView } from "@/lib/storefront/shop-view";
 import { SKINS } from "@/lib/storefront/skins";
 import { productText, ratings, relatedProducts, txt, type Reader } from "@/lib/storefront/view";
@@ -64,7 +66,17 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
   const { shop, theme, reader } = view;
   const product = await getProduct(shop.id, productId);
   if (!product) notFound();
-  const [all, reviews] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id)]);
+  const [all, reviews, guides] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id), getCollectionGuides(shop.id)]);
+  // Size guide: the item's own, else its collection's — next to the option it names.
+  const guide = guideFor(product.sizeGuide, product.collection, guides);
+  const sizeGuide = guide
+    ? {
+        guide,
+        option: guideOption(guide, product.optionTypes.map((o) => o.name)),
+        // An item's guide photo is in the item's folder; a collection's in the shop's.
+        photoUrl: guide.kind === "photo" ? (guide.photo.split("/").length === 3 ? photoUrl(guide.photo) : shopAssetUrl(guide.photo)) : null,
+      }
+    : null;
 
   const name = productText(product, "name", reader);
   const rating = ratings(reviews);
@@ -87,6 +99,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
         theme={theme}
         lowStockAt={shop.lowStockAt}
         maxPieces={shop.maxPieces}
+        sizeGuide={sizeGuide}
         lbpRate={shop.lbpRate}
         currency={view.currency}
         rating={rating.get(product.id) ?? null}

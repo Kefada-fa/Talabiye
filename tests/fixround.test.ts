@@ -102,7 +102,7 @@ test("hours: form checks and reading saved data", () => {
 // -------------------------------------------------------------- filters
 const prod = (over: Partial<StoreProduct>): StoreProduct => ({
   id: Math.random().toString(16).slice(2), name: "x", description: null, price: 20, salePrice: null, saleEndsAt: null,
-  photos: [], photoFocus: [], code: null, brand: null, weight: null, expiryDate: null, stock: null,
+  photos: [], photoFocus: [], code: null, brand: null, weight: null, expiryDate: null, stock: null, sizeGuide: null,
   optionTypes: [], variants: [], collection: null, categories: [], createdAt: "2026-01-01T00:00:00Z",
   newMode: "auto", isNew: false, translations: null, details: [], inTheBox: [], badge: null,
   related: { mode: "none", ids: [] }, video: null, ...over,

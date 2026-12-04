@@ -9,6 +9,8 @@ import { getBuyers, getInventory, getOrderedValueIds, getStockHistory } from "@/
 import type { InvItem } from "@/lib/inventory/types";
 import { ItemEditor } from "@/components/backoffice/inventory/item-editor";
 import { StockHistory, WhoBought } from "@/components/backoffice/inventory/item-extras";
+import { ItemSizeGuide } from "@/components/backoffice/inventory/item-size-guide";
+import { readSizeGuide } from "@/lib/storefront/size-guide";
 
 const f = t.backoffice.inventory.form;
 
@@ -52,10 +54,11 @@ async function ItemLoader({
   const item = data.items.find((it) => it.id === id);
   if (!item) notFound();
 
-  const [buyers, history, orderedValueIds] = await Promise.all([
+  const [buyers, history, orderedValueIds, guideRow] = await Promise.all([
     getBuyers(item.id),
     getStockHistory(item.id, ctx.user.id),
     getOrderedValueIds(item.id),
+    (await createClient()).from("products").select("size_guide").eq("id", item.id).maybeSingle(),
   ]);
   const orderCount = new Set(buyers.map((b) => b.orderId)).size;
 
@@ -71,6 +74,12 @@ async function ItemLoader({
         duplicated={false}
         flash={typeof sp.saved === "string" ? f.saved : null}
         warning={sp.photos === "failed" ? f.photosUploadFailed : null}
+      />
+      <ItemSizeGuide
+        shopId={ctx.current.id}
+        productId={item.id}
+        initial={readSizeGuide((guideRow.data as { size_guide?: unknown } | null)?.size_guide)}
+        options={item.types.map((x) => x.name).filter(Boolean)}
       />
       <WhoBought buyers={buyers} />
       <StockHistory changes={history} />

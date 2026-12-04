@@ -1,3 +1,5 @@
+import type { LinkBio } from "@/lib/storefront/link-bio";
+import type { SizeGuide } from "@/lib/storefront/size-guide";
 import type { PhotoFocus } from "@/components/photo/focused-photo";
 import type { Lang, Localized, Translations } from "@/lib/i18n/owner-text";
 import type { ThemeId } from "@/lib/storefront/themes";
@@ -18,6 +20,7 @@ export type StoreShop = {
   description: string | null;
   logoUrl: string | null;
   logoFocus: PhotoFocus; // the owner's "Adjust" of the logo (round frame)
+  linkBio: LinkBio; // <shop>/links (null in the database = automatic buttons)
   whatsappNumber: string | null;
   deliveryOn: boolean;
   pickupOn: boolean; // off by default: delivery-only shops
@@ -127,6 +130,7 @@ export type StoreProduct = {
   inTheBox: Localized[];
   badge: { type: "new" | "bestseller" | "custom"; text: Localized | null } | null;
   related: { mode: "none" | "collection" | "picked"; ids: string[] };
+  sizeGuide: SizeGuide | null; // the item's own (else its collection's: getCollectionGuides)
   video: StoreVideo | null;
 };
 

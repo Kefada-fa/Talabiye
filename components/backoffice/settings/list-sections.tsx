@@ -1,10 +1,13 @@
 "use client";
 
+import { SizeGuideEditor } from "@/components/backoffice/size-guide-editor";
+import { shopAssetUrl } from "@/lib/storefront/photos";
 import { useState, useTransition } from "react";
 import {
   addLabelAction,
   deleteLabelAction,
   renameLabelAction,
+  setCollectionGuideAction,
   reorderLabelsAction,
   savePresetsAction,
 } from "@/app/dashboard/settings/actions";
@@ -59,6 +62,7 @@ export function CatalogListsSection({ settings }: { settings: ShopSettings }) {
           labels={settings.labels.filter((x) => x.kind === "collection")}
           pending={pending}
           run={run}
+          shopId={settings.shopId}
         />
         <LabelList
           kind="category"
@@ -80,7 +84,9 @@ function LabelList({
   labels,
   pending,
   run,
+  shopId,
 }: {
+  shopId?: string; // collections: size guides (shop folder)
   kind: "collection" | "category";
   title: string;
   hint: string;
@@ -93,6 +99,7 @@ function LabelList({
   const [draft, setDraft] = useState("");
   const [draftError, setDraftError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string; error: string | null } | null>(null);
+  const [guideOpen, setGuideOpen] = useState<string | null>(null);
 
   function add() {
     const problem = validateLabelName(draft, labels.map((x) => x.name));
@@ -171,9 +178,31 @@ function LabelList({
                       <button type="button" className={iconButton} aria-label={fill(l.moveUp, { name: label.name })} disabled={pending || i === 0} onClick={() => reorder(i, -1)}>↑</button>
                       <button type="button" className={iconButton} aria-label={fill(l.moveDown, { name: label.name })} disabled={pending || i === labels.length - 1} onClick={() => reorder(i, 1)}>↓</button>
                       <button type="button" className={secondaryButton} disabled={pending} onClick={() => setEditing({ id: label.id, name: label.name, error: null })}>{l.rename}</button>
+                      {kind === "collection" && shopId && (
+                        <button type="button" className={secondaryButton} aria-expanded={guideOpen === label.id} onClick={() => setGuideOpen(guideOpen === label.id ? null : label.id)}>
+                          {t.backoffice.sizeGuide.edit}{label.sizeGuide ? " ✓" : ""}
+                        </button>
+                      )}
                       <button type="button" className={dangerButton} disabled={pending} onClick={() => remove(label)}>{l.delete}</button>
                     </div>
                   )}
+                </div>
+              )}
+              {kind === "collection" && shopId && guideOpen === label.id && (
+                <div className="border-t border-bo-border pt-3 pe-2">
+                  <SizeGuideEditor
+                    initial={label.sizeGuide}
+                    options={null}
+                    folder={shopId}
+                    bucket="shop-assets"
+                    photoUrl={(path) => shopAssetUrl(path)}
+                    hint={t.backoffice.sizeGuide.collectionHint}
+                    readOnly={readOnly}
+                    onSave={async (guide) => {
+                      const r = await setCollectionGuideAction(label.id, guide);
+                      return r.ok ? { ok: true } : { ok: false, error: r.error || t.backoffice.sizeGuide.errors.generic };
+                    }}
+                  />
                 </div>
               )}
             </li>

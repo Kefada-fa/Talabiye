@@ -1,3 +1,5 @@
+import type { LinkBio } from "@/lib/storefront/link-bio";
+import type { SizeGuide } from "@/lib/storefront/size-guide";
 import type { Focus } from "@/lib/storefront/section-types";
 // Shape of everything the Settings page shows. Safe for client code.
 import type { Lang, Localized } from "@/lib/i18n/owner-text";
@@ -13,6 +15,7 @@ export type CatalogLabel = {
   name: string;
   position: number;
   products: number; // how many products use it
+  sizeGuide: SizeGuide | null; // collections only (Settings → Lists)
 };
 
 export type OptionPreset = { name: string; values: string[] };
@@ -43,6 +46,7 @@ export type ShopSettings = {
   logoPath: string | null;
   logoUrl: string | null;
   logoFocus: Focus; // "Adjust" of the logo (round)
+  linkBio: LinkBio; // Settings → Shop info → Link in bio
   // link preview
   description: string | null;
   shareImagePath: string | null;

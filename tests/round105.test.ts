@@ -204,3 +204,66 @@ test("every section photo keeps its position", () => {
   assert.deepEqual(circles.new_photo_focus, { x: 1, y: 2, zoom: 1.5 });
   assert.deepEqual(normalizeContent("promo_banner", {}).photo_focus, { x: 50, y: 50, zoom: 1 });
 });
+
+// ------------------------------------------------------------ size guide (#11)
+import { cleanSizeGuide, guideFor, guideOption, guideTitle, readSizeGuide, sizeGuideProblems, type SizeGuide } from "../lib/storefront/size-guide";
+
+test("size guide: read safely, empty rows / columns dropped when saving", () => {
+  assert.equal(readSizeGuide(null), null);
+  assert.equal(readSizeGuide({ kind: "photo" }), null, "a photo guide needs a photo");
+  const g = readSizeGuide({ kind: "table", option: " Size ", rows: [["Size", "Chest", ""], ["S", "60", ""], ["", "", ""]], note: "" });
+  assert.deepEqual(cleanSizeGuide(g), { kind: "table", option: "Size", rows: [["Size", "Chest"], ["S", "60"]], note: null });
+  assert.equal(cleanSizeGuide({ kind: "table", option: null, rows: [["", ""]], note: null }), null, "nothing typed = no guide");
+});
+
+test("size guide: limits, plain text, photos only from its own folder", () => {
+  const folder = "11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222";
+  const ok: SizeGuide = { kind: "photo", option: null, photo: `${folder}/sizeguide-abc.webp`, note: null };
+  assert.deepEqual(sizeGuideProblems(ok, folder), []);
+  assert.ok(sizeGuideProblems({ ...ok, photo: "99999999-9999-4999-8999-999999999999/x/sizeguide-abc.webp" }, folder).length > 0);
+  assert.ok(sizeGuideProblems({ kind: "table", option: null, rows: [["<b>x</b>"]], note: null }, folder).length > 0);
+  assert.ok(sizeGuideProblems({ kind: "table", option: null, rows: Array.from({ length: 13 }, () => ["x"]), note: null }, folder).length > 0);
+});
+
+test("size guide: the item's own wins, else its collection's; next to the option it names", () => {
+  const own: SizeGuide = { kind: "table", option: null, rows: [["a"]], note: null };
+  const col: SizeGuide = { kind: "table", option: "ring size", rows: [["b"]], note: null };
+  const byCol = new Map([["rings", col]]);
+  assert.equal(guideFor(own, "Rings", byCol), own);
+  assert.equal(guideFor(null, "Rings", byCol), col, "collection names in any letter case");
+  assert.equal(guideFor(null, null, byCol), null);
+  assert.equal(guideOption(col, ["Metal", "Ring size"]), "Ring size", "the option it names (any case)");
+  assert.equal(guideOption(own, ["Flavor"]), "Flavor", "else the first option");
+  assert.equal(guideOption(own, []), null, "no options");
+  assert.equal(guideTitle("Ring size"), "Ring size guide", "uses the option's own name");
+  assert.equal(guideTitle(null), "Size guide");
+});
+
+// ------------------------------------------------------------ link in bio (#12)
+import { bioButtonUsable, DEFAULT_BIO, linkBioProblems, readLinkBio } from "../lib/storefront/link-bio";
+
+const MSG = { tooMany: "many", customLabel: "label", customTarget: "target", label: "text", link: "https" };
+
+test("Link in bio: nothing saved = automatic buttons; unknown kinds dropped", () => {
+  assert.equal(readLinkBio(null), DEFAULT_BIO);
+  const bio = readLinkBio({ on: true, buttons: [{ kind: "shop" }, { kind: "evil" }, { kind: "custom", label: { en: "Eid" }, target: { to: "collection", collection: "Eid" } }] });
+  assert.deepEqual(bio.buttons.map((b) => b.kind), ["shop", "custom"]);
+  assert.equal(readLinkBio({ on: false, buttons: [] }).on, false);
+});
+
+test("Link in bio: buttons with nowhere to go are skipped", () => {
+  const shop = { whatsappNumber: null, instagram: "x", tiktok: null, facebook: null, hasNew: false, hasSale: true };
+  assert.equal(bioButtonUsable({ kind: "whatsapp", label: null }, shop), false);
+  assert.equal(bioButtonUsable({ kind: "instagram", label: null }, shop), true);
+  assert.equal(bioButtonUsable({ kind: "new", label: null }, shop), false);
+  assert.equal(bioButtonUsable({ kind: "sale", label: null }, shop), true);
+  assert.equal(bioButtonUsable({ kind: "custom", label: { en: "x" }, target: { to: "none" } }, shop), false);
+});
+
+test("Link in bio: limits, custom buttons need a text + a place, https only", () => {
+  const custom = (target: object, label: object | null = { en: "Go" }) => ({ kind: "custom" as const, label, target });
+  assert.deepEqual(linkBioProblems({ on: true, buttons: [custom({ to: "page", page: "sale" })] as never }, MSG), []);
+  assert.deepEqual(linkBioProblems({ on: true, buttons: [custom({ to: "page", page: "sale" }, null)] as never }, MSG), ["label"]);
+  assert.deepEqual(linkBioProblems({ on: true, buttons: [custom({ to: "link", link: "http://x.com" })] as never }, MSG), ["https"]);
+  assert.deepEqual(linkBioProblems({ on: true, buttons: Array.from({ length: 7 }, () => custom({ to: "page", page: "home" })) as never }, MSG), ["many"]);
+});

@@ -13,6 +13,7 @@ import { CatalogListsSection, PresetsSection } from "./list-sections";
 import { DepositsSection, InvoicesSection, NotificationsSection, TemplatesSection } from "./order-sections";
 import { CheckoutOptionsSection, ShopInfoSection } from "./info-sections";
 import { ProfileSection } from "./profile-section";
+import { LinkBioSection } from "./link-bio-section";
 import {
   DeliverySection,
   LinkPreviewSection,
@@ -24,6 +25,16 @@ import {
 
 const s = t.backoffice.settings;
 
+/** Shop info + its "Link in bio" card (custom buttons can open an item). */
+function ShopInfoPage({ settings, design }: { settings: ShopSettings; design?: DesignData }) {
+  return (
+    <>
+      <ShopInfoSection settings={settings} />
+      <LinkBioSection settings={settings} products={(design?.products ?? []).map((p) => ({ id: p.id, name: p.name }))} />
+    </>
+  );
+}
+
 const VIEWS: Record<Exclude<SettingsSectionSlug, "account">, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
   theme: ThemeSection,
   "page-sections": PageSectionsEditor,
@@ -34,7 +45,7 @@ const VIEWS: Record<Exclude<SettingsSectionSlug, "account">, React.ComponentType
   delivery: DeliverySection,
   "product-page": ProductPageSection,
   "checkout-options": CheckoutOptionsSection,
-  "shop-info": ShopInfoSection,
+  "shop-info": ShopInfoPage,
   policy: PolicySection,
   reviews: ReviewsSection,
   deposits: DepositsSection,

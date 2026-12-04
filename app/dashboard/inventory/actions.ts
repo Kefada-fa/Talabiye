@@ -1,5 +1,6 @@
 "use server";
 
+import { cleanSizeGuide, readSizeGuide, sizeGuideProblems } from "@/lib/storefront/size-guide";
 import { refresh } from "next/cache";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
@@ -80,6 +81,28 @@ export async function saveItemAction(
   }
   refresh();
   return { ok: true, productId: r.product_id, valueIds: r.value_ids ?? {} };
+}
+
+// ------------------------------------------------------------ size guide
+/** The item's own size guide (members, like the rest of the item). null = none
+ *  (the item then shows its collection's guide, if any). */
+export async function setItemSizeGuideAction(productId: string, raw: unknown): Promise<ActionResult> {
+  const m = await requireMember();
+  if (!m || !(await ownProduct(m, productId))) return fail(f.errors.notFound);
+  const guide = cleanSizeGuide(readSizeGuide(raw));
+  const folder = `${m.shopId}/${productId}`;
+  const problem = sizeGuideProblems(guide, folder)[0];
+  if (problem) return fail(problem);
+  const { data: before } = await m.supabase.from("products").select("size_guide").eq("id", productId).maybeSingle();
+  const { error } = await m.supabase.from("products").update({ size_guide: guide }).eq("id", productId);
+  if (error) return dbError(error);
+  // A replaced / removed guide photo is deleted (it's only used here).
+  const old = readSizeGuide((before as { size_guide?: unknown } | null)?.size_guide);
+  if (old?.kind === "photo" && old.photo !== (guide?.kind === "photo" ? guide.photo : null) && old.photo.startsWith(`${folder}/sizeguide-`)) {
+    await m.supabase.storage.from("product-photos").remove([old.photo]);
+  }
+  refresh();
+  return { ok: true };
 }
 
 // ------------------------------------------------------------ visibility

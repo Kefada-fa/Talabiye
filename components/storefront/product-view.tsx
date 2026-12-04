@@ -21,6 +21,8 @@ import { MAX_CART_LINES, type StoreOptionType, type StoreProduct } from "@/lib/s
 import { lbpAmount, videoEmbed } from "@/lib/storefront/view";
 import type { Currency } from "@/lib/storefront/currency";
 import { CurrencySwitch } from "./currency-switch";
+import { SizeGuideLink } from "./size-guide-sheet";
+import type { SizeGuide } from "@/lib/storefront/size-guide";
 import { PhotoViewer } from "@/components/photo/photo-viewer";
 import { flyToCart } from "@/lib/cart/ui";
 import { ShopImage } from "./shop-image";
@@ -45,6 +47,7 @@ export function ProductView({
   theme,
   lowStockAt,
   maxPieces,
+  sizeGuide,
   lbpRate,
   currency,
   rating,
@@ -57,6 +60,8 @@ export function ProductView({
   theme: ThemeId;
   lowStockAt: number;
   maxPieces: number; // the shop's "max pieces" setting
+  /** The item's size guide (its own or its collection's), next to that option. */
+  sizeGuide?: { guide: SizeGuide; option: string | null; photoUrl: string | null } | null;
   lbpRate: number | null;
   currency: Currency; // price display (USD first; LBP = display only)
   rating: { avg: number; count: number } | null;
@@ -262,15 +267,21 @@ export function ProductView({
           {lbp && <CurrencySwitch cookiePath={shopCookiePath(base)} current={currency} className="basis-full" />}
         </div>
 
+        {/* No options: the guide sits under the price. */}
+        {sizeGuide && types.length === 0 && <SizeGuideLink {...sizeGuide} />}
+
         {types.map((type) => {
           const dots = type.values.some((v) => v.swatch);
           const chosenValue = type.values.find((v) => v.id === chosen[type.id]);
           return (
             <fieldset key={type.id}>
               {/* The seller's own option name ("Colour", "Size"…) + the chosen value. */}
-              <legend className="mb-2 text-sm font-semibold">
-                {type.name}
-                {chosenValue && <span className="font-normal text-sf-muted">: {chosenValue.value}</span>}
+              <legend className="mb-2 flex w-full flex-wrap items-center justify-between gap-x-3 text-sm font-semibold">
+                <span>
+                  {type.name}
+                  {chosenValue && <span className="font-normal text-sf-muted">: {chosenValue.value}</span>}
+                </span>
+                {sizeGuide && sizeGuide.option === type.name && <SizeGuideLink {...sizeGuide} />}
               </legend>
               <div className="flex flex-wrap gap-2">
                 {type.values.map((v) => {

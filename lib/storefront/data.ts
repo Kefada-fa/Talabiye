@@ -14,6 +14,8 @@ import { parseHours } from "./hours";
 import { isShopType } from "./shopTypes";
 import { mediaUrl, photoUrl, shopAssetUrl } from "./photos";
 import { readFocus } from "./section-types";
+import { readSizeGuide, type SizeGuide } from "./size-guide";
+import { readLinkBio } from "./link-bio";
 import type {
   DeliveryArea,
   StoreOptionType,
@@ -53,7 +55,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "theme, theme_settings, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
         "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations, " +
-        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus",
+        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus, link_bio",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -70,6 +72,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     description: (s.description as string | null) ?? null,
     logoUrl: shopAssetUrl(s.logo_path as string | null) ?? ((s.logo_url as string | null) || null),
     logoFocus: readFocus(s.logo_focus),
+    linkBio: readLinkBio(s.link_bio),
     whatsappNumber: (s.whatsapp_number as string | null) ?? null,
     deliveryOn: Boolean(s.delivery_on),
     pickupOn: Boolean(s.pickup_on),
@@ -130,7 +133,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
 const PRODUCT_COLUMNS =
   "id, name, description, price, sale_price, sale_ends_at, image_url, option_label, stock, code, brand, weight, " +
   "expiry_date, created_at, new_mode, collection, categories, translations, details, in_the_box, badge_type, badge_text, " +
-  "related_mode, related_ids, video_kind, video_path, video_url, video_poster, video_position, " +
+  "related_mode, related_ids, size_guide, video_kind, video_path, video_url, video_poster, video_position, " +
   "product_option_types (id, name, position, product_option_values (id, value, position, created_at, swatch, photo_id)), " +
   "product_variants (id, label, stock, price_override, sort_order, created_at, value1_id, value2_id), " +
   "product_photos (id, storage_path, position, created_at, focus_x, focus_y, zoom)";
@@ -160,6 +163,7 @@ type ProductRow = {
   badge_text: Localized | null;
   related_mode: string | null;
   related_ids: string[] | null;
+  size_guide: unknown;
   video_kind: string | null;
   video_path: string | null;
   video_url: string | null;
@@ -291,6 +295,7 @@ function toProduct(row: ProductRow): StoreProduct {
       ids: row.related_ids ?? [],
     },
     video: readVideo(row),
+    sizeGuide: readSizeGuide(row.size_guide),
   };
 }
 
@@ -324,6 +329,22 @@ export const getProducts = cache(async (shopId: string): Promise<StoreProduct[]>
 });
 
 /** One active product of a shop, or null. */
+/** Size guides of the shop's collections (lower-case name → guide). Public: collections are public. */
+export const getCollectionGuides = cache(async (shopId: string): Promise<Map<string, SizeGuide>> => {
+  const { data } = await createPublicClient()
+    .from("shop_catalog_labels")
+    .select("name, size_guide")
+    .eq("shop_id", shopId)
+    .eq("kind", "collection")
+    .not("size_guide", "is", null);
+  const out = new Map<string, SizeGuide>();
+  for (const r of (data ?? []) as { name: string; size_guide: unknown }[]) {
+    const g = readSizeGuide(r.size_guide);
+    if (g) out.set(r.name.toLowerCase(), g);
+  }
+  return out;
+});
+
 export const getProduct = cache(
   async (shopId: string, productId: string): Promise<StoreProduct | null> => {
     if (!UUID_RE.test(productId)) return null;
