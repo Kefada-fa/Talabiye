@@ -321,6 +321,40 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   paths with `shopCookiePath(base)`, full addresses with `shopUrl(slug)`.
   Without NEXT_PUBLIC_ROOT_DOMAIN everything stays at `/<slug>`. localStorage
   is per address: carts saved on the old `/<slug>` address don't move over.
+- **Testing round (10.5, migrations 20261205100000 + 20261205110000):**
+  - Sections "Welcome text" (falls back to the old Shop profile text, can
+    hide) and "All items" (title + items per load 12/24/48, can't hide):
+    ONE of each, never removed/duplicated (`withSingles`, `isSingle`,
+    `canHide`); old saved pages get them (Welcome after the hero, All items
+    after the sections). The home page draws All items where its card is.
+  - Tagline = footer line + every shop page's description
+    (`shopDescription`, layout `generateMetadata`).
+  - Quantity: `maxQuantity(product, variant, maxPieces)` = lowest of the
+    option's stock and the shop's max pieces (99 safety cap,
+    `MAX_QTY_PER_ITEM`); options first ("Choose Size first"); place_order's
+    per-item cap is 99 (max pieces still limits the order).
+  - Links: every link field = "Choose a page" (`LinkPicker`,
+    `lib/storefront/link-picker.ts`). `LinkTarget.to = "page"` (home,
+    items, all, new, sale, about, contact, policy → `pageHref`); custom
+    links https only (older "/…" paths still work, known ones read as
+    pages: `linkTarget`). Footer links store a target. Renaming / deleting
+    a collection or category rewrites section + Link-in-bio links
+    (`private.relabel_shop_links`, owners).
+  - Item lists: Load more (`pageSlice`), `<shop>/items` page.
+  - Photos: every section photo has `photo_focus` next to it (Adjust =
+    `AdjustPhotoDialog` with `frames`), logo/About photo
+    `shops.logo_focus` / `about_photo_focus` (`private.focus_ok`).
+    Hero = `slides` (≤ 5, older `photo` → slide 1) + video (photo 1 = its
+    cover) + `phone_shape` tall/square/whole; `HeroSlideshow` (5 s,
+    pauses, swipe, dots, reduced motion = still); helpers in `lib/storefront/hero.ts`.
+  - Dropdown lists: `.sf-root select option` uses the palette (readable).
+  - Size guide: `products.size_guide` (members) / collection
+    `shop_catalog_labels.size_guide` (owners), table or photo
+    (`lib/storefront/size-guide.ts`, `private.size_guide_ok`); item page
+    link "<Option> guide" (`size-guide-sheet.tsx`).
+  - Link in bio: `<shop>/links`, `shops.link_bio` (owners, null =
+    automatic buttons; `lib/storefront/link-bio.ts`, `private.link_bio_ok`).
+  - Item form: soft hint above 60 characters; edit page title = item name.
 - **Language switcher:** `components/storefront/language-switcher.tsx` —
   round globe button + code (EN / ع / FR) with a menu, on every shop page
   (header: logo + name | language · share · cart) plus a small one in the
@@ -332,7 +366,8 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
 
 - Routes: `/[slug]` (shop + products), `/[slug]/p/[productId]`,
   `/[slug]/cart`, `/[slug]/checkout`, `/[slug]/order/[orderNumber]`,
-  `/[slug]/review/[token]`, `/[slug]/about|contact|policy`, `/[slug]/try/…`
+  `/[slug]/review/[token]`, `/[slug]/about|contact|policy`, `/[slug]/items`,
+  `/[slug]/links`, `/[slug]/try/…`
   (on the subdomain: the same paths without `/[slug]`).
 - **All UI text lives in `lib/i18n/en.ts`** (use `t` and `fill()` from
   `@/lib/i18n`). Arabic (RTL) / French later = new dictionaries with the
