@@ -945,6 +945,7 @@ export const en = {
       linkHint: "A page of your shop (starting with /) or a link starting with https://",
       adjust: "Adjust",
       adjustTitle: "Adjust photo — drag to choose what shows",
+      adjustHint: "Drag the photo and zoom to choose what shows in this shape. The photo itself is not cut.",
       heroSlidesHint: "Up to 5 photos: they change every 5 seconds. With a video, photo 1 is its cover.",
       heroSlide: "Photo {n}",
       heroPhone: "Phone",

@@ -156,6 +156,7 @@ function PhotoField({
           initial={focus}
           frames={frames}
           title={sp.adjustTitle}
+          hint={sp.adjustHint}
           saving={false}
           onCancel={() => setAdjusting(false)}
           onSave={(f) => {

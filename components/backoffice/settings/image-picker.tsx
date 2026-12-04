@@ -165,6 +165,7 @@ export function ImagePicker({
           initial={focus}
           frames={frames}
           title={t.backoffice.shopPage.adjustTitle}
+          hint={t.backoffice.shopPage.adjustHint}
           saving={false}
           onCancel={() => setAdjusting(false)}
           onSave={(f) => {

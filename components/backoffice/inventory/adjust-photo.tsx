@@ -22,7 +22,9 @@ export function AdjustPhotoDialog({
   saving,
   frames,
   title,
+  hint,
 }: {
+  hint?: string; // default: the product-card hint
   src: string;
   initial: PhotoFocus;
   /** The shapes it's shown in. The FIRST one is where you drag; the others
@@ -78,7 +80,7 @@ export function AdjustPhotoDialog({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="font-bo-heading text-lg font-semibold">{title ?? a.title}</h2>
-            <p className="text-sm text-bo-muted">{step && step.of > 1 ? `${fill(a.step, step)} · ` : ""}{a.hint}</p>
+            <p className="text-sm text-bo-muted">{step && step.of > 1 ? `${fill(a.step, step)} · ` : ""}{hint ?? a.hint}</p>
           </div>
           <button ref={closeRef} type="button" onClick={onCancel} aria-label={a.cancel} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl hover:bg-bo-page">
             ✕
