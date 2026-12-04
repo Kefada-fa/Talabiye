@@ -246,6 +246,7 @@ type TextProps = {
   hint?: string;
   error?: string;
   max?: number;
+  count?: boolean; // show "12/30" even for short limits
   placeholder?: string;
   multiline?: boolean;
   rows?: number;
@@ -273,7 +274,7 @@ export function TextField(p: TextProps) {
       hint={p.hint}
       error={p.error}
       htmlFor={id}
-      counter={p.max && p.max >= 100 ? { count: p.value.length, max: p.max } : undefined}
+      counter={p.max && (p.max >= 100 || p.count) ? { count: p.value.length, max: p.max } : undefined}
     >
       {p.multiline ? (
         <textarea {...common} rows={p.rows ?? 3} onChange={(e) => p.onChange(e.target.value)} className={`${common.className} py-3`} />

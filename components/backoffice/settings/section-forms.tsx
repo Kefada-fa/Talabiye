@@ -36,6 +36,7 @@ function LText({ label, value, max, onChange, multiline }: { label: string; valu
       label={label}
       value={value?.en ?? ""}
       max={max}
+      count
       multiline={multiline}
       rows={2}
       onChange={(x) => onChange(withText(value, "en", x))}
@@ -322,6 +323,23 @@ function HighlightsForm({ content: c, set, ctx }: Props<"highlights">) {
   );
 }
 
+/** Photos uploaded before sizes were saved: measure them in the browser. */
+async function withSizes(slides: HeroSlide[]): Promise<HeroSlide[]> {
+  return Promise.all(
+    slides.map(async (s) => {
+      const url = shopAssetUrl(s.photo);
+      if (!url || (s.w && s.h)) return s;
+      const size = await new Promise<{ w: number; h: number } | null>((done) => {
+        const img = new Image();
+        img.onload = () => done(img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth, h: img.naturalHeight } : null);
+        img.onerror = () => done(null);
+        img.src = url;
+      });
+      return size ? { ...s, ...size } : s;
+    }),
+  );
+}
+
 /** The hero's Adjust frames: the chosen phone shape + the computer's wide frame. */
 function heroFrames(shape: PhoneShape, slide: HeroSlide | null): Frames {
   const phone = phoneShape(shape, slide);
@@ -357,7 +375,16 @@ function HeroForm({ content: c, set, ctx }: Props<"hero">) {
         )}
       />
       <VideoField value={c.video} onChange={(video) => set({ ...c, video })} ctx={ctx} />
-      <Choice label={sp.phoneShape} value={c.phone_shape} options={PHONE_SHAPES.map((x) => ({ value: x, label: sp.phoneShapes[x] }))} onChange={(phone_shape) => set({ ...c, phone_shape })} />
+      <Choice
+        label={sp.phoneShape}
+        value={c.phone_shape}
+        options={PHONE_SHAPES.map((x) => ({ value: x, label: sp.phoneShapes[x] }))}
+        onChange={async (phone_shape) => {
+          set({ ...c, phone_shape });
+          // "Whole photo" needs each photo's size: older photos are measured now (saved with the page).
+          if (phone_shape === "whole") set({ ...c, phone_shape, slides: await withSizes(c.slides) });
+        }}
+      />
       {/* Both sizes at once: the same focus point on phone and computer. */}
       {firstUrl && first && (
         <div className="flex flex-wrap items-end gap-4 rounded-xl border border-bo-border bg-bo-page/50 p-3">

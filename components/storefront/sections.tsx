@@ -147,16 +147,17 @@ function Hero({ s, ctx }: { s: Section<"hero">; ctx: PageCtx }) {
         alt={headline}
         frameClass={`rounded-3xl ${shape.className} sm:aspect-[16/9] md:aspect-auto md:h-[70vh] md:max-h-[70vh] md:min-h-[420px] ${frame}`}
         frameStyle={shape.ratio ? ({ "--hero-ratio": shape.ratio } as React.CSSProperties) : undefined}
+        measure={shape.measure}
       >
         {hasText && (
           <>
             {/* Scrim: at least ${HERO_SCRIM_MIN} black under the text (white text stays 4.5:1 even on a white photo). */}
-            <div aria-hidden className="absolute inset-x-0 bottom-0 h-[70%]" style={{ background: `linear-gradient(to top, rgba(0,0,0,${HERO_SCRIM_MAX}) 0%, rgba(0,0,0,${HERO_SCRIM_MIN}) 55%, rgba(0,0,0,0) 100%)` }} />
-            <div className={`absolute inset-x-0 bottom-0 flex max-h-[55%] flex-col items-start gap-3 overflow-hidden p-5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,.35)] md:p-10 ${slides.length > 1 ? "pb-12 md:pb-14" : ""}`}>
-              {label && <p className="text-xs font-semibold uppercase tracking-[0.2em]">{label}</p>}
-              {headline && <h1 className={`${skin.display} line-clamp-4 max-w-3xl text-white`}>{headline}</h1>}
+            <div aria-hidden className="sf-hero-scrim absolute inset-x-0 bottom-0 h-[70%]" style={{ background: `linear-gradient(to top, rgba(0,0,0,${HERO_SCRIM_MAX}) 0%, rgba(0,0,0,${HERO_SCRIM_MIN}) 55%, rgba(0,0,0,0) 100%)` }} />
+            <div data-dots={slides.length > 1 ? "" : undefined} className={`sf-hero-text absolute inset-x-0 bottom-0 flex max-h-[55%] flex-col items-start gap-3 overflow-hidden p-5 text-white [text-shadow:0_1px_2px_rgba(0,0,0,.35)] md:p-10 ${slides.length > 1 ? "pb-12 md:pb-14" : ""}`}>
+              {label && <p className="sf-hero-label text-xs font-semibold uppercase tracking-[0.2em]">{label}</p>}
+              {headline && <h1 className={`${skin.display} sf-hero-title line-clamp-4 max-w-3xl text-white`}>{headline}</h1>}
               {button && href && (
-                <Go to={c.target} base={ctx.shop.base} className={`${skin.button} [text-shadow:none]`}>
+                <Go to={c.target} base={ctx.shop.base} className={`${skin.button} sf-hero-btn [text-shadow:none]`}>
                   {button}
                 </Go>
               )}

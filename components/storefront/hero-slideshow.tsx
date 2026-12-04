@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fill, t } from "@/lib/i18n";
 import type { PhotoFocus } from "@/components/photo/focused-photo";
-import { HERO_SLIDE_MS, HERO_VIDEO_SLIDE_MS, nextSlide } from "@/lib/storefront/hero";
+import { HERO_SLIDE_MS, HERO_VIDEO_SLIDE_MS, nextSlide, wholeRatio } from "@/lib/storefront/hero";
 import { ShopImage } from "./shop-image";
 import { HeroVideo } from "./hero-video";
 
@@ -25,8 +25,11 @@ export function HeroSlideshow({
   alt,
   frameClass,
   frameStyle,
+  measure = false,
   children,
 }: {
+  /** "Whole photo" with an older photo (size not saved): measure photo 1 and use its shape. */
+  measure?: boolean;
   slides: HeroSlideView[];
   alt: string;
   frameClass: string;
@@ -39,6 +42,7 @@ export function HeroSlideshow({
   const [touchedAt, setTouchedAt] = useState(0);
   const [stopped, setStopped] = useState(false); // the pause button
   const [reduced, setReduced] = useState(false);
+  const [measured, setMeasured] = useState<string | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const many = slides.length > 1;
   const h = t.shop.hero;
@@ -50,6 +54,17 @@ export function HeroSlideshow({
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
+
+  useEffect(() => {
+    const src = slides[0]?.src;
+    if (!measure || !src) return;
+    const img = new Image();
+    img.onload = () => img.naturalWidth && img.naturalHeight && setMeasured(wholeRatio(img.naturalWidth, img.naturalHeight));
+    img.src = src;
+    return () => {
+      img.onload = null;
+    };
+  }, [measure, slides]);
 
   const go = useCallback((to: number) => setIndex(nextSlide(to, slides.length)), [slides.length]);
 
@@ -85,8 +100,8 @@ export function HeroSlideshow({
       role={many ? "region" : undefined}
       aria-roledescription={many ? h.carousel : undefined}
       aria-label={many ? alt || h.carousel : undefined}
-      className={`relative isolate w-full touch-pan-y overflow-hidden ${frameClass}`}
-      style={frameStyle}
+      className={`sf-hero relative isolate w-full touch-pan-y overflow-hidden ${frameClass}`}
+      style={measured ? ({ ...frameStyle, "--hero-ratio": measured } as React.CSSProperties) : frameStyle}
       onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onPointerDown={onDown}

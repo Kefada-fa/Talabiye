@@ -44,12 +44,16 @@ export function heroSlides(slides: HeroSlide[], video: string | null): { photo: 
  * shape ("Whole photo", no cropping; 4:5 when its size isn't known).
  * Computers: always the wide 70vh frame (same focus point).
  */
-export function phoneShape(shape: PhoneShape, first?: HeroSlide | null): { className: string; ratio: string | null } {
-  if (shape === "square") return { className: "aspect-square", ratio: null };
-  if (shape === "whole" && first?.w && first?.h) {
-    // Very tall / very wide photos are kept between 9:16 and 16:9.
-    const r = Math.min(16 / 9, Math.max(9 / 16, first.w / first.h));
-    return { className: "aspect-(--hero-ratio)", ratio: r.toFixed(4) };
+export function phoneShape(shape: PhoneShape, first?: HeroSlide | null): { className: string; ratio: string | null; measure: boolean } {
+  if (shape === "square") return { className: "aspect-square", ratio: null, measure: false };
+  if (shape === "whole") {
+    // Size known (saved at upload) → its shape now. Older photos: 4:5 until
+    // the phone has measured the photo (measure = true).
+    if (first?.w && first?.h) return { className: "aspect-(--hero-ratio)", ratio: wholeRatio(first.w, first.h), measure: false };
+    return { className: "aspect-(--hero-ratio)", ratio: wholeRatio(4, 5), measure: true };
   }
-  return { className: "aspect-[4/5]", ratio: null };
+  return { className: "aspect-[4/5]", ratio: null, measure: false };
 }
+
+/** "Whole photo" shape: the photo's own, kept between 9:16 (very tall) and 16:9 (very wide). */
+export const wholeRatio = (w: number, h: number) => Math.min(16 / 9, Math.max(9 / 16, w / h)).toFixed(4);

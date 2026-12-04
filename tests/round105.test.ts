@@ -194,7 +194,9 @@ test("phone shape: tall 4:5, square, or the photo's own shape (kept between 9:16
   assert.equal(phoneShape("square").className, "aspect-square");
   assert.equal(phoneShape("whole", slide("a", 1600, 1000)).ratio, (1.6).toFixed(4));
   assert.equal(phoneShape("whole", slide("a", 100, 1000)).ratio, (9 / 16).toFixed(4), "very tall photo limited");
-  assert.equal(phoneShape("whole", slide("a")).className, "aspect-[4/5]", "unknown size → 4:5");
+  const unknown = phoneShape("whole", slide("a"));
+  assert.deepEqual([unknown.ratio, unknown.measure], [(0.8).toFixed(4), true], "older photo: 4:5 until the phone measures it");
+  assert.equal(phoneShape("whole", slide("a", 1600, 1000)).measure, false, "size saved: no measuring");
 });
 
 test("every section photo keeps its position", () => {
