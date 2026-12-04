@@ -25,6 +25,7 @@ export type StatusContext = {
   hasContact: boolean; // Contact text, WhatsApp, Instagram or Facebook
   deliversEverywhere: boolean; // delivery to all 9 governorates
   giftWrapOn: boolean;
+  hasWelcome: boolean; // the old Shop profile "Welcome text" (fallback of the Welcome section)
   now: number; // ms — for sale end dates
 };
 
@@ -95,13 +96,17 @@ export function sectionNeed(s: AnySection, ctx: StatusContext): Need | null {
       return ctx.hasContact ? null : "contact";
     case "footer_links":
       return s.content.links.some((l) => has(l.label) && !!l.link) ? null : "link";
+    case "welcome":
+      return has(s.content.text) || ctx.hasWelcome ? null : "text";
+    case "all_items":
+      return null; // always on the page
   }
 }
 
 /** The chip in the editor. The shop page shows a section only when "live". */
 export function sectionStatus(s: AnySection, theme: ThemeId, ctx: StatusContext): SectionStatus {
   if (!themeShows(theme, s.type)) return { state: "unused" };
-  if (!s.visible) return { state: "hidden" };
+  if (!s.visible && s.type !== "all_items") return { state: "hidden" };
   const need = sectionNeed(s, ctx);
   return need ? { state: "needs", need } : { state: "live" };
 }

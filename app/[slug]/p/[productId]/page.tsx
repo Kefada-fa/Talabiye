@@ -70,7 +70,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
   const rating = ratings(reviews);
   const mine = reviews.filter((r) => r.productId === product.id);
   const related = relatedProducts(product, all);
-  const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, lbpRate: shop.lbpRate, rating: rating.get(p.id) });
+  const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, maxPieces: shop.maxPieces, lbpRate: shop.lbpRate, rating: rating.get(p.id) });
   const skin = SKINS[theme];
 
   return (
@@ -86,6 +86,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
         name={name}
         theme={theme}
         lowStockAt={shop.lowStockAt}
+        maxPieces={shop.maxPieces}
         lbpRate={shop.lbpRate}
         currency={view.currency}
         rating={rating.get(product.id) ?? null}

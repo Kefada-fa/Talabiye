@@ -107,6 +107,7 @@ export function ShopFooter({
             ) : null}
             <span className="font-sf-heading text-lg font-semibold [overflow-wrap:anywhere]">{name}</span>
           </Link>
+          {shopText(shop, "tagline", reader) && <p className="-mt-2 text-sm text-sf-muted">{shopText(shop, "tagline", reader)}</p>}
           {shop.whatsappNumber && (
             <a href={`https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center text-sm font-semibold" dir="ltr">
               {formatIntlPhone(shop.whatsappNumber)}

@@ -154,7 +154,9 @@ export type DeliveryArea = {
 };
 
 /** Most of one item a customer can order (same limit as the database). */
-export const MAX_QTY_PER_ITEM = 20;
+/** Safety cap for one item when its stock isn't counted (the shop's
+ *  "max pieces" setting is usually lower). */
+export const MAX_QTY_PER_ITEM = 99;
 /** Most pieces in one order (same limit as the database). */
 export const MAX_PIECES_PER_ORDER = 20;
 /** Most different lines in one cart (same limit as the database). */

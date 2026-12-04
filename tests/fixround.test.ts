@@ -167,13 +167,14 @@ test("the footer is always the last section", () => {
   const r = () => `aa${(n++).toString(16).padStart(6, "0")}`;
   const list = [newSection("footer_links", r), newSection("about", r), newSection("contact", r)] as AnySection[];
   assert.deepEqual(pinFooter(list).map((s) => s.type), ["about", "contact", "footer_links"]);
-  assert.deepEqual(readSections(list, []).map((s) => s.type), ["about", "contact", "footer_links"]);
+  // (+ the always-present Welcome text and All items, before the footer pieces)
+  assert.deepEqual(readSections(list, []).map((s) => s.type), ["welcome", "all_items", "about", "contact", "footer_links"]);
 });
 
 test("automatic story circles + New items rows follow the shop's items", () => {
   const ctx = (isNewFlag: boolean, onSale: boolean): StatusContext => ({
     products: [{ id: "p", salePrice: onSale ? 5 : null, saleEndsAt: null, collection: null, isNew: isNewFlag, onSale }],
-    reviewIds: new Set(), swatchOptions: [], hasAbout: false, hasContact: false, deliversEverywhere: false, giftWrapOn: false, now: 0,
+    reviewIds: new Set(), swatchOptions: [], hasAbout: false, hasContact: false, deliversEverywhere: false, giftWrapOn: false, hasWelcome: false, now: 0,
   });
   const hl = (c: Partial<AnySection["content"]>) => ({ id: "h", type: "highlights", visible: true, content: { ...emptyContent("highlights"), ...c } }) as AnySection;
   assert.equal(sectionNeed(hl({}), ctx(true, false)), null, "New in circle shows");

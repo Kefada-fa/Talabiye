@@ -169,6 +169,24 @@ const DRAW: Record<SectionType, Draw> = {
       ))}
     </>
   ),
+  welcome: (y) => (
+    <>
+      {bar(X + 6, y + 6, 26, 2.6, "var(--sf-text)", 1)}
+      {bar(X + 3, y + 11, 32, 1.8)}
+      {bar(X + 8, y + 14.5, 22, 1.8)}
+    </>
+  ),
+  all_items: (y) => (
+    <>
+      {box(X, y + 1, W, 3.5, "var(--sf-surface)", 1.75)}
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          {photo(X + i * 13, y + 6, 11, 11)}
+          {bar(X + i * 13, y + 18.5, 8, 1.6)}
+        </g>
+      ))}
+    </>
+  ),
   footer_links: (y) => (
     <>
       <rect x={X - 2} y={y + 3} width={W + 4} height={17} fill="var(--sf-surface)" stroke="var(--sf-border)" strokeWidth={0.5} />

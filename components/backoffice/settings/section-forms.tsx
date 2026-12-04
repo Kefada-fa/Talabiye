@@ -9,7 +9,7 @@ import { ACCEPT_ATTR, ImageError, prepareImage } from "@/lib/settings/image";
 import { createClient } from "@/lib/supabase/client";
 import { mediaUrl, SHOP_ASSETS_BUCKET, SHOP_MEDIA_BUCKET, shopAssetUrl } from "@/lib/storefront/photos";
 import { HERO_VIDEO_MAX_BYTES } from "@/lib/storefront/safety";
-import { LIMITS, TRUST_BADGES, type AnySection, type LinkTarget, type SectionContent, type TrustBadge } from "@/lib/storefront/section-types";
+import { LIMITS, PER_LOAD, TRUST_BADGES, type PerLoad, type AnySection, type LinkTarget, type SectionContent, type TrustBadge } from "@/lib/storefront/section-types";
 import { randomId } from "@/lib/random-id";
 import { Choice, dangerButton, Field, inputClass, Note, secondaryButton, TextField, Toggle, useReadOnly } from "./kit";
 
@@ -21,6 +21,7 @@ export type FormContext = {
   shopId: string;
   labels: CatalogLabel[];
   design: DesignData;
+  heroText: string | null; // the old Shop profile "Welcome text" (fills an empty Welcome section)
 };
 
 // ======================================================= small inputs
@@ -509,6 +510,34 @@ function FooterForm({ content: c, set }: Props<"footer_links">) {
   );
 }
 
+function WelcomeForm({ content: c, set, ctx }: Props<"welcome">) {
+  // Empty = the old Welcome text from Shop profile, shown pre-filled.
+  const shown = c.text ?? (ctx.heroText?.trim() ? { en: ctx.heroText.trim() } : null);
+  return (
+    <>
+      <LText label={fl.welcomeText} value={shown} max={LIMITS.welcome} multiline onChange={(text) => set({ ...c, text: text ?? { en: "" } })} />
+      <p className="text-xs text-bo-muted">{fl.welcomeHint}</p>
+      <Note>{fl.singleNote}</Note>
+    </>
+  );
+}
+
+function AllItemsForm({ content: c, set }: Props<"all_items">) {
+  return (
+    <>
+      <LText label={fl.allItemsTitle} value={c.title} max={LIMITS.title} onChange={(title) => set({ ...c, title })} />
+      <p className="text-xs text-bo-muted">{fl.allItemsTitleHint}</p>
+      <Choice
+        label={fl.perLoad}
+        value={String(c.per_load) as "12" | "24" | "48"}
+        options={PER_LOAD.map((n) => ({ value: String(n) as "12" | "24" | "48", label: String(n) }))}
+        onChange={(v) => set({ ...c, per_load: Number(v) as PerLoad })}
+      />
+      <Note>{fl.alwaysOn}</Note>
+    </>
+  );
+}
+
 /** The form for one section (by its type). */
 export function SectionForm({ section, onChange, ctx }: { section: AnySection; onChange: (s: AnySection) => void; ctx: FormContext }) {
   const set = (content: unknown) => onChange({ ...section, content } as AnySection);
@@ -529,5 +558,7 @@ export function SectionForm({ section, onChange, ctx }: { section: AnySection; o
     case "about": return <TitleOnlyForm content={section.content} set={set} ctx={ctx} note={fl.aboutText} />;
     case "contact": return <TitleOnlyForm content={section.content} set={set} ctx={ctx} note={fl.contactText} />;
     case "footer_links": return <FooterForm content={section.content} set={set} ctx={ctx} />;
+    case "welcome": return <WelcomeForm content={section.content} set={set} ctx={ctx} />;
+    case "all_items": return <AllItemsForm content={section.content} set={set} ctx={ctx} />;
   }
 }

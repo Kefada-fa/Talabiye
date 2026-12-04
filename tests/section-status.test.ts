@@ -20,6 +20,7 @@ const ctx = (over: Partial<StatusContext> = {}): StatusContext => ({
   swatchOptions: ["Shade"],
   hasAbout: true,
   hasContact: true,
+  hasWelcome: false,
   deliversEverywhere: false,
   giftWrapOn: false,
   now: NOW,
@@ -31,7 +32,7 @@ const photo = `${SHOP}/section-a.webp`;
 
 test("a brand-new empty section is never live (except ones filled from the shop)", () => {
   // (item rows default to "New items": with no New item they wait too)
-  const fromShop = new Set<SectionType>(["trust_badges", "about", "contact"]);
+  const fromShop = new Set<SectionType>(["trust_badges", "about", "contact", "all_items"]);
   for (const type of SECTION_TYPES) {
     const need = sectionNeed(sec(type), ctx());
     if (fromShop.has(type)) assert.equal(need, null, `${type} uses shop data / defaults`);

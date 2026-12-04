@@ -44,6 +44,7 @@ export function ProductView({
   name,
   theme,
   lowStockAt,
+  maxPieces,
   lbpRate,
   currency,
   rating,
@@ -55,6 +56,7 @@ export function ProductView({
   name: string;
   theme: ThemeId;
   lowStockAt: number;
+  maxPieces: number; // the shop's "max pieces" setting
   lbpRate: number | null;
   currency: Currency; // price display (USD first; LBP = display only)
   rating: { avg: number; count: number } | null;
@@ -99,7 +101,7 @@ export function ProductView({
 
   const variant = hasOptions ? findVariant(product, chosen) : null;
   const allChosen = types.every((tp) => chosen[tp.id]);
-  const max = maxQuantity(product, variant);
+  const max = maxQuantity(product, variant, maxPieces);
   const qty = Math.min(quantity, Math.max(1, max));
   const soldOut = !isAvailable(product);
   const comboSoldOut = hasOptions && allChosen && (!variant || !inStock(variant.stock));
@@ -116,7 +118,11 @@ export function ProductView({
   const onSale = shownList !== null && shownUnit !== null && shownList > shownUnit;
 
   function choose(type: StoreOptionType, valueId: string) {
-    setChosen((c) => ({ ...c, [type.id]: valueId }));
+    const next = { ...chosen, [type.id]: valueId };
+    setChosen(next);
+    // A new option can have less stock: lower the quantity if it's now too high.
+    const nextVariant = findVariant(product, next);
+    if (nextVariant) setQuantity((q) => Math.max(1, Math.min(q, maxQuantity(product, nextVariant, maxPieces) || 1)));
     setMessage(null);
     const v = type.values.find((x) => x.id === valueId);
     if (v?.photoIndex !== null && v?.photoIndex !== undefined) {
@@ -314,7 +320,11 @@ export function ProductView({
             {comboSoldOut && <p className="text-sm font-semibold text-sf-accent-text">{t.product.combinationSoldOut}</p>}
             <div className="flex flex-wrap items-center gap-4">
               <span className="text-sm font-semibold">{t.product.quantity}</span>
-              <QuantityPicker tone="theme" value={qty} max={Math.max(1, max)} onChange={(n) => { setQuantity(n); setMessage(null); }} />
+              <QuantityPicker tone="theme" value={missing.length > 0 ? 1 : qty} max={missing.length > 0 ? 1 : Math.max(1, max)} onChange={(n) => { setQuantity(n); setMessage(null); }} />
+              {missing.length > 0 && (
+                // Options first: the + stays off until the customer chooses (uses the option's own names).
+                <span className="text-sm text-sf-muted">{fill(t.product.chooseFirst, { option: missing.join(" & ") })}</span>
+              )}
               {trackedStock !== null && trackedStock > 0 && trackedStock <= lowStockAt && (
                 <span className="text-sm font-semibold text-sf-accent-text">{fill(t.product.onlyLeft, { count: trackedStock })}</span>
               )}

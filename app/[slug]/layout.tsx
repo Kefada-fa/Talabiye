@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
 import { HEX, paletteCss, readableShade, textOn } from "@/lib/storefront/palette";
@@ -8,11 +9,19 @@ import { ShopHeader, ShopHeaderSkeleton } from "@/components/storefront/shop-hea
 import { FloatingWhatsApp } from "@/components/storefront/floating-whatsapp";
 import { ShopFooter } from "@/components/storefront/shop-footer";
 import { CartDrawer } from "@/components/storefront/cart-drawer";
-import { getDeliveryAreas } from "@/lib/storefront/data";
+import { getDeliveryAreas, getShopBySlug } from "@/lib/storefront/data";
+import { shopDescription } from "@/lib/storefront/view";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { readSections, type Section } from "@/lib/storefront/section-types";
 import { SKINS } from "@/lib/storefront/skins";
 import { shopHref } from "@/lib/storefront/shop-url";
+
+/** Every shop page (About, Contact, items…) describes the shop the same way: the tagline by default. */
+export async function generateMetadata({ params }: LayoutProps<"/[slug]">): Promise<Metadata> {
+  const { slug } = await params;
+  const shop = await getShopBySlug(slug);
+  return shop ? { description: shopDescription(shop) } : {};
+}
 
 /**
  * Frame for every page of one shop, in the shop's theme: colours (palette

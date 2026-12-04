@@ -18,6 +18,10 @@ export const txt = (v: Localized | null | undefined, r: Reader) => ownerText(v, 
 export const productText = (p: StoreProduct, field: "name" | "description", r: Reader) =>
   ownerText({ base: p[field], translations: p.translations, field }, r.lang, r.def);
 
+/** Link-preview / search text: the preview description, else the tagline, else the welcome text. */
+export const shopDescription = (shop: Pick<StoreShop, "description" | "tagline" | "heroText">): string | undefined =>
+  shop.description?.trim() || shop.tagline?.trim() || shop.heroText?.trim() || undefined;
+
 /** The shop's name / tagline / welcome text in the customer's language. */
 export const shopText = (shop: StoreShop, field: "name" | "tagline" | "hero_text", r: Reader) =>
   ownerText(
@@ -86,6 +90,7 @@ export function storeStatusContext(
     hasContact: hasText(shop.contactText) || !!shop.whatsappNumber || !!shop.instagram || !!shop.facebook,
     deliversEverywhere: deliversEverywhere(shop, areas),
     giftWrapOn: shop.giftWrapOn,
+    hasWelcome: !!shop.heroText?.trim(),
     now,
   };
 }

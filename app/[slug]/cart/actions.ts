@@ -2,7 +2,7 @@
 
 import { freshenCart, type CartLine } from "@/lib/cart/fresh";
 import { getProducts, getShopBySlug, isValidSlug } from "@/lib/storefront/data";
-import { MAX_CART_LINES } from "@/lib/storefront/types";
+import { MAX_CART_LINES, MAX_QTY_PER_ITEM } from "@/lib/storefront/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,9 +24,9 @@ export async function refreshCartAction(slug: string, raw: unknown): Promise<Ret
       optionText: l.optionText ? String(l.optionText).slice(0, 300) : null,
       unitPrice: Number(l.unitPrice) || 0,
       listPrice: Number(l.listPrice) || 0,
-      quantity: Math.max(1, Math.min(20, Math.round(Number(l.quantity) || 1))),
-      maxQuantity: Math.max(0, Math.min(20, Math.round(Number(l.maxQuantity) || 0))),
+      quantity: Math.max(1, Math.min(MAX_QTY_PER_ITEM, Math.round(Number(l.quantity) || 1))),
+      maxQuantity: Math.max(0, Math.min(MAX_QTY_PER_ITEM, Math.round(Number(l.maxQuantity) || 0))),
       imageUrl: typeof l.imageUrl === "string" ? l.imageUrl.slice(0, 500) : null,
     }));
-  return freshenCart(lines, await getProducts(shop.id));
+  return freshenCart(lines, await getProducts(shop.id), shop.maxPieces);
 }

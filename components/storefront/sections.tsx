@@ -6,7 +6,7 @@ import type { AnySection, LinkTarget, Section, TrustBadge } from "@/lib/storefro
 import { SKINS } from "@/lib/storefront/skins";
 import type { ThemeId } from "@/lib/storefront/themes";
 import type { StoreProduct, StoreReview, StoreShop } from "@/lib/storefront/types";
-import { deliversEverywhere, isExternal, productText, rowProducts, targetHref, txt, type Reader } from "@/lib/storefront/view";
+import { deliversEverywhere, isExternal, productText, rowProducts, shopText, targetHref, txt, type Reader } from "@/lib/storefront/view";
 import type { DeliveryArea } from "@/lib/storefront/types";
 import { ProductCard, SectionTitle, Stars, type CardData } from "./kit";
 import { ShopImage } from "./shop-image";
@@ -475,6 +475,19 @@ export function ContactButtons({ shop, theme, directions = false }: { shop: Stor
   );
 }
 
+// ------------------------------------------------------------------ welcome
+/** The shop's welcome words (empty section = the old Shop profile text). */
+function Welcome({ s, ctx }: { s: Section<"welcome">; ctx: PageCtx }) {
+  const text = txt(s.content.text, ctx.reader) || shopText(ctx.shop, "hero_text", ctx.reader);
+  if (!text) return null;
+  return (
+    <Wrap className="flex flex-col items-center gap-3 text-center">
+      <span aria-hidden className="h-0.5 w-10 rounded-full bg-sf-accent" />
+      <p className="max-w-2xl whitespace-pre-line font-sf-heading text-xl leading-snug md:text-2xl">{text}</p>
+    </Wrap>
+  );
+}
+
 /** Draws one section (only "live" ones are passed in). */
 export function RenderSection({ section, ctx }: { section: AnySection; ctx: PageCtx }) {
   switch (section.type) {
@@ -494,5 +507,7 @@ export function RenderSection({ section, ctx }: { section: AnySection; ctx: Page
     case "about": return null; // its own page (/about), linked from the footer
     case "contact": return null; // its own page (/contact), linked from the footer
     case "footer_links": return null; // drawn inside the shop footer (always last)
+    case "welcome": return <Welcome s={section} ctx={ctx} />;
+    case "all_items": return null; // drawn by the shop page itself (search, filters, Load more)
   }
 }

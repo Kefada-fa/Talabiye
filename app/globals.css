@@ -164,6 +164,15 @@ body {
 .sf-root[data-theme="menu"] .sf-notice { border-radius: 1rem; border-width: 2px; border-color: var(--sf-accent); font-weight: 600; }
 .sf-root[data-theme="bloom"] .sf-notice { border-radius: 1.5rem; border-width: 2px; border-color: var(--sf-text); box-shadow: 3px 3px 0 0 var(--sf-text); }
 
+/* Dropdown lists (filters, sort, checkout): the open list never inherits a
+   chip's colours (white on white on an active black chip). Every theme,
+   light or dark palette: the page surface + text tokens. */
+.sf-root select option,
+.sf-root select optgroup {
+  background-color: var(--sf-surface);
+  color: var(--sf-text);
+}
+
 /* USD / LBP price display (lib/storefront/currency.ts): the frame's data-cur picks one. */
 .sf-root:not([data-cur="lbp"]) .sf-cur-lbp,
 .sf-root[data-cur="lbp"] .sf-cur-usd { display: none; }

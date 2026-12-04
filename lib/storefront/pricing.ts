@@ -39,10 +39,16 @@ export function isAvailable(product: StoreProduct): boolean {
   return inStock(product.stock);
 }
 
-/** How many of this product/combination a customer may pick (1–20, or less if stock is low). */
-export function maxQuantity(product: StoreProduct, variant: StoreVariant | null): number {
+/**
+ * How many of this product / option a customer may pick: the lowest of its
+ * stock and the shop's "max pieces" (99 when neither limits it). An item
+ * with options and none chosen yet: 0 (choose first).
+ */
+export function maxQuantity(product: StoreProduct, variant: StoreVariant | null, maxPieces?: number | null): number {
+  if (product.variants.length > 0 && !variant) return 0;
+  const cap = Math.min(MAX_QTY_PER_ITEM, maxPieces && maxPieces > 0 ? maxPieces : MAX_QTY_PER_ITEM);
   const stock = product.variants.length > 0 ? (variant?.stock ?? null) : product.stock;
-  return stock === null ? MAX_QTY_PER_ITEM : Math.max(0, Math.min(MAX_QTY_PER_ITEM, stock));
+  return stock === null ? cap : Math.max(0, Math.min(cap, stock));
 }
 
 /** The combination matching the chosen values (one per option type), or null. */

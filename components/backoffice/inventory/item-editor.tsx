@@ -48,6 +48,8 @@ import { randomId } from "@/lib/random-id";
 
 const inv = t.backoffice.inventory;
 const f = inv.form;
+/** Above this, a soft "keep it short" hint (cards and link previews show short names best). */
+const NAME_SOFT_MAX = 60;
 const o = inv.options;
 
 function Card({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
@@ -313,6 +315,10 @@ export function ItemEditor({
       {/* ---------- Basics ---------- */}
       <Card title={f.basics}>
         <TextField label={f.name} value={form.name} onChange={(v) => set("name", v)} error={errors.name} max={200} />
+        {form.name.trim().length > NAME_SOFT_MAX && (
+          // A soft hint only (long names still save): short names fit on cards and in link previews.
+          <p role="status" className="-mt-2 text-sm text-bo-muted">{fill(f.nameLong, { count: form.name.trim().length, max: NAME_SOFT_MAX })}</p>
+        )}
         <div className="grid gap-5 md:grid-cols-2">
           <TextField label={f.price} value={form.price} onChange={(v) => set("price", v)} error={errors.price} inputMode="decimal" prefix="$" />
           <TextField label={f.salePrice} hint={f.salePriceHint} value={form.salePrice} onChange={(v) => set("salePrice", v)} error={errors.salePrice} inputMode="decimal" prefix="$" />

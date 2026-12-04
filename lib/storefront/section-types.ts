@@ -18,7 +18,7 @@ import { hasHtmlTag, isSafeLink } from "./safety";
 export const SECTION_TYPES = [
   "announcement", "highlights", "hero", "category_tiles", "product_row", "lookbook", "promo_banner",
   "occasions", "shade_finder", "flash_deal", "steps", "trust_badges", "review_highlight", "about",
-  "contact", "footer_links",
+  "contact", "footer_links", "welcome", "all_items",
 ] as const;
 export type SectionType = (typeof SECTION_TYPES)[number];
 export const isSectionType = (x: unknown): x is SectionType =>
@@ -71,7 +71,20 @@ export type SectionContent = {
   about: { title: L };
   contact: { title: L };
   footer_links: { links: { label: L; link: string }[] };
+  /** The shop's welcome words (empty = the old Shop profile "Welcome text"). */
+  welcome: { text: L };
+  /** The shop's item list (search, filters, sort, Load more). Always on the page. */
+  all_items: { title: L; per_load: PerLoad };
 };
+
+export const PER_LOAD = [12, 24, 48] as const;
+export type PerLoad = (typeof PER_LOAD)[number];
+
+/** One of each, always in the list: can't be removed or duplicated
+ *  ("All items" can't be hidden either). Added if missing. */
+export const SINGLE_TYPES: readonly SectionType[] = ["welcome", "all_items"];
+export const isSingle = (type: SectionType) => SINGLE_TYPES.includes(type);
+export const canHide = (type: SectionType) => type !== "all_items";
 
 export type Section<T extends SectionType = SectionType> = {
   id: string;
@@ -97,6 +110,7 @@ export const LIMITS = {
   lookbookTitle: 40,
   lookbook: 8,
   promo: 120,
+  welcome: 300,
   chip: 24,
   chips: 10,
   optionName: 40,
@@ -132,6 +146,8 @@ export function emptyContent<T extends SectionType>(type: T): SectionContent[T] 
     about: { title: null },
     contact: { title: null },
     footer_links: { links: [] },
+    welcome: { text: null },
+    all_items: { title: null, per_load: 24 },
   };
   return structuredClone(c[type]);
 }
@@ -147,7 +163,7 @@ export function newSection<T extends SectionType>(type: T, random: () => string)
 
 /** The theme's default page (ids are stable so React keys don't jump). */
 export function defaultSections(types: readonly SectionType[]): AnySection[] {
-  return pinFooter(types.map((type, i) => ({ id: `d-${i}-${type.replace(/_/g, "-")}`.slice(0, 40), type, visible: true, content: emptyContent(type) }) as AnySection));
+  return withSingles(types.map((type, i) => ({ id: `d-${i}-${type.replace(/_/g, "-")}`.slice(0, 40), type, visible: true, content: emptyContent(type) }) as AnySection));
 }
 
 /**
@@ -233,6 +249,8 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
     about: () => ({ title: loc(o.title) }),
     contact: () => ({ title: loc(o.title) }),
     footer_links: () => ({ links: arr(o.links).map((i) => ({ label: loc(obj(i).label), link: str(obj(i).link) ?? "" })) }),
+    welcome: () => ({ text: loc(o.text) }),
+    all_items: () => ({ title: loc(o.title), per_load: (PER_LOAD as readonly unknown[]).includes(o.per_load) ? (o.per_load as PerLoad) : 24 }),
   };
   return r[type]();
 }
@@ -248,6 +266,30 @@ export function readSections(raw: unknown, themeDefaults: readonly SectionType[]
     ids.add(o.id);
     out.push({ id: o.id, type: o.type, visible: o.visible !== false, content: normalizeContent(o.type, o.content) } as AnySection);
   }
+  return withSingles(out);
+}
+
+/**
+ * Exactly one "Welcome text" and one "All items" (extra copies dropped).
+ * Missing ones are added where the page had them before 10.5: Welcome text
+ * after the hero (else first), All items after the page sections. "All
+ * items" is always visible. Then the footer pieces go last.
+ */
+export function withSingles(list: AnySection[]): AnySection[] {
+  const seen = new Set<SectionType>();
+  const out = list
+    .filter((s) => {
+      if (!isSingle(s.type)) return true;
+      if (seen.has(s.type)) return false;
+      seen.add(s.type);
+      return true;
+    })
+    .map((s) => (s.type === "all_items" && !s.visible ? ({ ...s, visible: true } as AnySection) : s));
+  if (!seen.has("welcome")) {
+    const hero = out.findIndex((s) => s.type === "hero");
+    out.splice(hero + 1, 0, { id: "d-welcome", type: "welcome", visible: true, content: emptyContent("welcome") });
+  }
+  if (!seen.has("all_items")) out.push({ id: "d-all-items", type: "all_items", visible: true, content: emptyContent("all_items") });
   return pinFooter(out);
 }
 
@@ -401,6 +443,13 @@ export function checkSection(s: AnySection, productIds?: Set<string>): string[] 
     case "about":
     case "contact":
       checkText(s.content.title, LIMITS.title, f().title, out);
+      break;
+    case "welcome":
+      checkText(s.content.text, LIMITS.welcome, f().welcomeText, out);
+      break;
+    case "all_items":
+      checkText(s.content.title, LIMITS.title, f().title, out);
+      if (!(PER_LOAD as readonly number[]).includes(s.content.per_load)) out.push(e().perLoad);
       break;
     case "footer_links":
       many(s.content.links.length, LIMITS.footerLinks);

@@ -13,7 +13,7 @@ import { shopHref } from "@/lib/storefront/shop-url";
  * The round "+" (Menu theme): adds one item straight to the cart when it
  * has no options; items with options open their page to choose.
  */
-export function QuickAdd({ slug, base, product, name, className = "" }: { slug: string; base: string; product: StoreProduct; name: string; className?: string }) {
+export function QuickAdd({ slug, base, maxPieces, product, name, className = "" }: { slug: string; base: string; maxPieces: number; product: StoreProduct; name: string; className?: string }) {
   const { add } = useCart(slug);
   const [done, setDone] = useState(false);
   if (!isAvailable(product)) return null;
@@ -41,7 +41,7 @@ export function QuickAdd({ slug, base, product, name, className = "" }: { slug: 
               optionText: null,
               unitPrice: unitPrice(product, null),
               listPrice: listPrice(product, null),
-              maxQuantity: maxQuantity(product, null),
+              maxQuantity: maxQuantity(product, null, maxPieces),
               imageUrl: product.photos[0] ?? null,
             },
             1,

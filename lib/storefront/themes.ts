@@ -63,7 +63,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       { id: "sage", name: th.palettes.sage, mode: "light", tokens: { bg: "#F3F5EF", surface: "#FFFFFF", text: "#1F2A1F", muted: "#566151", accent: "#4F6B4A", onAccent: "#FFFFFF", accent2: "#9C6638", onAccent2: "#FFFFFF", border: "#DCE3D5" } },
       { id: "blush", name: th.palettes.blush, mode: "light", tokens: { bg: "#FBF3F1", surface: "#FFFFFF", text: "#2B1E1C", muted: "#6F5A55", accent: "#A8505A", onAccent: "#FFFFFF", accent2: "#E7B9AF", onAccent2: "#2B1E1C", border: "#EDDCD7" } },
     ],
-    defaultSections: ["announcement", "highlights", "hero", "category_tiles", "product_row", "lookbook", "review_highlight", "trust_badges", "about", "contact", "footer_links"],
+    defaultSections: ["announcement", "highlights", "hero", "welcome", "category_tiles", "product_row", "lookbook", "review_highlight", "trust_badges", "all_items", "about", "contact", "footer_links"],
     unused: ["flash_deal"],
   },
   glow: {
@@ -82,7 +82,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       { id: "champagne-gold", name: th.palettes.champagneGold, mode: "light", tokens: { bg: "#FAF6EF", surface: "#FFFFFF", text: "#2A2418", muted: "#665C48", accent: "#7F612A", onAccent: "#FFFFFF", accent2: "#E6D3A8", onAccent2: "#2A2418", border: "#EADFCB" } },
       { id: "noir", name: th.palettes.noir, mode: "dark", tokens: { bg: "#120E12", surface: "#1E181E", text: "#F5EDF2", muted: "#B9A9B4", accent: "#E58AB4", onAccent: "#1A0F15", accent2: "#C9A45C", onAccent2: "#1A0F15", border: "#3A2F38" } },
     ],
-    defaultSections: ["announcement", "hero", "shade_finder", "product_row", "promo_banner", "review_highlight", "trust_badges", "about", "contact", "footer_links"],
+    defaultSections: ["announcement", "hero", "welcome", "shade_finder", "product_row", "promo_banner", "review_highlight", "trust_badges", "all_items", "about", "contact", "footer_links"],
     unused: [],
   },
   pulse: {
@@ -101,7 +101,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       { id: "carbon-red", name: th.palettes.carbonRed, mode: "dark", tokens: { bg: "#111214", surface: "#1C1D21", text: "#F3F3F4", muted: "#A3A5AB", accent: "#FF3B3B", onAccent: "#111214", accent2: "#FFB020", onAccent2: "#111214", border: "#2C2E33" } },
       { id: "mint-tech", name: th.palettes.mintTech, mode: "light", tokens: { bg: "#F2FBF7", surface: "#FFFFFF", text: "#0D1F1A", muted: "#4B6159", accent: "#0B7A55", onAccent: "#FFFFFF", accent2: "#6C5CE7", onAccent2: "#FFFFFF", border: "#D5EDE3" } },
     ],
-    defaultSections: ["announcement", "hero", "flash_deal", "category_tiles", "product_row", "steps", "review_highlight", "trust_badges", "about", "contact", "footer_links"],
+    defaultSections: ["announcement", "hero", "welcome", "flash_deal", "category_tiles", "product_row", "steps", "review_highlight", "trust_badges", "all_items", "about", "contact", "footer_links"],
     unused: ["lookbook", "occasions"],
   },
   menu: {
@@ -120,7 +120,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       { id: "charcoal-mustard", name: th.palettes.charcoalMustard, mode: "dark", tokens: { bg: "#1C1B19", surface: "#262522", text: "#F6F1E7", muted: "#B5AE9F", accent: "#E8B023", onAccent: "#1C1B19", accent2: "#F06A4F", onAccent2: "#1C1B19", border: "#3A3833" } },
       { id: "ocean", name: th.palettes.ocean, mode: "light", tokens: { bg: "#F3F8FA", surface: "#FFFFFF", text: "#0F2230", muted: "#4C6270", accent: "#0F6E8C", onAccent: "#FFFFFF", accent2: "#F28C38", onAccent2: "#0F2230", border: "#D9E6EC" } },
     ],
-    defaultSections: ["announcement", "hero", "category_tiles", "product_row", "steps", "trust_badges", "review_highlight", "about", "contact", "footer_links"],
+    defaultSections: ["announcement", "hero", "welcome", "category_tiles", "product_row", "steps", "trust_badges", "review_highlight", "all_items", "about", "contact", "footer_links"],
     unused: ["lookbook", "shade_finder", "occasions"],
   },
   bloom: {
@@ -139,7 +139,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       { id: "candy", name: th.palettes.candy, mode: "light", tokens: { bg: "#FFF2F7", surface: "#FFFFFF", text: "#33203A", muted: "#6E5A75", accent: "#FF5FA2", onAccent: "#33203A", accent2: "#7454F2", onAccent2: "#FFFFFF", border: "#F6DCE8" } },
       { id: "sky", name: th.palettes.sky, mode: "light", tokens: { bg: "#EEF6FF", surface: "#FFFFFF", text: "#1C2540", muted: "#535D77", accent: "#2F6FD6", onAccent: "#FFFFFF", accent2: "#FFC93D", onAccent2: "#1C2540", border: "#D6E6F7" } },
     ],
-    defaultSections: ["announcement", "hero", "occasions", "category_tiles", "product_row", "promo_banner", "steps", "review_highlight", "trust_badges", "about", "contact", "footer_links"],
+    defaultSections: ["announcement", "hero", "welcome", "occasions", "category_tiles", "product_row", "promo_banner", "steps", "review_highlight", "trust_badges", "all_items", "about", "contact", "footer_links"],
     unused: [],
   },
 };

@@ -11,7 +11,7 @@ import { getShopView } from "@/lib/storefront/shop-view";
 import { SKINS } from "@/lib/storefront/skins";
 import { themeOf } from "@/lib/storefront/themes";
 import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
-import { ratings, shopText, storeStatusContext } from "@/lib/storefront/view";
+import { ratings, shopDescription, shopText, storeStatusContext, txt } from "@/lib/storefront/view";
 import { AllItems } from "@/components/storefront/all-items";
 import { SectionTitle, WaveDivider, type CardData } from "@/components/storefront/kit";
 import { ContactButtons, RenderSection, type PageCtx } from "@/components/storefront/sections";
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: PageProps<"/[slug]">): Promis
   const shop = await getShopBySlug(slug);
   if (!shop) return { title: t.shop.notFoundTitle };
   // Link preview on WhatsApp / Instagram / Facebook (Open Graph).
-  const description = shop.description ?? shop.tagline ?? shop.heroText ?? undefined;
+  const description = shopDescription(shop);
   const image = shop.shareImageUrl ?? shop.logoUrl;
   return {
     title: shop.name,
@@ -109,6 +109,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
     theme,
     reader,
     lowStockAt: shop.lowStockAt,
+    maxPieces: shop.maxPieces,
     lbpRate: shop.lbpRate,
     rating: rating.get(p.id),
   });
@@ -144,25 +145,28 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
         {rest.map((s, i) => (
           <Fragment key={s.id}>
             {skin.divider === "wave" && i > 0 && <WaveDivider />}
-            <section id={`sec-${s.id}`} className="sf-rise scroll-mt-24">
-              <RenderSection section={s} ctx={ctx} />
-            </section>
+            {s.type === "all_items" ? (
+              // "All items" sits where the owner put it (Page sections).
+              <section id="all-items" data-section-id={s.id} className="mx-auto flex w-full max-w-[1200px] scroll-mt-20 flex-col gap-5 px-4">
+                <SectionTitle theme={theme} title={txt(s.content.title, reader) || t.shop.allItems} />
+                {products.length === 0 ? (
+                  <p className="py-16 text-center text-sf-muted">{t.shop.noProducts}</p>
+                ) : (
+                  <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} />
+                )}
+                <div className="flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-muted">
+                  {shop.deliveryOn !== shop.pickupOn && <p className="font-semibold text-sf-text">{shop.deliveryOn ? t.shop.notices.deliveryOnly : t.shop.notices.pickupOnly}</p>}
+                  {delivery && <p>{delivery}</p>}
+                  {shop.minOrder !== null && <p>{fill(t.shop.minOrder, { amount: formatPrice(shop.minOrder) })}</p>}
+                </div>
+              </section>
+            ) : (
+              <section id={`sec-${s.id}`} className="sf-rise scroll-mt-24">
+                <RenderSection section={s} ctx={ctx} />
+              </section>
+            )}
           </Fragment>
         ))}
-
-        <section id="all-items" className="mx-auto flex w-full max-w-[1200px] scroll-mt-20 flex-col gap-5 px-4">
-          <SectionTitle theme={theme} title={t.shop.allItems} />
-          {products.length === 0 ? (
-            <p className="py-16 text-center text-sf-muted">{t.shop.noProducts}</p>
-          ) : (
-            <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} />
-          )}
-          <div className="flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-muted">
-            {shop.deliveryOn !== shop.pickupOn && <p className="font-semibold text-sf-text">{shop.deliveryOn ? t.shop.notices.deliveryOnly : t.shop.notices.pickupOnly}</p>}
-            {delivery && <p>{delivery}</p>}
-            {shop.minOrder !== null && <p>{fill(t.shop.minOrder, { amount: formatPrice(shop.minOrder) })}</p>}
-          </div>
-        </section>
       </div>
       <SectionHighlighter />
     </div>

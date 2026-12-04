@@ -71,7 +71,11 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
     >
       <TextField label={p.name} value={v.name} onChange={(x) => sec.update("name", x)} error={e.name} max={100} />
       <TextField label={p.tagline} hint={p.taglineHint} value={v.tagline} onChange={(x) => sec.update("tagline", x)} error={e.tagline} max={80} />
-      <TextField label={p.hero} hint={p.heroHint} value={v.heroText} onChange={(x) => sec.update("heroText", x)} error={e.heroText} max={300} multiline rows={2} />
+      {/* The old Welcome text stays saved (the Welcome section shows it until you type your own there). */}
+      <Note>
+        {p.heroMoved}{" "}
+        <Link href={`${SETTINGS_BASE}/page-sections`} className="font-semibold text-bo-accent underline">{p.heroMovedLink}</Link>
+      </Note>
 
       <Field label={p.address} hint={p.addressHint} htmlFor="shop-address">
         <div className="flex flex-wrap gap-2">

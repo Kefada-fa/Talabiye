@@ -16,7 +16,9 @@ import {
   newSection,
   newSectionId,
   isFooterOnly,
-  pinFooter,
+  isSingle,
+  canHide,
+  withSingles,
   readSections,
   resetSections,
   SECTION_TYPES,
@@ -67,6 +69,7 @@ function statusContext(settings: ShopSettings, design: DesignData, now: number):
       settings.deliveryOn &&
       (settings.deliveryMode === "fixed" || (settings.governorates.length > 0 && settings.governorates.every((g) => settings.fees[g] !== null))),
     giftWrapOn: settings.giftWrapOn,
+    hasWelcome: !!settings.heroText?.trim(),
     now,
   };
 }
@@ -96,6 +99,7 @@ function MoreMenu({
   visible,
   canShow,
   canDuplicate,
+  canRemove,
   onToggle,
   onDuplicate,
   onRemove,
@@ -104,6 +108,7 @@ function MoreMenu({
   visible: boolean;
   canShow: boolean;
   canDuplicate: boolean;
+  canRemove: boolean;
   onToggle: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
@@ -157,7 +162,7 @@ function MoreMenu({
           <button type="button" role="menuitem" className={item} disabled={!canDuplicate} onClick={run(onDuplicate)}>
             {sp.duplicate}
           </button>
-          <button type="button" role="menuitem" className={`${item} text-status-refused-fg`} onClick={run(onRemove)}>
+          <button type="button" role="menuitem" className={`${item} text-status-refused-fg`} disabled={!canRemove} onClick={run(onRemove)}>
             {sp.remove}
           </button>
         </div>
@@ -178,14 +183,14 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
   const [now] = useState(() => Date.now()); // the time the page opened (sale end dates)
 
   const data = useMemo(() => design ?? { products: [], reviews: [], swatchOptions: [] }, [design]);
-  const ctx: FormContext = { shopId: settings.shopId, labels: settings.labels, design: data };
+  const ctx: FormContext = { shopId: settings.shopId, labels: settings.labels, design: data, heroText: settings.heroText };
   const statusCtx = useMemo(() => statusContext(settings, data, now), [settings, data, now]);
   // Sections already saved (only those exist on the shop page).
   const savedIds = useMemo(() => new Set(sec.saved.list.map((x) => x.id)), [sec.saved]);
   const palette = useMemo(() => resolveShopPalette(settings.theme, settings.themeSettings).palette, [settings.theme, settings.themeSettings]);
 
   const setList = (next: AnySection[]) => {
-    sec.setValue({ list: pinFooter(next) }); // the footer always stays last
+    sec.setValue({ list: withSingles(next) }); // one Welcome / All items; the footer always stays last
     sec.setSavedAt(0);
   };
   const replace = (s: AnySection) => setList(list.map((x) => (x.id === s.id ? s : x)));
@@ -212,6 +217,7 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
   }
 
   function remove(s: AnySection) {
+    if (isSingle(s.type)) return; // Welcome text / All items always stay
     if (!window.confirm(fill(sp.removeConfirm, { name: sp.types[s.type].name }))) return;
     setList(list.filter((x) => x.id !== s.id));
   }
@@ -326,8 +332,9 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
                       <MoreMenu
                         name={info.name}
                         visible={s.visible}
-                        canShow={shows}
-                        canDuplicate={list.length < MAX_SECTIONS && !pinned}
+                        canShow={shows && canHide(s.type)}
+                        canDuplicate={list.length < MAX_SECTIONS && !pinned && !isSingle(s.type)}
+                        canRemove={!isSingle(s.type)}
                         onToggle={() => replace({ ...s, visible: !s.visible } as AnySection)}
                         onDuplicate={() => duplicate(i)}
                         onRemove={() => remove(s)}
@@ -372,7 +379,7 @@ export function PageSectionsEditor({ settings, design }: { settings: ShopSetting
             <div className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
               <p className="text-sm font-semibold">{sp.addTitle}</p>
               <div className="grid gap-2 sm:grid-cols-2">
-                {SECTION_TYPES.filter((x) => themeShows(settings.theme, x) && !isFooterOnly(x)).map((type) => (
+                {SECTION_TYPES.filter((x) => themeShows(settings.theme, x) && !isFooterOnly(x) && !isSingle(x)).map((type) => (
                   <button key={type} type="button" onClick={() => add(type)} className="flex min-h-11 items-center gap-3 rounded-xl border border-bo-border bg-white px-3 py-2 text-start hover:border-bo-accent">
                     <SectionThumb type={type} index={0} total={1} palette={palette} />
                     <span className="flex flex-col">

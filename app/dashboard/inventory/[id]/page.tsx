@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
+import { createClient } from "@/lib/supabase/server";
 import { formFromItem } from "@/lib/inventory/form";
 import { getBuyers, getInventory, getOrderedValueIds, getStockHistory } from "@/lib/inventory/data";
 import type { InvItem } from "@/lib/inventory/types";
@@ -11,7 +12,14 @@ import { StockHistory, WhoBought } from "@/components/backoffice/inventory/item-
 
 const f = t.backoffice.inventory.form;
 
-export const metadata: Metadata = { title: f.editTitle };
+/** The browser tab shows the item's name (read with the member's own login: RLS). */
+export async function generateMetadata({ params }: PageProps<"/dashboard/inventory/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { title: f.editTitle };
+  const supabase = await createClient();
+  const { data } = await supabase.from("products").select("name").eq("id", id).maybeSingle();
+  return { title: (data?.name as string | undefined) ?? f.editTitle };
+}
 
 /** Short fingerprint of an item (without photos): when it changes after a
  *  save, the editor starts again from the saved data. */

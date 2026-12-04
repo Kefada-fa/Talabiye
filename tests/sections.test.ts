@@ -121,7 +121,8 @@ test("reset to theme default keeps typed content and the theme's order", () => {
 
 test("broken saved data is skipped, never crashes", () => {
   const list = readSections([{ id: "ok-1", type: "about", visible: true, content: {} }, { id: "Bad Id", type: "about" }, { id: "x", type: "nope" }, null, "str"], []);
-  assert.deepEqual(list.map((s) => s.id), ["ok-1"]);
+  // (+ the always-present Welcome text and All items)
+  assert.deepEqual(list.map((s) => s.id), ["d-welcome", "d-all-items", "ok-1"]);
 });
 
 test("theme form: palette must belong to the theme; the custom palette is kept", () => {

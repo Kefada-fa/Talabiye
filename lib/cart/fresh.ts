@@ -25,7 +25,7 @@ export type CartChange =
   | { kind: "gone"; productId: string; variantId: string | null; name: string };
 
 /** The refreshed lines + what changed (for the notice). */
-export function freshenCart(lines: CartLine[], products: StoreProduct[]): { lines: CartLine[]; changes: CartChange[] } {
+export function freshenCart(lines: CartLine[], products: StoreProduct[], maxPieces?: number | null): { lines: CartLine[]; changes: CartChange[] } {
   const byId = new Map(products.map((p) => [p.id, p]));
   const out: CartLine[] = [];
   const changes: CartChange[] = [];
@@ -37,7 +37,7 @@ export function freshenCart(lines: CartLine[], products: StoreProduct[]): { line
       changes.push({ kind: "gone", productId: line.productId, variantId: line.variantId, name: line.name });
       continue;
     }
-    const max = maxQuantity(p, variant);
+    const max = maxQuantity(p, variant, maxPieces);
     if (max <= 0) {
       changes.push({ kind: "gone", productId: line.productId, variantId: line.variantId, name: line.name });
       continue;

@@ -22,6 +22,7 @@ export type CardData = {
   theme: ThemeId;
   reader: Reader;
   lowStockAt: number;
+  maxPieces: number; // the shop's "max pieces" (quantity limit)
   lbpRate: number | null;
   rating?: { avg: number; count: number };
   bestseller?: boolean;
@@ -142,7 +143,7 @@ export function ProductCard({ product, data, sizes, preload = false }: { product
           {left !== null && <span className="text-xs font-semibold text-sf-accent-text">{fill(t.product.onlyLeft, { count: left })}</span>}
         </span>
       </Link>
-      {data.theme === "menu" && <QuickAdd slug={data.slug} base={data.base} product={product} name={name} className="absolute bottom-3 end-3" />}
+      {data.theme === "menu" && <QuickAdd slug={data.slug} base={data.base} maxPieces={data.maxPieces} product={product} name={name} className="absolute bottom-3 end-3" />}
     </div>
   );
 }
