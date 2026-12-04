@@ -347,6 +347,10 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     Hero = `slides` (≤ 5, older `photo` → slide 1) + video (photo 1 = its
     cover) + `phone_shape` tall/square/whole; `HeroSlideshow` (5 s,
     pauses, swipe, dots, reduced motion = still); helpers in `lib/storefront/hero.ts`.
+    The video is its own slide at `video_slide`. Its fit = `videoFit()` (fill
+    unless more than 30 % would be cut → the whole video centred over a
+    blurred, darkened cover photo); the form notes tall/wide videos
+    (`videoNotes`). Banner photos warn under 1200 px (others 1000).
   - Dropdown lists: `.sf-root select option` uses the palette (readable).
   - Size guide: `products.size_guide` (members) / collection
     `shop_catalog_labels.size_guide` (owners), table or photo

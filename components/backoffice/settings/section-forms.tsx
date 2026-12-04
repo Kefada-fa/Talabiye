@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { fill, t } from "@/lib/i18n";
 import { withText, type Localized } from "@/lib/i18n/owner-text";
 import type { DesignData } from "@/lib/backoffice/design";
@@ -14,7 +14,7 @@ import { randomId } from "@/lib/random-id";
 import { LinkPicker } from "./link-picker";
 import { FocusedPhoto } from "@/components/photo/focused-photo";
 import { AdjustPhotoDialog } from "@/components/backoffice/inventory/adjust-photo";
-import { phoneShape } from "@/lib/storefront/hero";
+import { phoneRatio, phoneShape, videoNotes } from "@/lib/storefront/hero";
 import { Choice, dangerButton, Field, inputClass, Note, secondaryButton, TextField, Toggle, useReadOnly } from "./kit";
 
 const sp = t.backoffice.shopPage;
@@ -80,6 +80,10 @@ const FRAMES = {
  *  "Adjust" = what part shows in its frame (drag + zoom); the file is never cut. */
 /** One change to a photo, sent in ONE update (several separate updates
  *  would each start from the old values and undo each other). */
+/** "Small photo" warnings: section photos / banner photos (shown much bigger). */
+const SMALL_PHOTO_PX = 1000;
+const HERO_SMALL_PHOTO_PX = 1200;
+
 type PhotoPick = { photo: string | null; focus: Focus; w?: number | null; h?: number | null };
 
 function PhotoField({
@@ -89,6 +93,7 @@ function PhotoField({
   frames,
   ctx,
   label,
+  minWidth = SMALL_PHOTO_PX,
 }: {
   value: string | null;
   focus: Focus;
@@ -96,14 +101,29 @@ function PhotoField({
   frames: Frames;
   ctx: FormContext;
   label?: string;
+  /** Narrower than this = "small photo" warning (banner photos: 1200). */
+  minWidth?: number;
 }) {
   const readOnly = useReadOnly();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [small, setSmall] = useState<number | null>(null); // width of a just-chosen small photo
+  // Photo width: the ORIGINAL for a just-chosen photo, the saved file for older ones.
+  const [width, setWidth] = useState<{ path: string; px: number } | null>(null);
   const [adjusting, setAdjusting] = useState(false);
   const url = shopAssetUrl(value);
+  const known = width && width.path === value ? width.px : null;
+  const small = known !== null && known < minWidth ? known : null;
+
+  useEffect(() => {
+    if (!value || !url || (width && width.path === value)) return;
+    const img = new Image();
+    img.onload = () => img.naturalWidth && setWidth({ path: value, px: img.naturalWidth });
+    img.src = url;
+    return () => {
+      img.onload = null;
+    };
+  }, [value, url, width]);
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -111,11 +131,11 @@ function PhotoField({
     setBusy(true);
     try {
       const img = await prepareImage(file, "section"); // up to 1600 px
-      setSmall(img.sourceWidth < 1000 ? img.sourceWidth : null);
       const path = `${ctx.shopId}/section-${randomId()}.${img.ext}`;
       const { error: up } = await createClient().storage.from(SHOP_ASSETS_BUCKET).upload(path, img.blob, { contentType: img.type, cacheControl: "31536000", upsert: false });
       if (up) throw new Error(up.message);
       // A new photo starts centred (with its size, for the hero's "Whole photo")…
+      setWidth({ path, px: img.sourceWidth });
       onPick({ photo: path, focus: NO_FOCUS, w: img.width, h: img.height });
       setAdjusting(true); // …and opens Adjust right away
     } catch (e) {
@@ -148,7 +168,7 @@ function PhotoField({
           </div>
         )}
       </div>
-      {small !== null && url && <Note tone="warning">{fill(sp.photoSmall, { width: small })}</Note>}
+      {small !== null && url && <Note tone="warning">{fill(sp.photoSmall, { width: small, min: minWidth })}</Note>}
       {error ? <p role="alert" className="text-sm font-medium text-status-refused-fg">{error}</p> : <p className="text-sm text-bo-muted">{sp.photoHint}</p>}
       {adjusting && url && (
         <AdjustPhotoDialog
@@ -178,8 +198,11 @@ function heroVideoType(file: File): string | null {
 }
 
 /** Hero video (owners): "shop-media/<shop>/hero/…", max 8 MB, MP4/WebM. */
-function VideoField({ value, onChange, ctx }: { value: string | null; onChange: (v: string | null) => void; ctx: FormContext }) {
+function VideoField({ value, onChange, ctx, phone }: { value: string | null; onChange: (v: string | null) => void; ctx: FormContext; phone: number }) {
   const readOnly = useReadOnly();
+  // The video's own size (read from the preview) → "it will show in the middle" notes.
+  const [size, setSize] = useState<{ src: string; w: number; h: number } | null>(null);
+  const notes = size && size.src === value ? videoNotes(size.w, size.h, phone) : [];
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -210,7 +233,7 @@ function VideoField({ value, onChange, ctx }: { value: string | null; onChange: 
     <div className="flex flex-col gap-2">
       <span className="text-sm font-semibold">{sp.video}</span>
       {value && (
-        <video src={mediaUrl(value)} muted loop playsInline controls preload="metadata" className="max-h-48 w-fit max-w-full rounded-lg border border-bo-border" />
+        <video src={mediaUrl(value)} muted loop playsInline controls preload="metadata" onLoadedMetadata={(e) => setSize({ src: value, w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} className="max-h-48 w-fit max-w-full rounded-lg border border-bo-border" />
       )}
       {!readOnly && (
         <div className="flex flex-wrap gap-2">
@@ -221,6 +244,9 @@ function VideoField({ value, onChange, ctx }: { value: string | null; onChange: 
           {value && <button type="button" className={dangerButton} onClick={() => onChange(null)}>{sp.removeVideo}</button>}
         </div>
       )}
+      {notes.map((n) => (
+        <Note key={n}>{sp.videoShape[n]}</Note>
+      ))}
       {error ? <p role="alert" className="text-sm font-medium text-status-refused-fg">{error}</p> : <p className="text-sm text-bo-muted">{sp.videoHint}</p>}
     </div>
   );
@@ -368,11 +394,12 @@ function HeroForm({ content: c, set, ctx }: Props<"hero">) {
             focus={x.photo_focus}
             onPick={(p) => s({ ...x, photo: p.photo, photo_focus: p.focus, w: p.w === undefined ? x.w : p.w, h: p.h === undefined ? x.h : p.h })}
             frames={heroFrames(c.phone_shape, x)}
+            minWidth={HERO_SMALL_PHOTO_PX}
             ctx={ctx}
           />
         )}
       />
-      <VideoField value={c.video} onChange={(video) => set({ ...c, video })} ctx={ctx} />
+      <VideoField value={c.video} onChange={(video) => set({ ...c, video })} ctx={ctx} phone={phoneRatio(c.phone_shape, first)} />
       {c.video && (
         // Where the video plays among the photos (it's its own slide).
         <Select

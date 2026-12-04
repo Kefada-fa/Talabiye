@@ -275,3 +275,27 @@ test("Link in bio: limits, custom buttons need a text + a place, https only", ()
   assert.deepEqual(linkBioProblems({ on: true, buttons: [custom({ to: "link", link: "http://x.com" })] as never }, MSG), ["https"]);
   assert.deepEqual(linkBioProblems({ on: true, buttons: Array.from({ length: 7 }, () => custom({ to: "page", page: "home" })) as never }, MSG), ["many"]);
 });
+
+// ------------------------------------------------------------ banner video fit
+import { videoFit, videoNotes, phoneRatio, VIDEO_FILL_MAX_CUT } from "../lib/storefront/hero";
+
+test("video fit: a tall reel is never cropped to a strip; close shapes fill", () => {
+  assert.equal(videoFit(1080, 1920, 1280, 640), "whole", "9:16 reel in a computer banner");
+  assert.equal(videoFit(1920, 1080, 1280, 640), "fill", "16:9 in a computer banner");
+  assert.equal(videoFit(1080, 1920, 400, 500), "fill", "9:16 in a Tall 4:5 phone banner (close enough)");
+  assert.equal(videoFit(1920, 1080, 400, 500), "whole", "16:9 in a Tall phone banner");
+  assert.equal(videoFit(1920, 1080, 400, 400), "whole", "16:9 in a Square phone banner");
+  assert.equal(videoFit(1080, 1080, 1280, 640), "whole", "square video in a wide banner");
+  assert.equal(videoFit(0, 0, 1280, 640), "fill", "size not known yet");
+  assert.equal(videoFit(1080, 1920, 0, 0), "fill");
+  assert.ok(VIDEO_FILL_MAX_CUT > 0 && VIDEO_FILL_MAX_CUT < 0.5);
+});
+
+test("video notes: tall / narrow for computers, wide for phones", () => {
+  assert.deepEqual(videoNotes(1080, 1920, phoneRatio("tall")), ["tall"]);
+  assert.deepEqual(videoNotes(1920, 1080, phoneRatio("tall")), ["wide"]);
+  assert.deepEqual(videoNotes(1920, 1080, phoneRatio("square")), ["wide"]);
+  assert.deepEqual(videoNotes(1080, 1080, phoneRatio("tall")), ["narrow"]);
+  assert.deepEqual(videoNotes(1920, 1080, phoneRatio("whole", slide("a", 1600, 900))), [], "wide video, wide whole photo");
+  assert.deepEqual(videoNotes(0, 0, 1), []);
+});

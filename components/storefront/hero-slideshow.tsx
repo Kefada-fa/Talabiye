@@ -120,7 +120,7 @@ export function HeroSlideshow({
             className={`absolute inset-0 ${reduced ? "" : "transition-[opacity,transform] duration-700 ease-out"} ${on ? "z-[1] translate-x-0 opacity-100" : "pointer-events-none translate-x-[3%] opacity-0 rtl:-translate-x-[3%]"}`}
           >
             <ShopImage src={s.src} focus={s.focus} alt={i === 0 ? alt : ""} sizes="(min-width: 1200px) 1200px, 100vw" preload={i === 0} className="absolute inset-0 h-full w-full" />
-            {s.video && on && <HeroVideo src={s.video} poster={s.src} />}
+            {s.video && on && <HeroVideo src={s.video} poster={s.src} posterFocus={s.focus} />}
           </div>
         );
       })}

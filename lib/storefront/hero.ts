@@ -63,3 +63,44 @@ export function phoneShape(shape: PhoneShape, first?: HeroSlide | null): { class
 
 /** "Whole photo" shape: the photo's own, kept between 9:16 (very tall) and 16:9 (very wide). */
 export const wholeRatio = (w: number, h: number) => Math.min(16 / 9, Math.max(9 / 16, w / h)).toFixed(4);
+
+// ------------------------------------------------------------ video fit
+
+/** "Fill" may cut at most this share of the video; more → show it whole. */
+export const VIDEO_FILL_MAX_CUT = 0.3;
+/** A typical computer banner (wide, 70vh high) — for the owner's notes. */
+export const COMPUTER_HERO_RATIO = 2;
+
+export type VideoFit = "fill" | "whole";
+
+/**
+ * How the banner video fits its frame. "fill" covers the frame (a little
+ * is cut); "whole" shows the full video centred with a soft blurred
+ * background — never a tall reel cropped to a thin strip. Unknown sizes = fill.
+ */
+export function videoFit(videoW: number, videoH: number, frameW: number, frameH: number): VideoFit {
+  if (!(videoW > 0 && videoH > 0 && frameW > 0 && frameH > 0)) return "fill";
+  const v = videoW / videoH;
+  const f = frameW / frameH;
+  const cut = 1 - Math.min(v, f) / Math.max(v, f); // share of the video "fill" would cut off
+  return cut > VIDEO_FILL_MAX_CUT ? "whole" : "fill";
+}
+
+/** The phone banner's shape as width / height (for the owner's notes). */
+export function phoneRatio(shape: PhoneShape, first?: HeroSlide | null): number {
+  if (shape === "square") return 1;
+  if (shape === "whole" && first?.w && first?.h) return Number(wholeRatio(first.w, first.h));
+  return 4 / 5;
+}
+
+/**
+ * Notes for the owner after choosing a video: "tall" / "narrow" when it
+ * won't fill the wide computer banner, "wide" when it won't fill the phone one.
+ */
+export function videoNotes(videoW: number, videoH: number, phone: number): ("tall" | "narrow" | "wide")[] {
+  if (!(videoW > 0 && videoH > 0)) return [];
+  const out: ("tall" | "narrow" | "wide")[] = [];
+  if (videoFit(videoW, videoH, COMPUTER_HERO_RATIO, 1) === "whole") out.push(videoW < videoH ? "tall" : "narrow");
+  if (videoW > videoH && videoFit(videoW, videoH, phone, 1) === "whole") out.push("wide");
+  return out;
+}
