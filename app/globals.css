@@ -153,18 +153,22 @@ body {
 
 /* Hero banner: its texts follow the banner's OWN height (a container
    query), so a short banner — e.g. a wide "Whole photo" on a phone — gets
-   a smaller headline (max 2 lines), label and button. The button stays at
-   least 44px tall (easy to tap). On short banners the dark scrim covers
-   the whole photo (≥ 0.6 black = white text stays 4.5:1, see hero.ts). */
+   a smaller headline (max 2 lines), label and button, so the text takes
+   about the bottom third, like on computers. The dark shade stays on the
+   bottom 70% (as on computers); the text sits in its darkest part
+   (≥ 0.6 black = white text stays 4.5:1, see hero.ts). The short-banner
+   button LOOKS smaller (30px) but its tap area is still 44px (::after). */
 .sf-hero { container: hero / size; }
 .sf-hero-title { font-size: clamp(1.25rem, 9cqh, 3.75rem); }
 .sf-hero-label { font-size: clamp(0.625rem, 2.6cqh, 0.75rem); }
 @container hero (max-height: 380px) {
-  .sf-hero-text { gap: 0.5rem; padding: 0.875rem 1rem; max-height: 94%; }
+  .sf-hero-text { gap: clamp(0.2rem, 1.6cqh, 0.375rem); padding: 0.25rem 1rem clamp(0.75rem, 3.5cqh, 0.875rem); max-height: 60%; }
   .sf-hero-text[data-dots] { padding-bottom: 2.6rem; }
-  .sf-hero-title { -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.08; }
-  .sf-hero-btn { min-height: 2.75rem; padding-inline: 1rem; font-size: 0.75rem; }
-  .sf-hero-scrim { height: 100%; background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.6)) !important; }
+  .sf-hero-title { font-size: clamp(0.8rem, 6.5cqh, 1.5rem); -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.1; }
+  .sf-hero-label { font-size: clamp(0.5rem, 3.6cqh, 0.625rem); letter-spacing: 0.16em; }
+  .sf-hero-btn { position: relative; min-height: clamp(1.5rem, 12cqh, 1.875rem); padding: 0.125rem 0.75rem; font-size: clamp(0.5625rem, 4.2cqh, 0.6875rem); overflow: visible; }
+  /* The tap area stays 44px tall, whatever the button looks like. */
+  .sf-hero-btn::after { content: ""; position: absolute; inset-inline: 0; inset-block: calc((100% - 2.75rem) / 2); }
 }
 
 /* Notices (closed shop, minimum order, cart changes, sale ending…): one
