@@ -363,13 +363,13 @@ returns jsonb
 language sql
 as $f$
   select pg_temp.order_with(jsonb_build_array(
-    jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg'),
+    jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
       'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id
                      where p.name = 'Whey Protein 1kg' and v.label = 'Chocolate'), 'quantity', 10),
-    jsonb_build_object('product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+    jsonb_build_object('product_id', (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
       'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id
                      where p.name = 'Cotton T-Shirt' and v.label = '4Y'), 'quantity', 8),
-    jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'),
+    jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
       'variant_id', null, 'quantity', 4)))
 $f$;
 
@@ -387,7 +387,7 @@ $f$;
 create or replace function pg_temp.quoted_product(p_name text)
 returns text
 language sql
-as $f$ select quote_literal((select id from public.products where name = p_name)) || '::uuid' $f$;
+as $f$ select quote_literal((select id from public.products where name = p_name and shop_id = (select id from public.shops where slug = 'kefada-demo'))) || '::uuid' $f$;
 
 -- A 2 × 2 item: Color (Red, Blue) × Size (S, M); Blue/S not tracked, Blue/M own price.
 create or replace function pg_temp.socks_json()
@@ -496,7 +496,7 @@ as $f$
   select public.place_order('kefada-demo', 'Test', '70123456', p_method,
     case when p_method = 'delivery' then 'Beirut' end, case when p_method = 'delivery' then 'Beirut' end,
     case when p_method = 'delivery' then 'Achrafieh' end, null, case when p_method = 'delivery' then 'Street 1' end, null, null,
-    jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'),
+    jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
                                          'variant_id', null, 'quantity', 1)),
     true, p_extras::jsonb)
 $f$;
@@ -541,7 +541,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('anon', null, $q$select * from public.shops where slug = 'kefada-demo'$q$, 'empty',
     p_setup => $q$update public.shops set is_active = false where slug = 'kefada-demo'$q$)),
 ('anon', 'see inactive product',
-  pg_temp.sec_check('anon', null, $q$select * from public.products where name = 'Building Blocks Set'$q$, 'empty',
+  pg_temp.sec_check('anon', null, $q$select * from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')$q$, 'empty',
     p_setup => $q$update public.products set is_active = false where name = 'Building Blocks Set'$q$));
 
 -- =====================================================================
@@ -680,12 +680,12 @@ insert into sec_results (who, test, result) values
 ('server', 'option from ANOTHER shop',
   pg_temp.sec_check('service_role', null,
     $q$select pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-       'product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+       'product_id', (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
        'variant_id', (select id from public.product_variants where label = 'SecTest Red'), 'quantity', 1)))$q$,
     'error', 'option in your cart is no longer available',
     p_setup => $q$insert into public.shops (name, slug) values ('Security Test Shop', 'sec-test-shop');
       insert into public.products (shop_id, name, price) select id, 'SecTest Product', 5 from public.shops where slug = 'sec-test-shop';
-      insert into public.product_variants (shop_id, product_id, label, stock) select shop_id, id, 'SecTest Red', 5 from public.products where name = 'SecTest Product'$q$)),
+      insert into public.product_variants (shop_id, product_id, label, stock) select shop_id, id, 'SecTest Red', 5 from public.products where name = 'SecTest Product' and shop_id = (select id from public.shops where slug = 'sec-test-shop')$q$)),
 ('server', 'product with options but none chosen (uses the option''s own names)',
   pg_temp.sec_check('service_role', null, $q$select pg_temp.demo_order('Kids Hoodie')$q$, 'error', 'Please choose Color and Size for Kids Hoodie')),
 ('server', 'quantity 0',
@@ -703,39 +703,39 @@ insert into sec_results (who, test, result) values
     p_setup => $q$update public.products set stock = null where name = 'Building Blocks Set'$q$)),
 ('server', 'quantity 1.5',
   pg_temp.sec_check('service_role', null,
-    $q$select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'), 'quantity', 1.5)))$q$,
+    $q$select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'quantity', 1.5)))$q$,
     'error', 'from 1 to 99')),
 ('server', 'quantity as text "2"',
   pg_temp.sec_check('service_role', null,
-    $q$select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'), 'quantity', '2')))$q$,
+    $q$select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'quantity', '2')))$q$,
     'error', 'from 1 to 99')),
 ('server', 'hide -5 inside a total (-5 + 10)',
   pg_temp.sec_check('service_role', null,
     $q$select pg_temp.order_with(jsonb_build_array(
-       jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'), 'quantity', -5),
-       jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'), 'quantity', 10)))$q$,
+       jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'quantity', -5),
+       jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'quantity', 10)))$q$,
     'error', 'from 1 to 99')),
 ('server', 'same item twice, 60 + 50 = 110 (over 99)',
   pg_temp.sec_check('service_role', null,
     $q$select pg_temp.order_with(jsonb_build_array(
-       jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg'),
+       jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
                           'variant_id', (select id from public.product_variants where label = 'Chocolate'), 'quantity', 60),
-       jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg'),
+       jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
                           'variant_id', (select id from public.product_variants where label = 'Chocolate'), 'quantity', 50)))$q$,
     'error', 'at most 99 of each item')),
 ('server', 'more than 20 pieces in total (5 + 8 + 10)',
   pg_temp.sec_check('service_role', null,
     $q$select pg_temp.order_with(jsonb_build_array(
-       jsonb_build_object('product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+       jsonb_build_object('product_id', (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
                           'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id where p.name = 'Cotton T-Shirt' and v.label = '2Y'), 'quantity', 5),
-       jsonb_build_object('product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+       jsonb_build_object('product_id', (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
                           'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id where p.name = 'Cotton T-Shirt' and v.label = '4Y'), 'quantity', 8),
-       jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg'),
+       jsonb_build_object('product_id', (select id from public.products where name = 'Whey Protein 1kg' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
                           'variant_id', (select id from public.product_variants where label = 'Chocolate'), 'quantity', 10)))$q$,
     'error', 'at most 20 pieces')),
 ('server', '31 cart entries',
   pg_temp.sec_check('service_role', null,
-    $q$select pg_temp.order_with((select jsonb_agg(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'), 'quantity', 1))
+    $q$select pg_temp.order_with((select jsonb_agg(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'quantity', 1))
        from generate_series(1, 31)))$q$, 'error', 'Too many items')),
 ('server', 'landline phone refused',
   pg_temp.sec_check('service_role', null, $q$select pg_temp.demo_order(p_phone => '01 123 456')$q$, 'error', 'valid Lebanese mobile')),
@@ -855,9 +855,9 @@ insert into sec_results (who, test, result) values
     $q$select 1 from (select pg_temp.demo_order() r) x where (r ->> 'ok')::boolean$q$, 'rows',
     p_setup => $q$insert into public.shops (name, slug, delivery_fixed) values ('Other Shop', 'other-shop', 2);
       insert into public.products (shop_id, name, price) select id, 'Mug', 9 from public.shops where slug = 'other-shop';
-      select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Mug'), 'quantity', 1)), p_shop => 'other-shop') from generate_series(1, 3);
+      select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Mug' and shop_id = (select id from public.shops where slug = 'other-shop')), 'quantity', 1)), p_shop => 'other-shop') from generate_series(1, 3);
       update public.orders set status = 'pending' where shop_id = (select id from public.shops where slug = 'other-shop');
-      select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Mug'), 'quantity', 1)), p_shop => 'other-shop');
+      select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Mug' and shop_id = (select id from public.shops where slug = 'other-shop')), 'quantity', 1)), p_shop => 'other-shop');
       select 1 where (select count(*) from public.orders where shop_id = (select id from public.shops where slug = 'other-shop')) = 4$q$)),
 ('server', 'max 25 website orders per hour per shop',
   pg_temp.sec_check('service_role', null, $q$select pg_temp.demo_order(p_phone => '81 999 999')$q$, 'error', 'receiving a lot of orders',
@@ -866,7 +866,7 @@ insert into sec_results (who, test, result) values
 ('server', 'existing customer is not renamed by a new order',
   pg_temp.sec_check(null, null, $q$select 1 from public.customers where phone = '+96170999888' and name = 'Test'$q$, 'rows',
     p_setup => $q$select pg_temp.demo_order(p_phone => '70999888');
-      select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set'), 'quantity', 1)),
+      select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'quantity', 1)),
                                 p_phone => '70 999 888', p_name => 'Someone Else')$q$));
 
 -- =====================================================================
@@ -1023,7 +1023,7 @@ insert into sec_results (who, test, result) values
       select id, 'Beirut', 3 from public.shops where slug = 'kefada-demo'
       on conflict (shop_id, governorate) do update set fee = excluded.fee$q$)),
 ('anon', 'see delivery fees of an INACTIVE shop',
-  pg_temp.sec_check('anon', null, 'select * from public.shop_delivery_fees', 'empty',
+  pg_temp.sec_check('anon', null, 'select * from public.shop_delivery_fees f where not exists (select 1 from public.shops x where x.id = f.shop_id)', 'empty',
     p_setup => $q$insert into public.shop_delivery_fees (shop_id, governorate, fee)
       select id, 'Beirut', 3 from public.shops where slug = 'kefada-demo'
       on conflict (shop_id, governorate) do update set fee = excluded.fee;
@@ -1031,19 +1031,19 @@ insert into sec_results (who, test, result) values
 ('anon', 'CAN see photos of a visible product (control)',
   pg_temp.sec_check('anon', null, 'select * from public.product_photos', 'rows',
     p_setup => $q$insert into public.product_photos (shop_id, product_id, storage_path)
-      select shop_id, id, shop_id || '/' || id || '/photo-1.webp' from public.products where name = 'Building Blocks Set'$q$)),
+      select shop_id, id, shop_id || '/' || id || '/photo-1.webp' from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')$q$)),
 ('anon', 'see photos of a HIDDEN product',
   -- only THAT item's photos (other shops' visible items have photos too)
   pg_temp.sec_check('anon', null, $q$select * from public.product_photos
       where product_id in (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))$q$, 'empty',
     p_setup => $q$insert into public.product_photos (shop_id, product_id, storage_path)
-      select shop_id, id, shop_id || '/' || id || '/photo-1.webp' from public.products where name = 'Building Blocks Set';
+      select shop_id, id, shop_id || '/' || id || '/photo-1.webp' from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo');
       update public.products set is_active = false where name = 'Building Blocks Set'$q$)),
 ('anon', 'see option types of a HIDDEN product',
   pg_temp.sec_check('anon', null, format('select * from public.product_option_types where product_id = %L',
-      (select id from public.products where name = 'Whey Protein 1kg')), 'empty',
+      (select id from public.products where name = 'Whey Protein 1kg' and shop_id = (select id from public.shops where slug = 'kefada-demo'))), 'empty',
     p_setup => $q$insert into public.product_option_types (shop_id, product_id, position, name)
-      select shop_id, id, 1, 'Flavor' from public.products where name = 'Whey Protein 1kg'
+      select shop_id, id, 1, 'Flavor' from public.products where name = 'Whey Protein 1kg' and shop_id = (select id from public.shops where slug = 'kefada-demo')
       on conflict (product_id, position) do nothing;
       update public.products set is_active = false where name = 'Whey Protein 1kg'$q$)),
 ('anon', 'change shop delivery settings',
@@ -1052,7 +1052,7 @@ insert into sec_results (who, test, result) values
 ('non-member', 'read product costs',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001', 'select * from public.product_costs', 'empty',
     p_setup => $q$insert into public.product_costs (shop_id, product_id, wholesale_price)
-      select shop_id, id, 10 from public.products where name = 'Building Blocks Set'
+      select shop_id, id, 10 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')
       on conflict (product_id) do update set wholesale_price = excluded.wholesale_price$q$)),
 ('non-member', 'read private settings',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001', 'select * from public.shop_private_settings', 'empty')),
@@ -1065,7 +1065,7 @@ insert into sec_results (who, test, result) values
      select id, 'money_withdrawn', 'x', 1 from public.shops where slug = 'kefada-demo'$q$, 'denied')),
 ('non-member', 'set a product cost in the demo shop',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001', $q$insert into public.product_costs (shop_id, product_id, wholesale_price)
-     select shop_id, id, 1 from public.products where name = 'Building Blocks Set'$q$, 'denied')),
+     select shop_id, id, 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')$q$, 'denied')),
 ('non-member', 'change delivery fees',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001', 'update public.shop_delivery_fees set fee = 0', 'empty',
     p_setup => $q$insert into public.shop_delivery_fees (shop_id, governorate, fee)
@@ -1244,7 +1244,7 @@ insert into sec_results (who, test, result) values
 ('owner', 'cancel gives stock back (product WITHOUT options)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$select public.cancel_order(pg_temp.last_order_id(), 'Duplicate order');
-       select 1 from public.products where name = 'Building Blocks Set' and stock = 4$q$, 'rows',
+       select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and stock = 4$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
       select pg_temp.demo_order('Building Blocks Set', 3)$q$)),
 ('owner', 'refused gives stock back (product WITH options)',
@@ -1259,14 +1259,14 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$select public.confirm_order(pg_temp.last_order_id());
        select public.mark_refused(pg_temp.last_order_id());
-       select 1 from public.products where name = 'Building Blocks Set' and stock = 4$q$, 'rows',
+       select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and stock = 4$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
       select pg_temp.demo_order('Building Blocks Set', 2)$q$)),
 ('owner', 'paid order does NOT give stock back',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$select public.confirm_order(pg_temp.last_order_id());
        select public.mark_paid(pg_temp.last_order_id());
-       select 1 from public.products where name = 'Building Blocks Set' and stock = 2$q$, 'rows',
+       select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and stock = 2$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
       select pg_temp.demo_order('Building Blocks Set', 2)$q$)),
 -- history, outcomes, numbers, email status
@@ -1310,23 +1310,23 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null,
     $q$select 1 from public.order_items where order_id = pg_temp.last_order_id() and cost = 10$q$, 'rows',
     p_setup => $q$insert into public.product_costs (shop_id, product_id, wholesale_price)
-        select shop_id, id, 10 from public.products where name = 'Building Blocks Set'
+        select shop_id, id, 10 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')
         on conflict (product_id) do update set wholesale_price = excluded.wholesale_price;
       select pg_temp.demo_order()$q$)),
 ('database', 'missing cost is filled the first time a cost is added',
   pg_temp.sec_check(null, null,
     $q$insert into public.product_costs (shop_id, product_id, wholesale_price)
-         select shop_id, id, 12 from public.products where name = 'Kids Hoodie';
+         select shop_id, id, 12 from public.products where name = 'Kids Hoodie' and shop_id = (select id from public.shops where slug = 'kefada-demo');
        select 1 from public.order_items where order_id = pg_temp.last_order_id() and cost = 12$q$, 'rows',
     p_setup => $q$select pg_temp.demo_order('Kids Hoodie', 1, p_variant => 'Navy / S');
       select 1 where exists (select 1 from public.order_items where order_id = pg_temp.last_order_id() and cost is null)$q$)),
 ('database', 'line cost stays locked when the cost changes later',
   pg_temp.sec_check(null, null,
     $q$update public.product_costs set wholesale_price = 15
-        where product_id = (select id from public.products where name = 'Kids Hoodie');
+        where product_id = (select id from public.products where name = 'Kids Hoodie' and shop_id = (select id from public.shops where slug = 'kefada-demo'));
        select 1 from public.order_items where order_id = pg_temp.last_order_id() and cost = 12$q$, 'rows',
     p_setup => $q$insert into public.product_costs (shop_id, product_id, wholesale_price)
-        select shop_id, id, 12 from public.products where name = 'Kids Hoodie';
+        select shop_id, id, 12 from public.products where name = 'Kids Hoodie' and shop_id = (select id from public.shops where slug = 'kefada-demo');
       select pg_temp.demo_order('Kids Hoodie', 1, p_variant => 'Navy / S')$q$)),
 -- review tokens (server-only)
 ('anon', 'read review tokens',
@@ -1340,21 +1340,21 @@ insert into sec_results (who, test, result) values
 -- reviews
 ('server', 'buyer of a PAID order CAN review (control)',
   pg_temp.sec_check('service_role', null,
-    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'Great!')$q$, 'rows',
+    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'Great!')$q$, 'rows',
     p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
 ('server', 'review for a product NOT in the order (non-buyer)',
   pg_temp.sec_check('service_role', null,
-    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Cotton T-Shirt'), 5, 'Rania', 'x')$q$, 'error', 'not part of your order',
+    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$, 'error', 'not part of your order',
     p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
 ('server', 'review with a fake token',
   pg_temp.sec_check('service_role', null,
-    $q$select public.submit_review('not-a-real-token', (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x')$q$, 'error', 'not valid',
+    $q$select public.submit_review('not-a-real-token', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$, 'error', 'not valid',
     p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo'$q$)),
 ('server', 'review for an order that is no longer paid',
   pg_temp.sec_check('service_role', null,
-    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x')$q$, 'error', 'only be left for paid orders',
+    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$, 'error', 'only be left for paid orders',
     p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
       select set_config('app.reopen_paid_order', 'on', true);
@@ -1364,13 +1364,13 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.demo_order()$q$)),
 ('server', 'second review of the same product in the same order',
   pg_temp.sec_check('service_role', null,
-    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 4, 'Rania', 'again')$q$, 'error', 'already reviewed',
+    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 4, 'Rania', 'again')$q$, 'error', 'already reviewed',
     p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
-      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'first')$q$)),
+      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'first')$q$)),
 ('server', 'reviews turned off → refused',
   pg_temp.sec_check('service_role', null,
-    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x')$q$, 'error', 'not accepting reviews',
+    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$, 'error', 'not accepting reviews',
     p_setup => $q$select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
 ('anon', 'call submit_review directly',
   pg_temp.sec_check('anon', null,
@@ -1383,23 +1383,23 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('anon', null, 'select * from public.product_reviews_public', 'empty',
     p_setup => $q$update public.shops set reviews_on = true, reviews_need_approval = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
-      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x')$q$)),
+      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$)),
 ('anon', 'APPROVED review is public (control)',
   pg_temp.sec_check('anon', null, 'select * from public.product_reviews_public', 'rows',
     p_setup => $q$update public.shops set reviews_on = true, reviews_need_approval = false where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
-      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x')$q$)),
+      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$)),
 ('anon', 'HIDDEN review is not public',
   pg_temp.sec_check('anon', null, 'select * from public.product_reviews_public', 'empty',
     p_setup => $q$update public.shops set reviews_on = true, reviews_need_approval = false where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
-      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x');
+      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x');
       update public.product_reviews set status = 'hidden'$q$)),
 ('anon', 'approved review hidden when the shop turns reviews off',
   pg_temp.sec_check('anon', null, 'select * from public.product_reviews_public', 'empty',
     p_setup => $q$update public.shops set reviews_on = true, reviews_need_approval = false where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
-      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x');
+      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x');
       update public.shops set reviews_on = false where slug = 'kefada-demo'$q$)),
 ('anon', 'review order_id is never public',
   pg_temp.sec_check('anon', null, 'select order_id from public.product_reviews_public', 'error', 'does not exist')),
@@ -1409,21 +1409,21 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001', 'select * from public.product_reviews', 'empty',
     p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
-      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x')$q$)),
+      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$)),
 ('owner', 'owner CAN approve a review (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$update public.product_reviews set status = 'approved' returning id$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
       update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
-      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x')$q$)),
+      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$)),
 ('owner', 'nobody can edit a review''s rating or text',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$update public.product_reviews set rating = 1, text = 'changed'$q$, 'denied',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
       update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order();
-      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'x')$q$));
+      select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'x')$q$));
 
 -- =====================================================================
 -- K. BACK-OFFICE HOME NUMBERS (Step 7): shop_dashboard_summary
@@ -1769,22 +1769,22 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('owner', 'delete directly (skipping the products) refused',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$delete from public.shop_catalog_labels where name = 'Boys'$q$, 'error', 'delete_catalog_label',
+    $q$delete from public.shop_catalog_labels where name = 'Boys' and shop_id = (select id from public.shops where slug = 'kefada-demo')$q$, 'error', 'delete_catalog_label',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('owner', 'rename a category also renames it on its 2 products',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys'), 'Big Boys');
+    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'Big Boys');
        select 1 from public.products where 'Big Boys' = any(categories) and not ('Boys' = any(categories))
        having count(*) = 2$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('owner', 'rename a collection also renames it on its product',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Toys'), 'Games');
-       select 1 from public.products where name = 'Building Blocks Set' and collection = 'Games'$q$, 'rows',
+    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Toys' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'Games');
+       select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and collection = 'Games'$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('validation', 'rename to a name already in the list refused',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys'), 'girls')$q$,
+    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'girls')$q$,
     'error', 'already in the list',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('owner', 'rename a category also renames the links to it in Page sections',
@@ -1822,7 +1822,7 @@ insert into sec_results (who, test, result) values
     $q$select private.relabel_shop_links((select id from public.shops where slug = 'kefada-demo'), 'category', 'Boys', 'Hacked')$q$, 'error', 'permission denied')),
 ('owner', 'delete a category removes it from its products (products stay)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$select public.delete_catalog_label((select id from public.shop_catalog_labels where name = 'Girls'));
+    $q$select public.delete_catalog_label((select id from public.shop_catalog_labels where name = 'Girls' and shop_id = (select id from public.shops where slug = 'kefada-demo')));
        select 1 from public.products p
         where p.name in ('Cotton T-Shirt', 'Kids Hoodie') and p.categories = array['Boys']
        having count(*) = 2$q$, 'rows',
@@ -1834,15 +1834,15 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('staff', 'staff rename a category',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys'), 'X')$q$, 'denied',
+    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'X')$q$, 'denied',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('staff', 'staff delete a category',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.delete_catalog_label((select id from public.shop_catalog_labels where name = 'Boys'))$q$, 'denied',
+    $q$select public.delete_catalog_label((select id from public.shop_catalog_labels where name = 'Boys' and shop_id = (select id from public.shops where slug = 'kefada-demo')))$q$, 'denied',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('other owner', 'rename ANOTHER shop''s category',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
-    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys'), 'X')$q$, 'denied',
+    $q$select public.rename_catalog_label((select id from public.shop_catalog_labels where name = 'Boys' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 'X')$q$, 'denied',
     p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
 ('non-member', 'usage counts of a shop I''m not in',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
@@ -1994,7 +1994,7 @@ insert into sec_results (who, test, result) values
 ('staff', 'staff CAN add an item (save_product)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     pg_temp.save_call('null', '{"name": "Test item", "price": 10, "stock": 3}')
-    || $q$; select 1 from public.products where name = 'Test item' and stock = 3$q$, 'rows',
+    || $q$; select 1 from public.products where name = 'Test item' and shop_id = (select id from public.shops where slug = 'kefada-demo') and stock = 3$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('staff', 'staff CAN edit an item',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
@@ -2002,11 +2002,11 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('staff', 'staff delete an item',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$delete from public.products where name = 'Building Blocks Set'$q$, 'empty',
+    $q$delete from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')$q$, 'empty',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('owner', 'owner CAN delete an item; its order lines keep their copy',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$delete from public.products where name = 'Building Blocks Set';
+    $q$delete from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo');
        select 1 from public.order_items
         where name = 'Building Blocks Set' and product_id is null and unit_price = 25 and quantity = 1$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
@@ -2044,18 +2044,18 @@ insert into sec_results (who, test, result) values
 ('other owner', 'edit ANOTHER shop''s item through my own shop',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
     format($q$select public.save_product((select id from public.shops where slug = 'other-test-shop'), %L,
-             '{"name": "Hacked", "price": 1}')$q$, (select id from public.products where name = 'Building Blocks Set')),
+             '{"name": "Hacked", "price": 1}')$q$, (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
     'error', 'Item not found',
     p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
 ('other owner', 'change ANOTHER shop''s stock (quick stock)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
-    format('select public.change_stock(%L, null, 5, null)', (select id from public.products where name = 'Building Blocks Set')),
+    format('select public.change_stock(%L, null, 5, null)', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
     'denied', p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
 ('anon', 'save an item',
   pg_temp.sec_check('anon', null, pg_temp.save_call('null', '{"name": "x", "price": 1}'), 'denied')),
 ('anon', 'change stock',
   pg_temp.sec_check('anon', null,
-    format('select public.change_stock(%L, null, 5, null)', (select id from public.products where name = 'Building Blocks Set')),
+    format('select public.change_stock(%L, null, 5, null)', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
     'denied')),
 
 -- ---- item rules ----
@@ -2071,7 +2071,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
     $q$select public.save_product((select id from public.shops where slug = 'other-test-shop'), null,
          '{"name": "Their tee", "price": 10, "code": "TS-1001"}');
-       select 1 from public.products where name = 'Their tee'$q$, 'rows',
+       select 1 from public.products where name = 'Their tee' and shop_id = (select id from public.shops where slug = 'other-test-shop')$q$, 'rows',
     p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
 ('validation', 'a 3rd option type refused',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
@@ -2086,7 +2086,7 @@ insert into sec_results (who, test, result) values
 ('validation', 'negative stock refused (quick stock below 0)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     format('select public.change_stock(%L, %L, -1, null)',
-      (select id from public.products where name = 'Cotton T-Shirt'),
+      (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
       (select v.id from public.product_variants v join public.products p on p.id = v.product_id
        where p.name = 'Cotton T-Shirt' and v.label = '6Y')), 'error', 'below 0',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
@@ -2118,7 +2118,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     pg_temp.save_call(pg_temp.quoted_product('Building Blocks Set'),
       '{"name": "Building Blocks Set", "price": 25, "stock": 4, "stock_base": 4}')
-    || $q$; select 1 from public.products where name = 'Building Blocks Set' and stock = 3$q$, 'rows',
+    || $q$; select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and stock = 3$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order()$q$)),
 ('staff', 'changed stock box that also changed meanwhile is refused',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
@@ -2147,7 +2147,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$insert into public.product_photos (shop_id, product_id, storage_path)
        select shop_id, id, '11111111-1111-4111-8111-111111111111/' || id || '/photo-1.webp'
-       from public.products where name = 'Building Blocks Set'$q$, 'error', 'product_photos_own_folder',
+       from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')$q$, 'error', 'product_photos_own_folder',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('config', 'bucket product-photos: public read, 300 KB, JPG/PNG/WebP only',
   pg_temp.sec_check(null, null,
@@ -2181,7 +2181,7 @@ insert into sec_results (who, test, result) values
          select set_config('storage.allow_delete_query', 'true', true)$q$)),
 ('other owner', 'link ANOTHER shop''s option values to photos',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
-    format($q$select public.set_value_photos(%L, '{}')$q$, (select id from public.products where name = 'Kids Hoodie')),
+    format($q$select public.set_value_photos(%L, '{}')$q$, (select id from public.products where name = 'Kids Hoodie' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
     'denied', p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
 
 -- ---- plan limits (platform only) ----
@@ -2207,21 +2207,21 @@ insert into sec_results (who, test, result) values
 -- ---- stock history ----
 ('staff', 'quick stock is written to the history (who, +2, quick_stock)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    format('select public.change_stock(%L, null, 2, null)', (select id from public.products where name = 'Building Blocks Set'))
+    format('select public.change_stock(%L, null, 2, null)', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')))
     || $q$; select 1 from public.stock_changes
           where reason = 'quick_stock' and stock_from = 4 and stock_to = 6 and change = 2
             and user_id = '00000000-0000-4000-8000-000000000003'$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('staff', 'quick stock on a not-tracked value needs "start counting"',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    format('select public.change_stock(%L, null, 1, null)', (select id from public.products where name = 'Building Blocks Set')),
+    format('select public.change_stock(%L, null, 1, null)', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
     'error', 'not tracked',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
       update public.products set stock = null where name = 'Building Blocks Set'$q$)),
 ('staff', '"start counting" sets a not-tracked value to 0',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    format('select public.change_stock(%L, null, null, 0)', (select id from public.products where name = 'Building Blocks Set'))
-    || $q$; select 1 from public.products where name = 'Building Blocks Set' and stock = 0$q$, 'rows',
+    format('select public.change_stock(%L, null, null, 0)', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')))
+    || $q$; select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and stock = 0$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
       update public.products set stock = null where name = 'Building Blocks Set'$q$)),
 ('owner', 'an order writes "order placed" with its order number',
@@ -2242,7 +2242,7 @@ insert into sec_results (who, test, result) values
 ('staff', 'write to the stock history',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$insert into public.stock_changes (shop_id, product_id, reason)
-       select shop_id, id, 'edit' from public.products where name = 'Building Blocks Set'$q$, 'denied',
+       select shop_id, id, 'edit' from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')$q$, 'denied',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('owner', 'edit or delete the stock history',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
@@ -2259,21 +2259,21 @@ insert into sec_results (who, test, result) values
 ('staff', 'who bought it: shows the order (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     format($q$select 1 from public.product_buyers(%L) where order_id = pg_temp.last_order_id() and quantity = 1$q$,
-      (select id from public.products where name = 'Building Blocks Set')), 'rows',
+      (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))), 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order()$q$)),
 ('owner', 'who bought it: cancelled orders are left out',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    format('select * from public.product_buyers(%L)', (select id from public.products where name = 'Building Blocks Set')),
+    format('select * from public.product_buyers(%L)', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
     'empty',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.demo_order();
       update public.orders set status = 'cancelled', cancel_reason = 'Test' where id = pg_temp.last_order_id()$q$)),
 ('other owner', 'who bought ANOTHER shop''s item',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
-    format('select * from public.product_buyers(%L)', (select id from public.products where name = 'Building Blocks Set')),
+    format('select * from public.product_buyers(%L)', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
     'denied', p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.demo_order()$q$)),
 ('anon', 'who bought an item',
   pg_temp.sec_check('anon', null,
-    format('select * from public.product_buyers(%L)', (select id from public.products where name = 'Building Blocks Set')),
+    format('select * from public.product_buyers(%L)', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
     'denied'));
 
 -- =====================================================================
@@ -2283,38 +2283,38 @@ insert into sec_results (who, test, result) values
 ('place_order', 'price changed since the cart: refused, nothing saved',
   pg_temp.sec_check(null, null,
     $q$select 1 where (pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-         'product_id', (select id from public.products where name = 'Building Blocks Set'),
+         'product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          'variant_id', null, 'quantity', 1, 'expected_price', 20))) ->> 'error') = 'prices'
        and not exists (select 1 from public.orders o join public.shops s on s.id = o.shop_id where s.slug = 'kefada-demo')$q$, 'rows')),
 ('place_order', 'price change lists old and new price',
   pg_temp.sec_check(null, null,
     $q$select 1 from jsonb_array_elements(pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-         'product_id', (select id from public.products where name = 'Building Blocks Set'),
+         'product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          'variant_id', null, 'quantity', 1, 'expected_price', 20))) -> 'price_changes') c
        where (c ->> 'old_price')::numeric = 20 and (c ->> 'new_price')::numeric = 25$q$, 'rows')),
 ('place_order', 'same price as the cart: order placed (control)',
   pg_temp.sec_check(null, null,
     $q$select 1 where (pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-         'product_id', (select id from public.products where name = 'Building Blocks Set'),
+         'product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          'variant_id', null, 'quantity', 1, 'expected_price', 25))) ->> 'ok')::boolean$q$, 'rows')),
 ('place_order', 'a sale that started counts as a price change (cart $12, now $10)',
   pg_temp.sec_check(null, null,
     $q$select 1 where (pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-         'product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+         'product_id', (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id
                         where p.name = 'Cotton T-Shirt' and v.label = '4Y'),
          'quantity', 1, 'expected_price', 12))) ->> 'error') = 'prices'$q$, 'rows')),
 ('place_order', 'an option''s own price is checked (cart $35, now $38)',
   pg_temp.sec_check(null, null,
     $q$select 1 where (pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-         'product_id', (select id from public.products where name = 'Whey Protein 1kg'),
+         'product_id', (select id from public.products where name = 'Whey Protein 1kg' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id
                         where p.name = 'Whey Protein 1kg' and v.label = 'Cookies & Cream'),
          'quantity', 1, 'expected_price', 35))) ->> 'error') = 'prices'$q$, 'rows')),
 ('place_order', 'expected_price that is not a number is refused',
   pg_temp.sec_check(null, null,
     $q$select pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-         'product_id', (select id from public.products where name = 'Building Blocks Set'),
+         'product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          'variant_id', null, 'quantity', 1, 'expected_price', 'cheap')))$q$, 'error', 'Invalid item in cart'));
 
 -- =====================================================================
@@ -2541,7 +2541,7 @@ insert into sec_results (who, test, result) values
     pg_temp.save_call('null', '{"name": "Perfume", "price": 40, "badge_type": "custom", "badge_text": {"en": "Limited"},
        "details": [{"label": {"en": "Top notes"}, "value": {"en": "Bergamot, pink pepper"}}],
        "in_the_box": [{"en": "50 ml bottle"}, {"en": "Gift box"}]}')
-    || $q$; select 1 from public.products where name = 'Perfume' and jsonb_array_length(details) = 1
+    || $q$; select 1 from public.products where name = 'Perfume' and shop_id = (select id from public.shops where slug = 'kefada-demo') and jsonb_array_length(details) = 1
           and jsonb_array_length(in_the_box) = 2 and badge_text ->> 'en' = 'Limited'$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('validation', 'more than 20 details rows refused',
@@ -2562,15 +2562,15 @@ insert into sec_results (who, test, result) values
 ('staff', 'related items: other shops'' items and the item itself are dropped',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select public.save_product((select id from public.shops where slug = 'kefada-demo'),
-         (select id from public.products where name = 'Cotton T-Shirt'),
+         (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          jsonb_build_object('name', 'Cotton T-Shirt', 'price', 12, 'sale_price', 10, 'related_mode', 'picked',
-           'related_ids', jsonb_build_array((select id from public.products where name = 'Cotton T-Shirt'),
-                                            (select id from public.products where name = 'Other shop item'),
-                                            (select id from public.products where name = 'Building Blocks Set')),
+           'related_ids', jsonb_build_array((select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
+                                            (select id from public.products where name = 'Other shop item' and shop_id = (select id from public.shops where slug = 'other-test-shop')),
+                                            (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))),
            'types', pg_temp.whey_like_types('Cotton T-Shirt')::jsonb,
            'variants', pg_temp.whey_like_variants('Cotton T-Shirt')::jsonb));
-       select 1 from public.products where name = 'Cotton T-Shirt'
-          and related_ids = array[(select id from public.products where name = 'Building Blocks Set')]$q$, 'rows',
+       select 1 from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')
+          and related_ids = array[(select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))]$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
       select pg_temp.add_other_shop_owner();
       insert into public.products (shop_id, name, price) select id, 'Other shop item', 5 from public.shops where slug = 'other-test-shop'$q$)),
@@ -2647,7 +2647,7 @@ insert into sec_results (who, test, result) values
           set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4',
               video_poster = shop_id || '/items/' || id || '/cover-1.webp', video_duration = 12.5, video_position = 3
         where name = 'Building Blocks Set';
-       select 1 from public.products where name = 'Building Blocks Set' and video_position = 3 and video_duration = 12.5$q$, 'rows',
+       select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and video_position = 3 and video_duration = 12.5$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('owner', 'owner CAN save an uploaded video + cover (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
@@ -2660,7 +2660,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$update public.products
           set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4', video_duration = 5,
-              video_poster = shop_id || '/items/' || (select id from public.products where name = 'Kids Hoodie') || '/cover-1.webp'
+              video_poster = shop_id || '/items/' || (select id from public.products where name = 'Kids Hoodie' and shop_id = (select id from public.shops where slug = 'kefada-demo')) || '/cover-1.webp'
         where name = 'Building Blocks Set'$q$, 'error', 'products_video_poster_own',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('validation', 'video cover from ANOTHER shop''s folder refused',
@@ -2697,7 +2697,7 @@ insert into sec_results (who, test, result) values
     $q$update public.products
           set video_kind = 'link', video_url = 'https://youtu.be/dQw4w9WgXcQ', video_path = null, video_poster = null, video_duration = null
         where name = 'Building Blocks Set';
-       select 1 from public.products where name = 'Building Blocks Set' and video_kind = 'link' and video_path is null$q$, 'rows',
+       select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and video_kind = 'link' and video_path is null$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
       update public.products set video_kind = 'upload', video_path = shop_id || '/items/' || id || '/vid-1.mp4', video_duration = 9
        where name = 'Building Blocks Set'$q$)),
@@ -2705,7 +2705,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$update public.products set video_kind = null, video_path = null, video_url = null, video_poster = null, video_duration = null
         where name = 'Building Blocks Set';
-       select 1 from public.products where name = 'Building Blocks Set' and video_kind is null$q$, 'rows',
+       select 1 from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo') and video_kind is null$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
       update public.products set video_kind = 'link', video_url = 'https://youtu.be/dQw4w9WgXcQ' where name = 'Building Blocks Set'$q$)),
 ('staff', 'staff CAN upload a cover frame into the item''s folder',
@@ -2777,7 +2777,7 @@ insert into sec_results (who, test, result) values
 -- ---- best sellers (public: which items, never how many) ----
 ('anon', 'best sellers: a pending order counts',
   pg_temp.sec_check('anon', null,
-    format($q$select 1 from public.shop_best_sellers(%L) b where b.product_id = (select id from public.products where name = 'Building Blocks Set')$q$,
+    format($q$select 1 from public.shop_best_sellers(%L) b where b.product_id = (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))$q$,
       (select id from public.shops where slug = 'kefada-demo')), 'rows',
     p_setup => $q$select pg_temp.demo_order(); update public.orders set status = 'pending' where id = pg_temp.last_order_id()$q$)),
 ('anon', 'best sellers: unconfirmed / cancelled orders don''t count',
@@ -2866,7 +2866,7 @@ insert into sec_results (who, test, result) values
 ('place_order', 'sale ended: the normal price is charged (and checked)',
   pg_temp.sec_check(null, null,
     $q$select 1 where (pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-         'product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+         'product_id', (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id
                         where p.name = 'Cotton T-Shirt' and v.label = '4Y'),
          'quantity', 1, 'expected_price', 10))) ->> 'error') = 'prices'$q$, 'rows',
@@ -2874,7 +2874,7 @@ insert into sec_results (who, test, result) values
 ('place_order', 'sale still running: the sale price is charged (control)',
   pg_temp.sec_check(null, null,
     $q$select 1 where (pg_temp.order_with(jsonb_build_array(jsonb_build_object(
-         'product_id', (select id from public.products where name = 'Cotton T-Shirt'),
+         'product_id', (select id from public.products where name = 'Cotton T-Shirt' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
          'variant_id', (select v.id from public.product_variants v join public.products p on p.id = v.product_id
                         where p.name = 'Cotton T-Shirt' and v.label = '4Y'),
          'quantity', 1, 'expected_price', 10))) ->> 'ok')::boolean$q$, 'rows',
@@ -3120,7 +3120,7 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.demo_order(); select pg_temp.pay_last_order(); update public.shops set reviews_on = false where slug = 'kefada-demo'$q$)),
 ('server', 'review page marks items already reviewed',
   pg_temp.sec_check('service_role', null,
-    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set'), 5, 'Rania', 'Great');
+    $q$select public.submit_review(pg_temp.review_token(), (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')), 5, 'Rania', 'Great');
        select 1 from jsonb_array_elements(public.review_order(pg_temp.review_token()) -> 'items') i
         where (i ->> 'reviewed')::boolean and i ->> 'name' = 'Building Blocks Set'$q$, 'rows', p_setup => $q$update public.shops set reviews_on = true where slug = 'kefada-demo';
       select pg_temp.demo_order(); select pg_temp.pay_last_order()$q$)),
@@ -3131,22 +3131,22 @@ insert into sec_results (who, test, result) values
     p_setup => $q$discard plans$q$)),
 ('staff', 'item size guide table saved by a member (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$update public.products set size_guide = '{"kind": "table", "option": "Size", "rows": [["Size", "Chest"], ["S", "60"]], "note": "cm"}' where id = (select id from public.products where name = 'Building Blocks Set') returning 1$q$, 'rows', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+    $q$update public.products set size_guide = '{"kind": "table", "option": "Size", "rows": [["Size", "Chest"], ["S", "60"]], "note": "cm"}' where id = (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')) returning 1$q$, 'rows', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('validation', 'size guide with HTML in a cell refused',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$update public.products set size_guide = '{"kind": "table", "rows": [["<script>x</script>"]]}' where id = (select id from public.products where name = 'Building Blocks Set')$q$, 'error', 'products_size_guide_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+    $q$update public.products set size_guide = '{"kind": "table", "rows": [["<script>x</script>"]]}' where id = (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))$q$, 'error', 'products_size_guide_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('validation', 'size guide with 13 rows refused',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$update public.products set size_guide = jsonb_build_object('kind', 'table', 'rows', (select jsonb_agg(jsonb_build_array('x')) from generate_series(1, 13))) where id = (select id from public.products where name = 'Building Blocks Set')$q$, 'error', 'products_size_guide_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+    $q$update public.products set size_guide = jsonb_build_object('kind', 'table', 'rows', (select jsonb_agg(jsonb_build_array('x')) from generate_series(1, 13))) where id = (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))$q$, 'error', 'products_size_guide_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('validation', 'size guide photo from another item''s folder refused',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$update public.products p set size_guide = jsonb_build_object('kind', 'photo', 'photo', p.shop_id::text || '/99999999-9999-4999-8999-999999999999/sizeguide-abc.webp') where id = (select id from public.products where name = 'Building Blocks Set')$q$, 'error', 'products_size_guide_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+    $q$update public.products p set size_guide = jsonb_build_object('kind', 'photo', 'photo', p.shop_id::text || '/99999999-9999-4999-8999-999999999999/sizeguide-abc.webp') where id = (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))$q$, 'error', 'products_size_guide_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('validation', 'size guide with unknown keys refused',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$update public.products set size_guide = '{"kind": "table", "rows": [["S"]], "html": "<b>x</b>"}' where id = (select id from public.products where name = 'Building Blocks Set')$q$, 'error', 'products_size_guide_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+    $q$update public.products set size_guide = '{"kind": "table", "rows": [["S"]], "html": "<b>x</b>"}' where id = (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo'))$q$, 'error', 'products_size_guide_ok', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
 ('non-member', 'set the size guide of another shop''s item',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
-    $q$update public.products set size_guide = '{"kind": "table", "option": "Size", "rows": [["Size", "Chest"], ["S", "60"]], "note": "cm"}' where id = (select id from public.products where name = 'Building Blocks Set') returning 1$q$, 'empty')),
+    $q$update public.products set size_guide = '{"kind": "table", "option": "Size", "rows": [["Size", "Chest"], ["S", "60"]], "note": "cm"}' where id = (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')) returning 1$q$, 'empty')),
 ('owner', 'collection size guide saved (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$update public.shop_catalog_labels set size_guide = '{"kind": "table", "option": "Size", "rows": [["Size", "Chest"], ["S", "60"]], "note": "cm"}' where id = (select l.id from public.shop_catalog_labels l join public.shops s on s.id = l.shop_id where s.slug = 'kefada-demo' and l.name = 'Summer 2026') returning 1$q$, 'rows', p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
