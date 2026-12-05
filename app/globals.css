@@ -241,3 +241,9 @@ body {
   .sf-highlight { outline: 4px solid var(--sf-accent); outline-offset: 4px; }
   html { scroll-behavior: auto !important; }
 }
+
+/* Kitchen ticket (80 mm roll printers): only the ticket, no margins. */
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  body:has(.kitchen-ticket) { background: #fff; }
+}

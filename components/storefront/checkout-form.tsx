@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { placeOrderAction, type CheckoutState } from "@/app/[slug]/checkout/actions";
-import { useCart } from "@/lib/cart/cart";
+import { keyOf, useCart } from "@/lib/cart/cart";
+import { readOrderType, saveOrderType, type OrderType } from "@/lib/restaurant/order-type";
+import type { SlotDay } from "@/lib/restaurant/slots";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
@@ -16,7 +18,19 @@ import { shopHref } from "@/lib/storefront/shop-url";
 
 const initialState: CheckoutState = { error: null };
 
-type Field = "name" | "phone" | "governorate" | "district" | "city" | "street" | "policy" | "day" | "giftMessage";
+type Field = "name" | "phone" | "governorate" | "district" | "city" | "street" | "policy" | "day" | "giftMessage" | "table" | "slot";
+
+/** Restaurant mode at checkout (null for other shops). Worked out on the server. */
+export type CheckoutRestaurant = {
+  types: OrderType[]; // delivery / pickup / dine-in the shop offers
+  timing: boolean; // "As soon as possible" / time slots instead of "delivery day"
+  asap: boolean; // ASAP possible now (open)
+  slots: SlotDay[]; // "order for later" (empty = not offered)
+  prep: string | null; // "Ready in 15–25 min"
+  address: string | null; // pickup card
+  mapsUrl: string | null;
+  closedText: string | null; // closed and nothing can be ordered
+};
 type FieldErrors = Partial<Record<Field, string>>;
 
 const inputClass =
@@ -27,11 +41,13 @@ export function CheckoutForm({
   areas,
   formToken,
   language,
+  restaurant = null,
 }: {
   shop: StoreShop;
   areas: DeliveryArea[];
   formToken: string;
   language: Lang;
+  restaurant?: CheckoutRestaurant | null;
 }) {
   const slug = shop.slug;
   const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges } = useCart(slug);
@@ -40,7 +56,18 @@ export function CheckoutForm({
   // Controlled fields, so nothing is lost if the server returns an error.
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [method, setMethod] = useState<"delivery" | "pickup">(shop.deliveryOn ? "delivery" : "pickup");
+  // Restaurant: starts from the Delivery / Pickup / Dine-in switch on the menu (this browser).
+  const [method, setMethodState] = useState<OrderType>(() =>
+    restaurant ? readOrderType(slug, restaurant.types) ?? "delivery" : shop.deliveryOn ? "delivery" : "pickup",
+  );
+  const setMethod = (m: OrderType) => {
+    setMethodState(m);
+    if (restaurant) saveOrderType(slug, m);
+  };
+  const [table, setTable] = useState("");
+  const [later, setLater] = useState(() => !!restaurant && !restaurant.asap);
+  const [slotDay, setSlotDay] = useState(() => restaurant?.slots[0]?.day ?? "");
+  const [slotTime, setSlotTime] = useState("");
   const [governorate, setGovernorate] = useState("");
   const [district, setDistrict] = useState("");
   const [city, setCity] = useState("");
@@ -57,6 +84,11 @@ export function CheckoutForm({
   const [landmark, setLandmark] = useState("");
   const [days] = useState(() => (shop.dayChoiceOn ? dayChoices({ maxAhead: shop.dayMaxAhead, todayUntil: shop.dayTodayUntil }) : []));
   const [day, setDay] = useState("");
+
+  // Restaurant timing replaces the "delivery day" choice.
+  const useSlots = !!restaurant && restaurant.timing && restaurant.slots.length > 0;
+  const showDay = shop.dayChoiceOn && !restaurant?.timing;
+  const slotsOfDay = restaurant?.slots.find((d) => d.day === slotDay)?.times ?? [];
 
   if (!hydrated) {
     return <p className="py-10 text-center text-sf-muted">{t.common.loading}</p>;
@@ -78,12 +110,12 @@ export function CheckoutForm({
   const freeDelivery =
     method === "delivery" && shop.freeDeliveryOn && shop.freeDeliveryAbove !== null && subtotal >= shop.freeDeliveryAbove;
   const deliveryFee =
-    method === "pickup" ? 0 : freeDelivery ? 0 : area && area.fee !== null ? area.fee : null;
+    method !== "delivery" ? 0 : freeDelivery ? 0 : area && area.fee !== null ? area.fee : null;
 
   // Ids + quantities + the price the customer SEES. The database looks up
   // the real prices and refuses the order if one of them changed.
   const cartPayload = JSON.stringify(
-    items.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity, unitPrice: i.unitPrice, ...(i.choices ? { choices: true } : {}) })),
+    items.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity, unitPrice: i.unitPrice, ...(i.choices ? { choices: i.choices, key: keyOf(i) } : {}) })),
   );
 
   function validate(e: React.FormEvent<HTMLFormElement>) {
@@ -97,7 +129,9 @@ export function CheckoutForm({
       if (!street.trim()) errors.street = t.checkout.errors.street;
     }
     if (shop.policyOn && !policy) errors.policy = t.checkout.errors.policy;
-    if (shop.dayChoiceOn && !day) errors.day = method === "pickup" ? t.checkout.errors.pickupDay : t.checkout.errors.deliveryDay;
+    if (method === "dine_in" && !/^[A-Za-z0-9]{1,20}$/.test(table.trim())) errors.table = t.checkout.orderErrors.table_number;
+    if (useSlots && later && !slotTime) errors.slot = t.checkout.errors.slot;
+    if (showDay && !day) errors.day = method === "pickup" ? t.checkout.errors.pickupDay : t.checkout.errors.deliveryDay;
     if (giftMessage.trim().length > 140) errors.giftMessage = t.checkout.errors.giftMessage;
     setFieldErrors(errors);
     // We send the form ourselves (not <form action>): React then does NOT
@@ -114,7 +148,7 @@ export function CheckoutForm({
   const priceChanges = state.priceChanges ?? [];
   // Closed shop or below the minimum: no "Place order" (the database checks too).
   // Restaurant picks are ordered from Part C on (place_order checks them).
-  const blocked = items.some((i) => i.choices) ? t.checkout.choicesSoon : checkoutBlock(shop, subtotal);
+  const blocked = restaurant?.closedText ?? checkoutBlock(shop, subtotal);
   const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
   const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
 
@@ -153,10 +187,14 @@ export function CheckoutForm({
         </Field>
       </section>
 
-      {/* ---- Pickup or delivery ---- */}
+      {/* ---- Pickup, delivery or dine-in ---- */}
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t.checkout.howToGet}</h2>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className={`grid gap-2 ${restaurant && restaurant.types.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+          {restaurant?.types.includes("dine_in") && (
+            <Choice name="method" value="dine_in" checked={method === "dine_in"}
+              onChange={() => setMethod("dine_in")} title={t.checkout.dineIn} hint={t.checkout.dineInHint} />
+          )}
           {shop.deliveryOn && (
             <Choice name="method" value="delivery" checked={method === "delivery"}
               onChange={() => setMethod("delivery")} title={t.checkout.delivery} hint={t.checkout.deliveryHint} />
@@ -169,7 +207,66 @@ export function CheckoutForm({
         {!shop.deliveryOn && <p className="text-sm text-sf-muted">{t.checkout.deliveryNotAvailable}</p>}
         {method === "delivery" && shop.deliveryNote && <p className="text-sm text-sf-muted">{shop.deliveryNote}</p>}
         {method === "pickup" && shop.pickupNote && <p className="text-sm text-sf-muted">{shop.pickupNote}</p>}
+        {method === "pickup" && restaurant && (restaurant.address || restaurant.prep || restaurant.mapsUrl) && (
+          <div className="flex flex-col gap-1 rounded-2xl border border-sf-border bg-sf-surface p-4 text-sm">
+            <p className="font-semibold">{t.checkout.pickupFrom}</p>
+            {restaurant.address && <p className="whitespace-pre-line">{restaurant.address}</p>}
+            {restaurant.prep && <p className="text-sf-muted">{restaurant.prep}</p>}
+            {restaurant.mapsUrl && (
+              <a href={restaurant.mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-sf-accent-text underline underline-offset-4">
+                {t.checkout.directions}
+              </a>
+            )}
+          </div>
+        )}
+        {method === "dine_in" && (
+          <Field id="table" label={t.checkout.table} hint={t.checkout.tableHint} error={fieldErrors.table}>
+            <input id="table" name="table" maxLength={20} autoComplete="off" inputMode="text"
+              value={table} onChange={(e) => setTable(e.target.value.replace(/[^A-Za-z0-9]/g, ""))}
+              className={`${inputClass} max-w-40 uppercase`} aria-invalid={!!fieldErrors.table} />
+          </Field>
+        )}
       </section>
+
+      {/* ---- When (Restaurant: as soon as possible / order for later) ---- */}
+      {useSlots && restaurant && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">{t.checkout.whenTitle}</h2>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {restaurant.asap && (
+              <Choice name="when" value="asap" checked={!later} onChange={() => setLater(false)} title={t.checkout.asap} hint={restaurant.prep ?? ""} />
+            )}
+            <Choice name="when" value="later" checked={later} onChange={() => setLater(true)} title={t.checkout.schedule} hint={t.checkout.scheduleHint} />
+          </div>
+          {later && (
+            <fieldset className="flex flex-col gap-3">
+              <legend className="sr-only">{t.checkout.schedule}</legend>
+              <div role="group" aria-label={t.checkout.chooseDay} className="sf-scroller -mx-4 flex gap-2 overflow-x-auto px-4">
+                {restaurant.slots.map((d) => (
+                  <button key={d.day} type="button" aria-pressed={slotDay === d.day} onClick={() => { setSlotDay(d.day); setSlotTime(""); }}
+                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-semibold ${slotDay === d.day ? "border-sf-accent bg-sf-accent text-sf-on-accent" : "border-sf-border bg-sf-surface"}`}>
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              <div role="radiogroup" aria-label={t.checkout.chooseTime} className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {slotsOfDay.map((x) => (
+                  <label key={x.value}
+                    className={`flex min-h-11 items-center justify-center rounded-xl border text-sm font-semibold ${x.full ? "cursor-not-allowed border-sf-border bg-sf-bg text-sf-muted line-through" : slotTime === x.value ? "cursor-pointer border-sf-accent bg-sf-accent text-sf-on-accent" : "cursor-pointer border-sf-border bg-sf-surface"}`}>
+                    <input type="radio" name="slot_pick" value={x.value} checked={slotTime === x.value} disabled={x.full}
+                      onChange={() => setSlotTime(x.value)} className="sr-only" />
+                    {x.label}
+                    {x.full && <span className="sr-only"> {t.checkout.slotFull}</span>}
+                  </label>
+                ))}
+              </div>
+              {fieldErrors.slot && <p className="text-sm w-fit rounded-md bg-red-50 px-2 py-0.5 text-red-800">{fieldErrors.slot}</p>}
+              <input type="hidden" name="slot_day" value={slotTime ? slotDay : ""} />
+              <input type="hidden" name="slot_time" value={slotTime} />
+            </fieldset>
+          )}
+        </section>
+      )}
 
       {method === "delivery" && (
         <section className="flex flex-col gap-4">
@@ -226,10 +323,10 @@ export function CheckoutForm({
       )}
 
       {/* ---- Gift + delivery / pickup day ---- */}
-      {(shop.giftWrapOn || shop.giftMessageOn || shop.dayChoiceOn) && (
+      {(shop.giftWrapOn || shop.giftMessageOn || showDay) && (
         <section className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold">{t.checkout.extrasTitle}</h2>
-          {shop.dayChoiceOn && (
+          {showDay && (
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-sm font-medium">{method === "pickup" ? t.checkout.pickupDay : t.checkout.deliveryDay}</legend>
               <div className="flex flex-wrap gap-2">
@@ -285,16 +382,19 @@ export function CheckoutForm({
         <h2 className="text-lg font-semibold">{t.checkout.summary}</h2>
         <ul className="flex flex-col gap-2 rounded-2xl border border-sf-border bg-sf-surface p-4 text-sm">
           {items.map((i) => (
-            <li key={`${i.productId}:${i.variantId ?? ""}`} className="flex justify-between gap-3">
+            <li key={keyOf(i)} className="flex justify-between gap-3">
               <span className="min-w-0">
                 {i.quantity} × {i.name}
                 {i.optionText && <span className="text-sf-muted"> — {i.optionText}</span>}
+                {i.choiceLines && i.choiceLines.length > 0 && (
+                  <span className="block text-xs text-sf-muted">{i.choiceLines.join(" · ")}</span>
+                )}
               </span>
               <span className="shrink-0 tabular-nums">{formatPrice(i.unitPrice * i.quantity)}</span>
             </li>
           ))}
         </ul>
-        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method === "pickup"} extras={extras} />
+        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} extras={extras} />
         {method === "delivery" && shop.freeDeliveryOn && shop.freeDeliveryAbove !== null && !freeDelivery && (
           <p className="text-sm text-sf-muted">
             {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(shop.freeDeliveryAbove) })}

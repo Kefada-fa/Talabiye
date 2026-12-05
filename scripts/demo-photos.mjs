@@ -87,14 +87,15 @@ function lines(text, max = 14) {
 }
 
 let seed = 0;
-async function draw(label, look, w, h) {
+/** bare = no words on the picture (banners: the shop writes its own text over it). */
+async function draw(label, look, w, h, bare = false) {
   const [bg, accent, ink] = look;
   seed += 1;
   const cx = (0.3 + ((seed * 37) % 40) / 100) * w;
   const cy = (0.25 + ((seed * 53) % 30) / 100) * h;
   const r = Math.min(w, h) * 0.32;
   const size = Math.round(w / 11);
-  const rows = lines(label);
+  const rows = bare ? [] : lines(label);
   const text = rows
     .map((t, i) => `<text x="50%" y="${Math.round(h * 0.72 + (i - (rows.length - 1) / 2) * size * 1.15)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${size}" font-weight="700" fill="${ink}">${esc(t)}</text>`)
     .join("");
@@ -104,7 +105,7 @@ async function draw(label, look, w, h) {
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="${accent}" fill-opacity="0.55"/>
     <rect x="${w * 0.12}" y="${h * 0.12}" width="${w * 0.3}" height="${w * 0.3}" rx="${w * 0.06}" fill="${ink}" fill-opacity="0.08" transform="rotate(12 ${w * 0.27} ${h * 0.27})"/>
     ${text}
-    <text x="50%" y="${h - Math.round(size * 0.8)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${Math.round(size * 0.4)}" letter-spacing="6" fill="${ink}" fill-opacity="0.55">DEMO PHOTO</text>
+    ${bare ? "" : `<text x="50%" y="${h - Math.round(size * 0.8)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${Math.round(size * 0.4)}" letter-spacing="6" fill="${ink}" fill-opacity="0.55">DEMO PHOTO</text>`}
   </svg>`;
   return sharp(Buffer.from(svg)).webp({ quality: 78 }).toBuffer();
 }
@@ -117,7 +118,9 @@ async function upload(bucket, path, buf) {
 
 // ---------- page sections: every missing picture ----------
 const PHOTO_SLOTS = {
-  hero: (c) => [[c, "photo", c.headline?.en ?? "New in", 1200, 1500]],
+  // Banners: no words baked in (the headline is drawn over the photo). Older
+  // saved banners keep "photo"; slideshows use "slides".
+  hero: (c) => [[c, "photo", "", 1200, 1500, true]],
   category_tiles: (c) => (c.tiles ?? []).map((t) => [t, "photo", t.label?.en ?? "Shop", 900, 1125]),
   lookbook: (c) => (c.items ?? []).map((t) => [t, "photo", t.title?.en ?? "Look", 900, 1200]),
   promo_banner: (c) => [[c, "photo", c.text?.en ?? "Offer", 1400, 800]],
@@ -131,10 +134,10 @@ async function fillSections(shop, look) {
   let n = 0;
   for (const s of sections) {
     const slots = PHOTO_SLOTS[s.type]?.(s.content ?? {}) ?? [];
-    for (const [obj, key, label, w, h] of slots) {
+    for (const [obj, key, label, w, h, bare] of slots) {
       if (obj[key]) continue;
       const path = `${shop.id}/section-${randomUUID()}.webp`;
-      await upload("shop-assets", path, await draw(label, look, w, h));
+      await upload("shop-assets", path, await draw(label, look, w, h, bare));
       uploaded.push(path);
       obj[key] = path;
       n += 1;

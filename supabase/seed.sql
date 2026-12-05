@@ -6,7 +6,7 @@
 --        kefada-demo  Atelier  clothes, supplements, toys (the original demo)
 --        glow-demo    Glow     beauty: shades with colour dots, perfume
 --        pulse-demo   Pulse    electronics: flash deal, specs
---        menu-demo    Menu     food & sweets: pickup, delivery day
+--        menu-demo    Menu     restaurant: add-ons, meal deal, time slots, dine-in
 --        bloom-demo   Bloom    gifts: gift wrap, occasions
 --      Each one has filled page sections. Photos: run `npm run demo:photos`
 --      afterwards (drawn placeholder photos for items + sections).
@@ -329,45 +329,126 @@ begin
   ));
 end $$;
 
--- ===================== menu-demo · Menu (food & sweets) =====================
+-- ===================== menu-demo · Menu (restaurant) =====================
+-- Restaurant mode switched on, with every feature filled so it can be
+-- tried: lunch + dinner hours, add-on groups (a required sauce), leave-out
+-- lists, kitchen notes, badges, a breakfast-hours dish, a dish sold out
+-- today, "Goes well with", "Complete your meal", a 3-step meal deal,
+-- order for later (time slots), dine-in and free delivery from $25.
 do $$
-declare v_shop uuid;
+declare
+  v_shop uuid;
+  v_burger uuid; v_shawarma uuid; v_falafel uuid; v_halloumi uuid; v_zaatar uuid; v_foul uuid;
+  v_fries uuid; v_kunafa uuid; v_lemon uuid; v_cola uuid; v_ayran uuid; v_meal uuid;
+  v_sauce uuid; v_extras uuid; v_step uuid;
 begin
-  v_shop := pg_temp.demo_shop('menu-demo', 'Menu Bites Demo', 'food', 'menu', 'tomato', 'sweets',
-    'Lebanese bites & sweets.', 'Fresh from our oven, today.',
-    'Manakeesh, wraps and sweets made fresh every morning in Achrafieh. Order for delivery or pick it up.',
+  v_shop := pg_temp.demo_shop('menu-demo', 'Menu Bites Demo', 'food', 'menu', 'tomato', 'restaurant',
+    'Burgers, wraps & manakeesh.', 'Hot, fresh and fast.',
+    'Burgers, wraps, manakeesh and sweets made fresh every day in Achrafieh. Order for delivery, pick it up, or eat with us.',
     'menu.demo');
-  update public.shops set pickup_on = true, pickup_note = 'Pick up from our shop in Achrafieh.',
-         day_choice_on = true, day_today_until = 14, day_max_ahead = 3, landmark_on = true,
-         free_delivery_on = false, filters = '[{"kind": "collection"}, {"kind": "category"}]'::jsonb
+  update public.shops set pickup_on = true, pickup_note = 'Pick up from our counter in Achrafieh.',
+         day_choice_on = false, day_max_ahead = 2, landmark_on = true,
+         delivery_fixed = 3, free_delivery_on = true, free_delivery_above = 25,
+         maps_url = 'https://maps.google.com/?q=Achrafieh+Beirut',
+         filters = '[{"kind": "category"}]'::jsonb,
+         -- Lunch + dinner, every day (two time ranges).
+         hours = (select jsonb_object_agg(d, '{"open": true, "from": "08:00", "to": "15:30", "from2": "17:00", "to2": "23:30"}'::jsonb)
+                  from unnest(array['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) d)
    where id = v_shop;
 
-  perform pg_temp.demo_item(v_shop, 'Chicken Shawarma Wrap', 'Garlic sauce, pickles and fries inside.', 6, null, null,
-    'Wraps', '{Savoury}', interval '30 days', 'Size', '{Regular,Large}', '{null,null}', null, '{null,8}');
-  perform pg_temp.demo_item(v_shop, 'Halloumi Manakeesh', 'Halloumi, tomato and mint on fresh dough.', 4, null, null,
-    'Manakeesh', '{Savoury}', interval '30 days');
-  perform pg_temp.demo_item(v_shop, 'Zaatar Manakeesh', 'Classic zaatar and olive oil.', 2.5, null, null,
-    'Manakeesh', '{Savoury}', interval '30 days');
-  perform pg_temp.demo_item(v_shop, 'Kunafa Box', 'Warm kunafa with ashta, for sharing.', 12, null, null,
-    'Sweets', '{Sweet}', interval '6 days', 'Box size', '{Small,Medium,Large}', '{null,null,null}', null, '{null,18,25}');
-  perform pg_temp.demo_item(v_shop, 'Lemon Mint Juice', 'Freshly squeezed, no sugar added.', 3, 2.5, null,
-    'Drinks', '{Drinks}', interval '1 day');
+  -- ---- items (category = the menu tab) ----
+  v_burger   := pg_temp.demo_item(v_shop, 'Classic Burger', 'Beef patty, lettuce, tomato and pickles in a soft bun.', 7.5, null, null, 'Burgers', '{Burgers}', interval '30 days');
+  v_shawarma := pg_temp.demo_item(v_shop, 'Chicken Shawarma Wrap', 'Garlic sauce, pickles and fries inside.', 6, null, null,
+    'Wraps', '{Wraps}', interval '30 days', 'Size', '{Regular,Large}', '{null,null}', null, '{null,8}');
+  v_falafel  := pg_temp.demo_item(v_shop, 'Falafel Wrap', 'Crispy falafel, tahini, tomato, parsley and pickles.', 4.5, null, null, 'Wraps', '{Wraps}', interval '30 days');
+  v_halloumi := pg_temp.demo_item(v_shop, 'Halloumi Manakeesh', 'Halloumi, tomato and mint on fresh dough.', 4, null, null, 'Manakeesh', '{Manakeesh}', interval '30 days');
+  v_zaatar   := pg_temp.demo_item(v_shop, 'Zaatar Manakeesh', 'Classic zaatar and olive oil.', 2.5, null, null, 'Manakeesh', '{Manakeesh}', interval '30 days');
+  v_foul     := pg_temp.demo_item(v_shop, 'Breakfast Foul Plate', 'Fava beans, lemon, garlic and olive oil, with bread.', 5, null, null, 'Breakfast', '{Breakfast}', interval '10 days');
+  v_fries    := pg_temp.demo_item(v_shop, 'Fries', 'Golden and crispy, lightly salted.', 2.5, null, null, 'Sides', '{Sides}', interval '30 days');
+  v_kunafa   := pg_temp.demo_item(v_shop, 'Kunafa Box', 'Warm kunafa with ashta, for sharing.', 12, null, null,
+    'Sweets', '{Sweets}', interval '6 days', 'Box size', '{Small,Medium,Large}', '{null,null,null}', null, '{null,18,25}');
+  v_lemon    := pg_temp.demo_item(v_shop, 'Lemon Mint Juice', 'Freshly squeezed, no sugar added.', 3, 2.5, null, 'Drinks', '{Drinks}', interval '1 day');
+  v_cola     := pg_temp.demo_item(v_shop, 'Cola', 'Chilled can, 330 ml.', 1.5, null, null, 'Drinks', '{Drinks}', interval '30 days');
+  v_ayran    := pg_temp.demo_item(v_shop, 'Ayran', 'Cold salted yoghurt drink.', 1.5, null, null, 'Drinks', '{Drinks}', interval '30 days');
+
+  update public.products set sort_order = x.o * 10
+  from (values (v_burger, 1), (v_shawarma, 2), (v_falafel, 3), (v_halloumi, 4), (v_zaatar, 5), (v_foul, 6),
+               (v_fries, 7), (v_kunafa, 8), (v_lemon, 9), (v_cola, 10), (v_ayran, 11)) x(id, o)
+  where products.id = x.id;
+
+  update public.products set dish_badges = '{halal,chefs_pick}', calories = 650, kitchen_note_on = true,
+         leave_out = '[{"en": "Onions"}, {"en": "Pickles"}, {"en": "Tomato"}]'
+   where id = v_burger;
+  update public.products set dish_badges = '{halal}', spicy = 1, kitchen_note_on = true,
+         leave_out = '[{"en": "Garlic sauce"}, {"en": "Pickles"}, {"en": "Fries"}]'
+   where id = v_shawarma;
+  update public.products set dish_badges = '{vegetarian,vegan}', leave_out = '[{"en": "Tahini"}, {"en": "Pickles"}, {"en": "Tomato"}]'
+   where id = v_falafel;
+  update public.products set dish_badges = '{vegetarian}', serves = 1 where id = v_halloumi;
+  update public.products set dish_badges = '{vegan,sesame}' where id = v_zaatar;
+  -- Breakfast only (shown with "Available 7:00–11:30" outside those hours).
+  update public.products set dish_badges = '{vegan}', avail_from = '07:00', avail_to = '11:30', avail_mode = 'show' where id = v_foul;
+  update public.products set dish_badges = '{nuts,chefs_pick}', serves = 4 where id = v_kunafa;
+  -- Sold out today: back at the next opening.
+  update public.products set sold_out_until = private.next_opening((select hours from public.shops where id = v_shop), now()) where id = v_ayran;
+  -- "Goes well with" (same shop).
+  update public.products set goes_with = array[v_fries, v_cola, v_lemon] where id in (v_burger, v_shawarma, v_falafel);
+  update public.products set goes_with = array[v_lemon, v_ayran] where id in (v_halloumi, v_zaatar);
+
+  -- ---- add-on groups ----
+  insert into public.addon_groups (shop_id, name, required, min_choices, max_choices, position)
+  values (v_shop, pg_temp.l('Choose your sauce'), true, 1, 1, 1) returning id into v_sauce;
+  insert into public.addon_options (shop_id, group_id, name, price, position) values
+    (v_shop, v_sauce, pg_temp.l('Garlic'), 0, 1), (v_shop, v_sauce, pg_temp.l('Ketchup'), 0, 2),
+    (v_shop, v_sauce, pg_temp.l('BBQ'), 0, 3), (v_shop, v_sauce, pg_temp.l('Spicy mayo'), 0.5, 4);
+  insert into public.addon_groups (shop_id, name, required, min_choices, max_choices, position)
+  values (v_shop, pg_temp.l('Extras'), false, 0, 3, 2) returning id into v_extras;
+  insert into public.addon_options (shop_id, group_id, name, price, position, sold_out_until) values
+    (v_shop, v_extras, pg_temp.l('Extra cheese'), 1, 1, null), (v_shop, v_extras, pg_temp.l('Jalapeños'), 0.5, 2, null),
+    (v_shop, v_extras, pg_temp.l('Fried egg'), 1.25, 3, null),
+    (v_shop, v_extras, pg_temp.l('Bacon'), 2, 4, private.next_opening((select hours from public.shops where id = v_shop), now()));
+  -- Owner-only costs (profit later; never shown to staff or customers).
+  insert into public.addon_option_costs (option_id, shop_id, cost)
+  select id, v_shop, round(price * 0.3, 2) from public.addon_options where group_id = v_extras;
+  insert into public.product_addon_groups (shop_id, product_id, group_id, position) values
+    (v_shop, v_burger, v_sauce, 1), (v_shop, v_burger, v_extras, 2),
+    (v_shop, v_shawarma, v_extras, 1), (v_shop, v_fries, v_sauce, 1);
+
+  -- ---- meal deal: 3 steps ----
+  insert into public.products (shop_id, name, description, price, kind, collection, categories, sort_order, created_at, details)
+  values (v_shop, 'Burger Meal', 'A burger or wrap, fries and a drink.', 10.5, 'deal', 'Meal deals', '{}', 0, now() - interval '5 days', '[]'::jsonb)
+  returning id into v_meal;
+  insert into public.deal_steps (shop_id, deal_id, name, position) values (v_shop, v_meal, pg_temp.l('Choose your main'), 1) returning id into v_step;
+  insert into public.deal_step_items (shop_id, step_id, product_id, upgrade_price, position) values
+    (v_shop, v_step, v_falafel, 0, 1), (v_shop, v_step, v_burger, 1.5, 2);
+  insert into public.deal_steps (shop_id, deal_id, name, position) values (v_shop, v_meal, pg_temp.l('Choose your side'), 2) returning id into v_step;
+  insert into public.deal_step_items (shop_id, step_id, product_id, upgrade_price, position) values (v_shop, v_step, v_fries, 0, 1);
+  insert into public.deal_steps (shop_id, deal_id, name, position) values (v_shop, v_meal, pg_temp.l('Choose your drink'), 3) returning id into v_step;
+  insert into public.deal_step_items (shop_id, step_id, product_id, upgrade_price, position) values
+    (v_shop, v_step, v_cola, 0, 1), (v_shop, v_step, v_ayran, 0, 2), (v_shop, v_step, v_lemon, 1, 3);
+
   perform pg_temp.demo_labels(v_shop);
+  -- Menu tabs in this order.
+  update public.shop_catalog_labels l set position = x.o
+  from (values ('Burgers', 1), ('Wraps', 2), ('Manakeesh', 3), ('Breakfast', 4), ('Sides', 5), ('Sweets', 6), ('Drinks', 7)) x(n, o)
+  where l.shop_id = v_shop and l.kind = 'category' and l.name = x.n;
+
+  -- ---- Restaurant settings: every feature on ----
+  update public.shop_restaurant_settings
+     set restaurant_on = true, addons_on = true, badges_on = true, upsells_on = true, deals_on = true,
+         hours_ordering_on = true, closed_mode = 'later', later_on = true, slot_minutes = 30, slot_max_orders = 3,
+         prep_min = 15, prep_max = 25, dine_in_on = true, kitchen_sound_on = true,
+         cart_upsell = array[v_fries, v_cola, v_lemon, v_kunafa]
+   where shop_id = v_shop;
 
   perform pg_temp.demo_sections(v_shop, jsonb_build_array(
     pg_temp.sec('announce', 'announcement', jsonb_build_object('speed', 'normal', 'texts',
-      jsonb_build_array(pg_temp.l('Order before 2 pm for same-day delivery'), pg_temp.l('Pickup available')))),
+      jsonb_build_array(pg_temp.l('Free delivery from $25'), pg_temp.l('Order now or for later')))),
     pg_temp.sec('hero', 'hero', jsonb_build_object('photo', null, 'label', pg_temp.l('Today'),
-      'headline', pg_temp.l('Hot manakeesh, straight from the oven'), 'button', pg_temp.l('See the menu'),
-      'target', jsonb_build_object('to', 'collection', 'collection', 'Manakeesh'))),
-    pg_temp.sec('tiles', 'category_tiles', jsonb_build_object('title', pg_temp.l('What are you craving?'), 'tiles', jsonb_build_array(
-      jsonb_build_object('label', pg_temp.l('Savoury'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Savoury')),
-      jsonb_build_object('label', pg_temp.l('Sweet'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Sweet')),
-      jsonb_build_object('label', pg_temp.l('Drinks'), 'photo', null, 'target', jsonb_build_object('to', 'category', 'category', 'Drinks'))))),
-    pg_temp.sec('row-sweet', 'product_row', jsonb_build_object('title', pg_temp.l('Sweets'), 'source', 'collection',
-      'collection', 'Sweets', 'count', 8, 'layout', 'scroll', 'autoplay', false)),
-    pg_temp.sec('steps', 'steps', jsonb_build_object('title', pg_temp.l('Order in 3 steps'), 'steps', jsonb_build_array(
-      pg_temp.l('Pick your food'), pg_temp.l('Choose delivery or pickup'), pg_temp.l('Pay cash when it arrives')))),
+      'headline', pg_temp.l('Hot food, straight from the kitchen'), 'button', pg_temp.l('See the menu'),
+      'target', jsonb_build_object('to', 'page', 'page', 'all'))),
+    pg_temp.sec('specials', 'specials', jsonb_build_object('title', null)),
+    pg_temp.sec('menu', 'all_items', jsonb_build_object('title', pg_temp.l('Our menu'), 'per_load', 24)),
     pg_temp.sec('trust', 'trust_badges', jsonb_build_object('badges', jsonb_build_array('cod'), 'custom',
       jsonb_build_array(pg_temp.l('Made fresh daily'), pg_temp.l('Halal')))),
     pg_temp.sec('about', 'about', jsonb_build_object('title', pg_temp.l('Our kitchen'))),

@@ -10,7 +10,7 @@ import { SETTINGS_BASE } from "@/lib/settings/sections";
 import { SettingsMenu } from "./settings/settings-menu";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
-  InvoiceIcon, LogoutIcon, MenuIcon, PlusIcon, PulseIcon, UsersIcon,
+  InvoiceIcon, LogoutIcon, KitchenIcon, MenuIcon, PlusIcon, PulseIcon, UsersIcon,
 } from "./icons";
 
 type ShopInfo = { id: string; name: string; slug: string; logoUrl: string | null };
@@ -31,6 +31,7 @@ const PHONE_TABS = NAV.slice(0, 4); // Home, Invoices, Inventory, Customers (+ M
 const MORE_ITEMS = NAV.slice(4); // Reports, Traffic, Settings
 /** Restaurant mode (10b): the Menu page, after Inventory (phone: in More). */
 const MENU_ITEM = { href: "/dashboard/menu", label: nav.menuPage, Icon: MenuIcon };
+const KITCHEN_ITEM = { href: "/dashboard/kitchen", label: nav.kitchen, Icon: KitchenIcon };
 type NavItem = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode; exact?: boolean; badge?: boolean };
 
 function isActive(pathname: string, href: string, exact?: boolean) {
@@ -39,7 +40,7 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 
 /** Page title for the phone top bar. */
 function titleFor(pathname: string): string {
-  const match = [...NAV, MENU_ITEM as NavItem].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
+  const match = [...NAV, MENU_ITEM as NavItem, KITCHEN_ITEM as NavItem].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
   return match?.label ?? nav.home;
 }
 
@@ -63,8 +64,8 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const navItems: readonly NavItem[] = restaurantOn ? [...NAV.slice(0, 3), MENU_ITEM, ...NAV.slice(3)] : NAV;
-  const moreItems: readonly NavItem[] = restaurantOn ? [MENU_ITEM, ...MORE_ITEMS] : MORE_ITEMS;
+  const navItems: readonly NavItem[] = restaurantOn ? [...NAV.slice(0, 3), KITCHEN_ITEM, MENU_ITEM, ...NAV.slice(3)] : NAV;
+  const moreItems: readonly NavItem[] = restaurantOn ? [KITCHEN_ITEM, MENU_ITEM, ...MORE_ITEMS] : MORE_ITEMS;
   // (The layout gives AppShell a new `key` per shop, so this starts fresh
   // after a shop switch.)
   const [unconfirmed, setUnconfirmed] = useState(initialUnconfirmed);
@@ -95,7 +96,7 @@ export function AppShell({
   return (
     <div className="flex min-h-full flex-1">
       {/* ---------- Computer: sidebar ---------- */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-bo-sidebar text-bo-sidebar-text md:flex">
+      <aside className="sticky top-0 hidden h-screen print:hidden w-64 shrink-0 flex-col bg-bo-sidebar text-bo-sidebar-text md:flex">
         <ShopHeader shop={shop} shops={shops} pathname={pathname} />
         <nav aria-label={nav.menu} className="flex-1 overflow-y-auto px-3 py-2">
           <ul className="flex flex-col gap-1">
@@ -162,7 +163,7 @@ export function AppShell({
       {/* ---------- Main area ---------- */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Phone: top bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-bo-border bg-bo-card px-4 md:hidden">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-bo-border bg-bo-card px-4 md:hidden print:hidden">
           <h1 className="truncate font-bo-heading text-lg font-semibold">{titleFor(pathname)}</h1>
           <Link
             href={pathname.startsWith("/dashboard/inventory") ? "/dashboard/inventory/new" : "/dashboard/invoices"}
@@ -173,14 +174,14 @@ export function AppShell({
           </Link>
         </header>
 
-        <main className="flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8">
+        <main className="flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8 print:p-0">
           <div className="mx-auto w-full max-w-5xl">{children}</div>
         </main>
 
         {/* Phone: bottom tabs */}
         <nav
           aria-label={nav.menu}
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-bo-border bg-bo-card pb-[env(safe-area-inset-bottom)] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-bo-border bg-bo-card pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
         >
           <ul className="grid grid-cols-5">
             {PHONE_TABS.map((item) => {

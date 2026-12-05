@@ -18,6 +18,7 @@ export type ReceiptLine = {
   option: string | null; // "Flavor: Chocolate"
   quantity: number;
   lineTotal: number;
+  extras?: string[]; // restaurant picks ("Drink: Cola", "No onions"…)
 };
 
 export type Receipt = {
@@ -34,7 +35,7 @@ export type Receipt = {
   freeDelivery: boolean;
   total: number;
   customerName: string;
-  method: "pickup" | "delivery";
+  method: "pickup" | "delivery" | "dine_in";
   place: string | null; // "Beirut, Beirut, Achrafieh"
   paymentMethod: "cod" | "whish";
   // Step 10.1 (older receipts don't have them)
@@ -42,6 +43,9 @@ export type Receipt = {
   giftWrap?: boolean;
   giftMessage?: string | null;
   fulfilDate?: string | null; // YYYY-MM-DD
+  // Restaurant (10b)
+  fulfilTime?: string | null; // "18:30" (order for later)
+  table?: string | null; // dine-in table
 };
 
 /** The order page address: base = "" on the shop subdomain, "/<slug>" on the main domain. */

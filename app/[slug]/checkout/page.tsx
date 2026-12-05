@@ -10,6 +10,17 @@ import { getShopLanguage } from "@/lib/storefront/shop-language-server";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { CheckoutForm } from "@/components/storefront/checkout-form";
 import { shopHref } from "@/lib/storefront/shop-url";
+import type { CheckoutRestaurant } from "@/components/storefront/checkout-form";
+import type { StoreShop } from "@/lib/storefront/types";
+import { ownerText, type Lang } from "@/lib/i18n/owner-text";
+import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { requestNow } from "@/lib/restaurant/data";
+import { orderTiming, prepText, slotGrid, type SlotDay } from "@/lib/restaurant/slots";
+import { shopOrderTypes } from "@/lib/restaurant/order-type";
+import { nextOpening } from "@/lib/storefront/hours";
+import { isDirectionsLink } from "@/lib/storefront/directions";
+import { orderErrorText } from "@/lib/checkout/order-errors";
+import { createPublicClient } from "@/lib/supabase/public";
 
 export const metadata: Metadata = { title: t.checkout.title };
 
@@ -50,5 +61,36 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   const formToken = createFormToken();
 
   const language = await getShopLanguage(shop);
-  return <CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} />;
+  const restaurant = await checkoutRestaurant(shop, language);
+  return <CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} />;
+}
+
+/** Restaurant mode at checkout: order types (+ dine-in), ASAP / time slots, pickup card. Null for other shops. */
+async function checkoutRestaurant(shop: StoreShop, language: Lang): Promise<CheckoutRestaurant | null> {
+  const menu = await getStoreMenu(shop.id);
+  if (!menu?.settings.restaurantOn) return null;
+  const s = menu.settings;
+  const now = requestNow();
+  const timing = orderTiming(shop.hours, s, now);
+  let slots: SlotDay[] = [];
+  if (timing.later) {
+    // Which slots are already full (only "full", never counts).
+    const { data } = await createPublicClient().rpc("full_slots", { p_shop_slug: shop.slug });
+    const full = ((data ?? []) as { day: string; slot: string }[]).map((x) => ({ day: String(x.day), slot: String(x.slot) }));
+    slots = slotGrid(shop.hours, s, shop.dayMaxAhead, full, now);
+  }
+  const closedText =
+    timing.timing && !timing.asap && slots.length === 0
+      ? orderErrorText("closed_now", JSON.stringify({ opens: new Date(nextOpening(shop.hours, now)).toISOString(), later: false }))
+      : null;
+  return {
+    types: shopOrderTypes(shop, s.dineInOn),
+    timing: timing.timing,
+    asap: timing.asap,
+    slots,
+    prep: prepText(s, now),
+    address: ownerText(shop.addressText, language, shop.defaultLanguage) || null,
+    mapsUrl: isDirectionsLink(shop.mapsUrl) ? shop.mapsUrl : null,
+    closedText,
+  };
 }

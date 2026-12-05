@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { t } from "@/lib/i18n";
+import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getShopBySlug, isValidSlug } from "@/lib/storefront/data";
@@ -18,6 +18,18 @@ import {
 } from "@/lib/checkout/receipt";
 import { processOutbox } from "@/lib/notifications/outbox";
 import { ORDER_ERROR_STATE, orderErrorText } from "@/lib/checkout/order-errors";
+import { readChoices } from "@/lib/restaurant/choices";
+
+/** A line's picks as short receipt lines: "Drink: Cola", "Cheese", "No onions", "Note: …". */
+function receiptExtras(i: { addons?: string[] | null; removals?: string[] | null; note?: string | null; deal?: { step: string; item: string }[] | null }): string[] | undefined {
+  const out = [
+    ...(i.deal ?? []).map((d) => fill(t.dish.stepPick, { step: d.step, item: d.item })),
+    ...(i.addons ?? []),
+    ...(i.removals ?? []).map((r) => fill(t.dish.without, { name: r })),
+    ...(i.note ? [fill(t.dish.noteLine, { note: i.note })] : []),
+  ];
+  return out.length ? out.slice(0, 12) : undefined;
+}
 
 export type StockProblem = {
   productId: string;
@@ -30,6 +42,7 @@ export type StockProblem = {
 
 /** A price that changed since the item was put in the cart. */
 export type PriceChange = {
+  key: string | null; // the cart line (lines with picks)
   productId: string;
   variantId: string | null;
   product: string;
@@ -45,23 +58,33 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // expected_price = the unit price the customer saw in the cart; place_order
 // refuses (saves nothing) if the real price is different.
-type OrderItemInput = { product_id: string; variant_id: string | null; quantity: number; expected_price?: number };
+type OrderChoices = {
+  addons: { group_id: string; option_id: string }[];
+  removals: string[];
+  note: string;
+  deal: { step_id: string; product_id: string }[];
+};
+type OrderItemInput = { product_id: string; variant_id: string | null; quantity: number; expected_price?: number; choices?: OrderChoices };
+type ParsedCart = { items: OrderItemInput[]; keys: string[] };
 
 /** Turns the cart sent by the browser into place_order's item list (or null). */
-function parseCart(raw: FormDataEntryValue | null): OrderItemInput[] | null {
-  if (typeof raw !== "string" || raw.length > 20_000) return null;
+function parseCart(raw: FormDataEntryValue | null): ParsedCart | null {
+  if (typeof raw !== "string" || raw.length > 60_000) return null;
   try {
     const data: unknown = JSON.parse(raw);
     if (!Array.isArray(data) || data.length === 0 || data.length > MAX_CART_LINES) return null;
     const items: OrderItemInput[] = [];
+    const keys: string[] = [];
     for (const entry of data) {
       const e = entry as Record<string, unknown>;
       const productId = e?.productId;
       const variantId = e?.variantId ?? null;
       const quantity = e?.quantity;
       if (typeof productId !== "string" || !UUID_RE.test(productId)) return null;
-      // Lines with restaurant picks can't be ordered yet (place_order learns them in Part C).
-      if (e?.choices) return null;
+      // Restaurant picks (place_order checks what they mean).
+      const picks = e?.choices === undefined || e?.choices === null ? null : readChoices(e.choices);
+      if (e?.choices && !picks) return null;
+      const key = typeof e?.key === "string" && e.key.length <= 4000 ? e.key : "";
       if (variantId !== null && (typeof variantId !== "string" || !UUID_RE.test(variantId))) return null;
       if (!Number.isInteger(quantity) || (quantity as number) < 1 || (quantity as number) > MAX_QTY_PER_ITEM) return null;
       const price = e?.unitPrice;
@@ -71,9 +94,20 @@ function parseCart(raw: FormDataEntryValue | null): OrderItemInput[] | null {
         variant_id: variantId as string | null,
         quantity: quantity as number,
         ...(typeof price === "number" ? { expected_price: Math.round(price * 100) / 100 } : {}),
+        ...(picks
+          ? {
+              choices: {
+                addons: picks.addons.map((a) => ({ group_id: a.groupId, option_id: a.optionId })),
+                removals: picks.removals,
+                note: picks.note.trim(),
+                deal: picks.deal.map((d) => ({ step_id: d.stepId, product_id: d.productId })),
+              },
+            }
+          : {}),
       });
+      keys.push(key);
     }
-    return items;
+    return { items, keys };
   } catch {
     return null;
   }
@@ -108,6 +142,7 @@ type PlaceOrderReply =
         old_price: number;
         new_price: number;
         list_price: number;
+        line?: number;
       }[];
       stock_problems: {
         product_id: string;
@@ -123,13 +158,24 @@ type PlaceOrderReply =
       order_id: string;
       order_number: number;
       display_number: string;
-      items: { name: string; option_label: string | null; quantity: number; line_total: number }[];
+      items: {
+        name: string;
+        option_label: string | null;
+        quantity: number;
+        line_total: number;
+        addons?: string[] | null;
+        removals?: string[] | null;
+        note?: string | null;
+        deal?: { step: string; item: string }[] | null;
+      }[];
+      fulfil_time?: string | null;
+      table_number?: string | null;
       subtotal: number;
       delivery_fee: number;
       free_delivery: boolean;
       total: number;
       customer_name: string;
-      method: "pickup" | "delivery";
+      method: "pickup" | "delivery" | "dine_in";
       governorate: string | null;
       district: string | null;
       city: string | null;
@@ -184,7 +230,13 @@ export async function placeOrderAction(
 
   if (!name) return { error: t.checkout.errors.name };
   if (!phone) return { error: t.checkout.errors.phone };
-  if (method !== "pickup" && method !== "delivery") return { error: t.checkout.errors.method };
+  if (method !== "pickup" && method !== "delivery" && method !== "dine_in") return { error: t.checkout.errors.method };
+  // Restaurant: table number (dine-in) and "order for later" time slot.
+  const table = text(formData, "table").toUpperCase();
+  if (method === "dine_in" && !/^[A-Z0-9]{1,20}$/.test(table)) return { error: t.checkout.orderErrors.table_number };
+  const slotDay = text(formData, "slot_day");
+  const slotTime = text(formData, "slot_time");
+  const slot = /^d{4}-d{2}-d{2}$/.test(slotDay) && /^d{2}:d{2}$/.test(slotTime) ? { day: slotDay, time: slotTime } : null;
   if (method === "delivery") {
     if (!governorate) return { error: t.checkout.errors.governorate };
     if (!district) return { error: t.checkout.errors.district };
@@ -198,8 +250,9 @@ export async function placeOrderAction(
     return { error: t.checkout.errors.tooLong };
   }
 
-  const items = parseCart(formData.get("cart"));
-  if (!items) return { error: t.checkout.errors.emptyCart };
+  const cart = parseCart(formData.get("cart"));
+  if (!cart) return { error: t.checkout.errors.emptyCart };
+  const items = cart.items;
 
   const shop = await getShopBySlug(slug);
   if (!shop) return { error: t.checkout.errors.generic };
@@ -233,6 +286,8 @@ export async function placeOrderAction(
       day: fulfilDay || null,
       landmark: isDelivery ? landmark || null : null,
       language: ["en", "ar", "fr"].includes(language) ? language : "en",
+      slot,
+      table: method === "dine_in" ? table : null,
     },
   });
   if (error) return { error: friendlyError(error) };
@@ -243,6 +298,7 @@ export async function placeOrderAction(
   // lists back so the customer can fix the cart with one tap.
   if (!reply.ok) {
     const priceChanges = (reply.price_changes ?? []).map((p) => ({
+      key: typeof p.line === "number" && cart.keys[p.line] ? cart.keys[p.line] : null,
       productId: p.product_id,
       variantId: p.variant_id,
       product: p.product,
@@ -277,6 +333,7 @@ export async function placeOrderAction(
       option: i.option_label,
       quantity: i.quantity,
       lineTotal: Number(i.line_total),
+      extras: receiptExtras(i),
     })),
     moreItems: 0,
     subtotal: Number(reply.subtotal),
@@ -293,6 +350,8 @@ export async function placeOrderAction(
     giftWrap: Boolean(reply.gift_wrap),
     giftMessage: reply.gift_message ?? null,
     fulfilDate: reply.fulfil_date ?? null,
+    fulfilTime: reply.fulfil_time ?? null,
+    table: reply.table_number ?? null,
   };
 
   const path = receiptPath(shop.base, reply.order_number);

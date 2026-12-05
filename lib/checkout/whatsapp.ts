@@ -9,13 +9,14 @@ export function buildWhatsappMessage(r: Receipt): string {
   const m = t.order.whatsappMessage;
   const lines = [
     fill(m.greeting, { shop: r.shopName, number: r.displayNumber }),
-    ...r.items.map((i) =>
+    ...r.items.flatMap((i) => [
       fill(m.line, {
         qty: i.quantity,
         name: i.option ? `${i.name} (${i.option})` : i.name,
         total: formatPrice(i.lineTotal),
       }),
-    ),
+      ...(i.extras ?? []).map((x) => fill(m.extra, { text: x })),
+    ]),
     ...(r.moreItems > 0 ? [`• … +${r.moreItems}`] : []),
     "",
     ...(r.method === "delivery"
@@ -24,8 +25,9 @@ export function buildWhatsappMessage(r: Receipt): string {
     ...(r.extraFees ?? []).map((x) => fill(m.giftWrap, { label: x.label, price: formatPrice(x.amount) })),
     fill(m.total, { total: formatPrice(r.total) }),
     fill(m.name, { name: r.customerName }),
-    r.method === "delivery" ? fill(m.deliveryTo, { place: r.place ?? "" }) : m.pickup,
-    ...(r.fulfilDate ? [fill(r.method === "pickup" ? m.pickupDay : m.deliveryDay, { day: formatDay(r.fulfilDate) })] : []),
+    r.method === "delivery" ? fill(m.deliveryTo, { place: r.place ?? "" }) : r.method === "dine_in" ? fill(m.table, { table: r.table ?? "" }) : m.pickup,
+    ...(r.fulfilDate && r.fulfilTime ? [fill(m.scheduled, { day: formatDay(r.fulfilDate), time: r.fulfilTime })] : []),
+    ...(r.fulfilDate && !r.fulfilTime ? [fill(r.method === "pickup" ? m.pickupDay : m.deliveryDay, { day: formatDay(r.fulfilDate) })] : []),
     ...(r.giftMessage ? [fill(m.giftMessage, { text: r.giftMessage })] : []),
     fill(m.payment, { method: t.paymentMethods[r.paymentMethod] }),
   ];

@@ -231,11 +231,12 @@ export function useCart(slug: string) {
 
   /** Prices that changed (checkout told us): the cart shows the real ones. */
   const applyPriceChanges = useCallback(
-    (changes: { productId: string; variantId: string | null; newPrice: number; listPrice: number }[]) => {
+    (changes: { productId: string; variantId: string | null; newPrice: number; listPrice: number; key?: string | null }[]) => {
       setItems(
         slug,
         getItems(slug).map((item) => {
-          const c = changes.find((x) => plainLine(item, x.productId, x.variantId));
+          // A line with picks is found by its key (the same dish with other picks is another line).
+          const c = changes.find((x) => (x.key ? x.key === keyOf(item) : plainLine(item, x.productId, x.variantId)));
           return c ? { ...item, unitPrice: c.newPrice, listPrice: c.listPrice } : item;
         }),
       );

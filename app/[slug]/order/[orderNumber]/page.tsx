@@ -98,6 +98,7 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
               <span className="min-w-0">
                 {item.quantity} × {item.name}
                 {item.option && <span className="text-sf-muted"> — {item.option}</span>}
+                {item.extras && item.extras.length > 0 && <span className="block text-xs text-sf-muted">{item.extras.join(" · ")}</span>}
               </span>
               <span className="shrink-0 tabular-nums">{formatPrice(item.lineTotal)}</span>
             </li>
@@ -108,10 +109,13 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           subtotal={receipt.subtotal}
           deliveryFee={receipt.deliveryFee}
           free={receipt.freeDelivery}
-          hideDelivery={receipt.method === "pickup"}
+          hideDelivery={receipt.method !== "delivery"}
           extras={receipt.extraFees ?? []}
         />
-        {receipt.fulfilDate && (
+        {receipt.fulfilDate && receipt.fulfilTime && (
+          <p className="text-sm font-semibold">{fill(t.order.scheduled, { day: formatDay(receipt.fulfilDate), time: receipt.fulfilTime })}</p>
+        )}
+        {receipt.fulfilDate && !receipt.fulfilTime && (
           <p className="text-sm text-sf-muted">
             {fill(receipt.method === "pickup" ? t.order.pickupDay : t.order.deliveryDay, { day: formatDay(receipt.fulfilDate) })}
           </p>
@@ -120,7 +124,9 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
         <p className="text-sm text-sf-muted">
           {receipt.method === "delivery"
             ? fill(t.order.deliveryTo, { place: receipt.place ?? "" })
-            : t.order.pickup}
+            : receipt.method === "dine_in"
+              ? fill(t.order.table, { table: receipt.table ?? "" })
+              : t.order.pickup}
         </p>
         <p className="text-sm text-sf-muted">
           {fill(t.order.payment, { method: t.paymentMethods[receipt.paymentMethod] })}

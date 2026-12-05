@@ -385,7 +385,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - Scheduled orders: ONE moment = existing `fulfil_date` + new
     `fulfil_time` (slot start). Dine-in: `method = 'dine_in'`, table number
     required (A–Z, 0–9, 1–20), no fee, no address (DB checks).
-  - Part B (shop page) = done; Part C = place_order + kitchen board.
+  - Part B (shop page) = done; Part C (migration 20261207100000) = done.
   - **Public data:** `getStoreMenu(shop)` (`lib/restaurant/store-data.ts`, public
     client, null when no restaurant switch is on) = settings, add-on groups +
     options, item → groups, deal steps, category order. Products carry the
@@ -406,8 +406,36 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     restaurant_on. Order type remembered in `sf:otype:<slug>`
     (`lib/restaurant/order-type.ts`). Cart drawer: free-delivery bar,
     Complete your meal (`cart_upsell`), greyed discount code (12b).
-  - **Until Part C:** checkout refuses lines with picks (form + server
-    `parseCart`); place_order doesn't know them yet.
+  - **Orders (Part C):** place_order re-checks everything: add-ons (belong to
+    the item, required / max, sold out), leave-out (English key), note
+    (only with kitchen_note_on), meal deal steps (one allowed item each,
+    orderable), sold out today + item hours (at the chosen time), paused,
+    "orders only while open", order for later (`p_extras.slot` {day,
+    time} must be a real slot: `private.order_slots` = `lib/restaurant/
+    slots.ts`, same rule; slot limit counted under an advisory lock),
+    dine-in (`p_extras.table`). Picks are SNAPSHOT on order_items
+    (addons, removals, kitchen_note, deal_choices, owner-only extras_cost).
+    Clear refusals = SQLSTATE P0010 with a CODE message + JSON details →
+    `lib/checkout/order-errors.ts` → `t.checkout.orderErrors`. Price
+    changes carry `line` (cart index) → the cart key.
+  - **Checkout:** order type (+ Dine-in + table), "As soon as possible" /
+    "Schedule for later" slot grid (`slotGrid`, full slots from public
+    `full_slots()` — only "full", never counts), pickup card; restaurant
+    timing replaces "delivery day". Receipt + WhatsApp message show picks,
+    table and time.
+  - **Kitchen screen** `/dashboard/kitchen` (members; nav link when
+    restaurant_on): New → Preparing → Ready, polls every 8 s,
+    "Start kitchen screen" (sound + wake lock; browsers need a tap) and a
+    "Sound off" banner. `orders.kitchen_state` (restaurant orders start
+    'new'); `kitchen_accept(order, prep)` (= confirm + prep_minutes +
+    ready_at), `kitchen_set_state`. 80 mm ticket
+    `/dashboard/kitchen/ticket/<id>` (prints itself; the shell is
+    `print:hidden`).
+  - **Page section "specials"** (Today's specials, Menu theme only, one at
+    most): deals + items on sale (`specialItems`), opens the dish sheet via
+    the `sf:open-dish` event.
+  - **Palette token `positive`** (+ worked-out `onPositive`, checked like
+    the others): Open chip, Vegetarian / Vegan badges.
 - **Language switcher:** `components/storefront/language-switcher.tsx` —
   round globe button + code (EN / ع / FR) with a menu, on every shop page
   (header: logo + name | language · share · cart) plus a small one in the
