@@ -5,7 +5,7 @@ import type { StoreProduct } from "@/lib/storefront/types";
 import { productText, type Reader } from "@/lib/storefront/view";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { ShopImage } from "../shop-image";
-import { OPEN_DISH, PriceLine } from "./menu-list";
+import { MENU_CARD, MenuCardHeader, OPEN_DISH, PriceLine } from "./menu-list";
 
 const d = t.dish;
 
@@ -28,9 +28,11 @@ export function MenuSpecials({
   lbpRate: number | null;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-4">
-      <h2 className="font-sf-heading text-2xl font-semibold md:text-3xl">{title}</h2>
-      <ul className="sf-scroller -mx-4 flex scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
+    <div className="mx-auto w-full max-w-[1200px] px-4">
+      {/* The same card as each menu category, so every block looks alike. */}
+      <div className={`${MENU_CARD} gap-3 overflow-hidden`}>
+        <MenuCardHeader id="specials-h" title={title} count={items.length} level={2} />
+      <ul aria-labelledby="specials-h" className="sf-scroller -mx-4 flex scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {items.map((p) => (
           <li key={p.id} className="w-40 shrink-0 md:w-48">
             <a
@@ -56,6 +58,7 @@ export function MenuSpecials({
           </li>
         ))}
       </ul>
+      </div>
     </div>
   );
 }
