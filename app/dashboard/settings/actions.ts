@@ -153,7 +153,11 @@ export async function saveDeliveryAction(input: unknown): Promise<SaveResult> {
   const r = validateDelivery((input ?? {}) as never, (govs ?? []).map((g) => g.name as string));
   if (hasErrors(r.errors)) return invalid(r.errors);
 
-  const { error } = await supabase.rpc("save_delivery_settings", { p_shop_id: shopId, ...r.value });
+  // Area names: English edited here; the other languages already saved are kept.
+  const { data: saved } = await supabase.from("shop_delivery_areas").select("id, name").eq("shop_id", shopId);
+  const names = new Map(((saved ?? []) as { id: string; name: Record<string, string> }[]).map((a) => [a.id, a.name]));
+  const p_areas = r.value.p_areas.map((a) => ({ ...a, name: { ...(a.id ? names.get(a.id) : undefined), ...a.name } }));
+  const { error } = await supabase.rpc("save_delivery_settings", { p_shop_id: shopId, ...r.value, p_areas });
   if (error) return dbError(error);
   refresh();
   return { ok: true };

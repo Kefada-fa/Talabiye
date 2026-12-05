@@ -13,6 +13,9 @@ import {
 import { fill, t } from "@/lib/i18n";
 import type { ShopSettings } from "@/lib/settings/types";
 import {
+  AREA_NAME_MAX,
+  AREAS_MAX,
+  type DeliveryInput,
   validateDelivery,
   validateLinkPreview,
   validateOrdering,
@@ -143,7 +146,18 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
   const d = s.delivery;
   const sec = useSection({
     deliveryOn: settings.deliveryOn,
-    mode: settings.deliveryMode,
+    where: (settings.deliveryMode === "areas" ? "areas" : "lebanon") as "lebanon" | "areas",
+    mode: (settings.deliveryMode === "governorate" ? "governorate" : "fixed") as "fixed" | "governorate",
+    areas: settings.areas.map((a) => ({
+      id: a.id as string | null,
+      name: a.name.en ?? Object.values(a.name).find(Boolean) ?? "",
+      fee: moneyText(a.fee),
+      minOrder: moneyText(a.minOrder),
+      freeOver: moneyText(a.freeOver),
+      extraMinutes: a.extraMinutes ? String(a.extraMinutes) : "",
+      visible: a.visible,
+    })),
+    areasWhatsappOn: settings.areasWhatsappOn,
     fixedFee: moneyText(settings.deliveryFixed),
     fees: Object.fromEntries(settings.governorates.map((g) => [g, moneyText(settings.fees[g])])) as Record<string, string>,
     freeOn: settings.freeOn,
@@ -171,6 +185,27 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
 
       {v.deliveryOn && (
         <div className="flex flex-col gap-5 border-l-4 border-bo-border pl-4">
+          <Choice
+            label={d.where}
+            value={v.where}
+            onChange={(x) => sec.update("where", x)}
+            options={[
+              { value: "lebanon", label: d.whereLebanon },
+              { value: "areas", label: d.whereAreas },
+            ]}
+          />
+          <p className="-mt-3 text-sm text-bo-muted">{v.where === "areas" ? d.whereAreasHint : d.whereLebanonHint}</p>
+
+          {v.where === "areas" ? (
+            <AreasEditor
+              areas={v.areas}
+              errors={e}
+              onChange={(areas) => sec.update("areas", areas)}
+              whatsappOn={v.areasWhatsappOn}
+              onWhatsapp={(x) => sec.update("areasWhatsappOn", x)}
+            />
+          ) : (
+          <>
           <Choice
             label={d.feeType}
             value={v.mode}
@@ -228,6 +263,8 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
               {e.fees && <p className="text-sm font-medium text-status-refused-fg">{e.fees}</p>}
             </div>
           )}
+          </>
+          )}
 
           <Toggle label={d.freeOn} checked={v.freeOn} onChange={(x) => sec.update("freeOn", x)} />
           {v.freeOn && (
@@ -246,6 +283,71 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
 
       {bothOff && <Note tone="warning">{d.errors.bothOff}</Note>}
     </SectionCard>
+  );
+}
+
+// ------------------------------------------------------- own delivery areas
+type AreaForm = DeliveryInput["areas"][number];
+
+/** The shop's own delivery areas: name, fee, optional minimum / free over / extra minutes, order, shown / hidden. */
+function AreasEditor({
+  areas, errors, onChange, whatsappOn, onWhatsapp,
+}: {
+  areas: AreaForm[];
+  errors: Record<string, string>;
+  onChange: (a: AreaForm[]) => void;
+  whatsappOn: boolean;
+  onWhatsapp: (x: boolean) => void;
+}) {
+  const d = s.delivery;
+  const set = (i: number, patch: Partial<AreaForm>) => onChange(areas.map((a, j) => (j === i ? { ...a, ...patch } : a)));
+  const move = (i: number, by: number) => {
+    const next = [...areas];
+    const [x] = next.splice(i, 1);
+    next.splice(i + by, 0, x);
+    onChange(next);
+  };
+  const err = (i: number, k: string) => errors[`area:${i}:${k}`];
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <h3 className="font-semibold">{d.areasTitle}</h3>
+        <p className="text-sm text-bo-muted">{d.areasIntro}</p>
+      </div>
+      <ol className="flex flex-col gap-3">
+        {areas.map((a, i) => {
+          const label = a.name.trim() || d.newArea;
+          return (
+            <li key={a.id ?? `new-${i}`} className={`flex min-w-0 flex-col gap-3 rounded-bo-card border border-bo-border p-3 ${a.visible ? "" : "opacity-70"}`}>
+              <div className="flex flex-wrap items-end gap-2">
+                <TextField label={d.areaName} value={a.name} onChange={(x) => set(i, { name: x })} error={err(i, "name")} max={AREA_NAME_MAX} placeholder={d.areaNamePlaceholder} className="min-w-40 flex-1" />
+                <TextField label={d.areaFee} value={a.fee} onChange={(x) => set(i, { fee: x })} error={err(i, "fee")} inputMode="decimal" prefix="$" className="w-32" />
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <TextField label={d.areaMin} hint={d.areaMinHint} value={a.minOrder} onChange={(x) => set(i, { minOrder: x })} error={err(i, "minOrder")} inputMode="decimal" prefix="$" />
+                <TextField label={d.areaFree} hint={d.areaFreeHint} value={a.freeOver} onChange={(x) => set(i, { freeOver: x })} error={err(i, "freeOver")} inputMode="decimal" prefix="$" />
+                <TextField label={d.areaExtra} hint={d.areaExtraHint} value={a.extraMinutes} onChange={(x) => set(i, { extraMinutes: x })} error={err(i, "extraMinutes")} inputMode="numeric" />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Toggle label={a.visible ? d.areaShown : d.areaHidden} checked={a.visible} onChange={(x) => set(i, { visible: x })} />
+                <span className="flex-1" />
+                <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={fill(d.moveUp, { name: label })} className="min-h-11 min-w-11 rounded-xl border border-bo-border font-semibold disabled:opacity-40">↑</button>
+                <button type="button" disabled={i === areas.length - 1} onClick={() => move(i, 1)} aria-label={fill(d.moveDown, { name: label })} className="min-h-11 min-w-11 rounded-xl border border-bo-border font-semibold disabled:opacity-40">↓</button>
+                <button type="button" onClick={() => onChange(areas.filter((_, j) => j !== i))} aria-label={fill(d.removeArea, { name: label })} className="min-h-11 rounded-xl border border-bo-border px-3 font-semibold text-status-refused-fg">✕</button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {areas.length < AREAS_MAX && (
+        <button type="button" onClick={() => onChange([...areas, { id: null, name: "", fee: "", minOrder: "", freeOver: "", extraMinutes: "", visible: true }])}
+          className="min-h-11 self-start rounded-xl border border-dashed border-bo-border px-4 font-semibold">
+          + {d.addArea}
+        </button>
+      )}
+      {errors.areas && <p className="text-sm font-medium text-status-refused-fg">{errors.areas}</p>}
+      <Toggle label={d.areasWhatsapp} hint={d.areasWhatsappHint} checked={whatsappOn} onChange={onWhatsapp} />
+    </div>
   );
 }
 

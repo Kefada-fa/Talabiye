@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { googleMapsLink } from "@/lib/maps/config";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -128,6 +129,11 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
               ? fill(t.order.table, { table: receipt.table ?? "" })
               : t.order.pickup}
         </p>
+        {receipt.pin && (
+          <a href={googleMapsLink(receipt.pin)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-sf-accent-text underline underline-offset-4">
+            {t.order.openMap}
+          </a>
+        )}
         <p className="text-sm text-sf-muted">
           {fill(t.order.payment, { method: t.paymentMethods[receipt.paymentMethod] })}
         </p>

@@ -9,7 +9,7 @@ import { ShopHeader, ShopHeaderSkeleton } from "@/components/storefront/shop-hea
 import { FloatingWhatsApp } from "@/components/storefront/floating-whatsapp";
 import { ShopFooter } from "@/components/storefront/shop-footer";
 import { CartDrawer } from "@/components/storefront/cart-drawer";
-import { getDeliveryAreas, getProducts, getShopBySlug } from "@/lib/storefront/data";
+import { getDeliveryAreas, getShopAreas, getProducts, getShopBySlug } from "@/lib/storefront/data";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { suggestionItems } from "@/lib/restaurant/dish-view";
 
@@ -59,7 +59,7 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
   // Unknown shop: the page itself shows the friendly 404.
   if (!view) return <div className="flex min-h-full flex-1 flex-col bg-sf-bg text-sf-text">{children}</div>;
   const { shop, theme, reader, dir } = view;
-  const [areas, menu] = await Promise.all([getDeliveryAreas(shop), getStoreMenu(shop.id)]);
+  const [areas, menu, ownAreas] = await Promise.all([getDeliveryAreas(shop), getStoreMenu(shop.id), getShopAreas(shop)]);
   // Restaurant mode: "Complete your meal" in the cart drawer (the owner's picks that can be ordered now).
   const restaurant = !!menu?.settings.restaurantOn;
   const upsell =
@@ -98,6 +98,7 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
         button={SKINS[theme].button}
         restaurant={restaurant}
         freeAbove={restaurant && shop.deliveryOn && shop.freeDeliveryOn ? shop.freeDeliveryAbove : null}
+        areaFree={shop.deliveryOn && shop.deliveryMode === "areas" ? ownAreas.map((a) => ({ id: a.id, freeOver: a.freeOver })) : null}
         upsell={upsell}
       />
     </div>

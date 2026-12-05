@@ -6,6 +6,9 @@ import { placeOrderAction, type CheckoutState } from "@/app/[slug]/checkout/acti
 import { keyOf, useCart } from "@/lib/cart/cart";
 import { readOrderType, saveOrderType, type OrderType } from "@/lib/restaurant/order-type";
 import type { SlotDay } from "@/lib/restaurant/slots";
+import { areaDelivery, freeOverFor, orderMinimum, readArea, saveArea, type ShopArea } from "@/lib/storefront/areas";
+import type { Pin } from "@/lib/maps/config";
+import { MapPin } from "./map-pin";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
@@ -18,7 +21,7 @@ import { shopHref } from "@/lib/storefront/shop-url";
 
 const initialState: CheckoutState = { error: null };
 
-type Field = "name" | "phone" | "governorate" | "district" | "city" | "street" | "policy" | "day" | "giftMessage" | "table" | "slot";
+type Field = "area" | "name" | "phone" | "governorate" | "district" | "city" | "street" | "policy" | "day" | "giftMessage" | "table" | "slot";
 
 /** Restaurant mode at checkout (null for other shops). Worked out on the server. */
 export type CheckoutRestaurant = {
@@ -42,12 +45,14 @@ export function CheckoutForm({
   formToken,
   language,
   restaurant = null,
+  shopAreas = [],
 }: {
   shop: StoreShop;
   areas: DeliveryArea[];
   formToken: string;
   language: Lang;
   restaurant?: CheckoutRestaurant | null;
+  shopAreas?: ShopArea[]; // own delivery areas (Settings → Delivery → My own areas)
 }) {
   const slug = shop.slug;
   const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges } = useCart(slug);
@@ -65,6 +70,17 @@ export function CheckoutForm({
     if (restaurant) saveOrderType(slug, m);
   };
   const [table, setTable] = useState("");
+  // Own delivery areas + building / floor / apartment + optional map pin.
+  const ownAreas = shop.deliveryMode === "areas";
+  const [areaId, setAreaIdState] = useState<string | null>(() => (ownAreas ? readArea(slug, shopAreas) : null));
+  const setAreaId = (id: string) => {
+    setAreaIdState(id);
+    saveArea(slug, id);
+  };
+  const [building, setBuilding] = useState("");
+  const [floor, setFloor] = useState("");
+  const [apartment, setApartment] = useState("");
+  const [pin, setPin] = useState<Pin | null>(null);
   const [later, setLater] = useState(() => !!restaurant && !restaurant.asap);
   const [slotDay, setSlotDay] = useState(() => restaurant?.slots[0]?.day ?? "");
   const [slotTime, setSlotTime] = useState("");
@@ -107,10 +123,12 @@ export function CheckoutForm({
 
   // Delivery fee estimate (the database decides the real one).
   const area = areas.find((a) => a.governorate === governorate);
-  const freeDelivery =
-    method === "delivery" && shop.freeDeliveryOn && shop.freeDeliveryAbove !== null && subtotal >= shop.freeDeliveryAbove;
+  const ownArea = ownAreas ? shopAreas.find((a) => a.id === areaId) ?? null : null;
+  const freeOver = ownAreas ? freeOverFor(shop, ownArea) : shop.freeDeliveryOn ? shop.freeDeliveryAbove : null;
+  const freeDelivery = method === "delivery" && (ownArea ? areaDelivery(shop, ownArea, subtotal).free : !ownAreas && freeOver !== null && subtotal >= freeOver);
   const deliveryFee =
-    method !== "delivery" ? 0 : freeDelivery ? 0 : area && area.fee !== null ? area.fee : null;
+    method !== "delivery" ? 0 : freeDelivery ? 0 : ownAreas ? (ownArea ? ownArea.fee : null) : area && area.fee !== null ? area.fee : null;
+  const minimum = method === "delivery" ? orderMinimum(shop.minOrder, ownArea) : shop.minOrder;
 
   // Ids + quantities + the price the customer SEES. The database looks up
   // the real prices and refuses the order if one of them changed.
@@ -122,7 +140,10 @@ export function CheckoutForm({
     const errors: FieldErrors = {};
     if (!name.trim()) errors.name = t.checkout.errors.name;
     if (!normalizeLebanesePhone(phone)) errors.phone = t.checkout.errors.phone;
-    if (method === "delivery") {
+    if (method === "delivery" && ownAreas) {
+      if (!ownArea) errors.area = t.checkout.errors.area;
+      if (!street.trim()) errors.street = t.checkout.errors.street;
+    } else if (method === "delivery") {
       if (!governorate) errors.governorate = t.checkout.errors.governorate;
       if (!district) errors.district = t.checkout.errors.district;
       if (!city.trim()) errors.city = t.checkout.errors.city;
@@ -148,7 +169,7 @@ export function CheckoutForm({
   const priceChanges = state.priceChanges ?? [];
   // Closed shop or below the minimum: no "Place order" (the database checks too).
   // Restaurant picks are ordered from Part C on (place_order checks them).
-  const blocked = restaurant?.closedText ?? checkoutBlock(shop, subtotal);
+  const blocked = restaurant?.closedText ?? checkoutBlock(shop, subtotal, minimum);
   const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
   const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
 
@@ -268,7 +289,72 @@ export function CheckoutForm({
         </section>
       )}
 
+      {method === "delivery" && ownAreas && (
+        <section className="flex flex-col gap-4">
+          <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className="mb-1 text-lg font-semibold">{t.checkout.areas.title}</legend>
+            {shopAreas.length === 0 ? (
+              <p className="sf-notice">{t.checkout.areas.none}</p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {shopAreas.map((a) => {
+                  const facts = [
+                    a.fee === 0 ? t.cart.free : formatPrice(a.fee),
+                    a.freeOver !== null ? fill(t.checkout.areas.freeOver, { amount: formatPrice(a.freeOver) }) : null,
+                    a.minOrder !== null ? fill(t.checkout.areas.min, { amount: formatPrice(a.minOrder) }) : null,
+                    a.extraMinutes > 0 ? fill(t.checkout.areas.extra, { n: a.extraMinutes }) : null,
+                  ].filter(Boolean).join(" · ");
+                  return (
+                    <Choice key={a.id} name="area_id" value={a.id} checked={areaId === a.id} onChange={() => setAreaId(a.id)}
+                      title={ownerText(a.name, language, shop.defaultLanguage)} hint={facts} />
+                  );
+                })}
+              </div>
+            )}
+            {fieldErrors.area && <p className="text-sm w-fit rounded-md bg-red-50 px-2 py-0.5 text-red-800">{fieldErrors.area}</p>}
+            {shop.areasWhatsappOn && shop.whatsappNumber && (
+              <a href={`https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}?text=${encodeURIComponent(t.checkout.areas.askText)}`}
+                target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-sf-accent-text underline underline-offset-4">
+                {t.checkout.areas.notListed}
+              </a>
+            )}
+          </fieldset>
+          <h2 className="text-lg font-semibold">{t.checkout.address}</h2>
+          <Field id="street" label={t.checkout.areas.street} error={fieldErrors.street}>
+            <input id="street" name="street" autoComplete="address-line1" maxLength={200}
+              value={street} onChange={(e) => setStreet(e.target.value)}
+              className={inputClass} aria-invalid={!!fieldErrors.street} />
+          </Field>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <Field id="building" label={t.checkout.areas.building}>
+              <input id="building" name="building" maxLength={60} value={building} onChange={(e) => setBuilding(e.target.value)} className={inputClass} />
+            </Field>
+            <Field id="floor" label={t.checkout.areas.floor}>
+              <input id="floor" name="floor" maxLength={30} value={floor} onChange={(e) => setFloor(e.target.value)} className={inputClass} />
+            </Field>
+            <Field id="apartment" label={t.checkout.areas.apartment}>
+              <input id="apartment" name="apartment" maxLength={30} value={apartment} onChange={(e) => setApartment(e.target.value)} className={inputClass} />
+            </Field>
+          </div>
+          <Field id="details" label={t.checkout.areas.landmark} hint={t.checkout.landmarkHint}>
+            <textarea id="details" name="details" maxLength={500} rows={2}
+              value={details} onChange={(e) => setDetails(e.target.value)} className={inputClass} />
+          </Field>
+          <input type="hidden" name="area_id" value={areaId ?? ""} />
+        </section>
+      )}
+
       {method === "delivery" && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-base font-semibold">{t.checkout.map.title}</h2>
+          <p className="text-sm text-sf-muted">{t.checkout.map.optional}</p>
+          <MapPin value={pin} onChange={setPin} />
+          <input type="hidden" name="lat" value={pin ? String(pin.lat) : ""} />
+          <input type="hidden" name="lng" value={pin ? String(pin.lng) : ""} />
+        </section>
+      )}
+
+      {method === "delivery" && !ownAreas && (
         <section className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold">{t.checkout.address}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -395,9 +481,9 @@ export function CheckoutForm({
           ))}
         </ul>
         <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} extras={extras} />
-        {method === "delivery" && shop.freeDeliveryOn && shop.freeDeliveryAbove !== null && !freeDelivery && (
+        {method === "delivery" && freeOver !== null && !freeDelivery && (
           <p className="text-sm text-sf-muted">
-            {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(shop.freeDeliveryAbove) })}
+            {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(freeOver) })}
           </p>
         )}
       </section>

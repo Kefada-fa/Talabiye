@@ -3,6 +3,8 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { SHOP_HEADER } from "./shop-url";
 import { createPublicClient } from "@/lib/supabase/public";
+import { ownerText } from "@/lib/i18n/owner-text";
+import type { ShopArea } from "./areas";
 import { DEFAULT_FOCUS } from "@/components/photo/focused-photo";
 import { isLang, type Localized, type Translations } from "@/lib/i18n/owner-text";
 import { DEFAULT_THEME, isThemeId } from "./themes";
@@ -56,7 +58,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "theme, theme_settings, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
         "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations, " +
-        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, orders_paused_at",
+        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, orders_paused_at, areas_whatsapp_on",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -77,7 +79,8 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     whatsappNumber: (s.whatsapp_number as string | null) ?? null,
     deliveryOn: Boolean(s.delivery_on),
     pickupOn: Boolean(s.pickup_on),
-    deliveryMode: s.delivery_mode === "governorate" ? "governorate" : "fixed",
+    deliveryMode: s.delivery_mode === "governorate" ? "governorate" : s.delivery_mode === "areas" ? "areas" : "fixed",
+    areasWhatsappOn: s.areas_whatsapp_on !== false,
     deliveryFixed: Number(s.delivery_fixed ?? 0),
     freeDeliveryOn: Boolean(s.free_delivery_on),
     freeDeliveryAbove: num(s.free_delivery_above as number | string | null),
@@ -399,6 +402,15 @@ export const getProduct = cache(
  * gets the same fee. The database recalculates the fee anyway.
  */
 export const getDeliveryAreas = cache(async (shop: StoreShop): Promise<DeliveryArea[]> => {
+  // Own areas: the same shape (name + fee, no districts) for the footer,
+  // "Delivery from $2" and the trust badges. The checkout uses getShopAreas.
+  if (shop.deliveryMode === "areas") {
+    return (await getShopAreas(shop)).map((a) => ({
+      governorate: ownerText(a.name, shop.defaultLanguage, shop.defaultLanguage),
+      districts: [],
+      fee: a.fee,
+    }));
+  }
   const supabase = createPublicClient();
   const [govs, districts, fees] = await Promise.all([
     supabase.from("lebanon_governorates").select("name, sort_order").order("sort_order"),
@@ -457,4 +469,28 @@ export const getBestSellerIds = cache(async (shopId: string): Promise<string[]> 
     return [];
   }
   return ((data ?? []) as { product_id: string }[]).map((r) => r.product_id);
+});
+
+/** The shop's own delivery areas customers can choose (shown ones, in order). */
+export const getShopAreas = cache(async (shop: StoreShop): Promise<ShopArea[]> => {
+  if (shop.deliveryMode !== "areas") return [];
+  const { data, error } = await createPublicClient()
+    .from("shop_delivery_areas")
+    .select("id, name, fee, min_order, free_over, extra_minutes, position")
+    .eq("shop_id", shop.id)
+    .eq("visible", true)
+    .order("position");
+  if (error) {
+    // Before the areas migration ran: no areas.
+    console.error("[storefront] delivery areas:", error.message);
+    return [];
+  }
+  return (data ?? []).map((a) => ({
+    id: a.id as string,
+    name: a.name as Localized,
+    fee: num(a.fee) ?? 0,
+    minOrder: num(a.min_order),
+    freeOver: num(a.free_over),
+    extraMinutes: Number(a.extra_minutes ?? 0),
+  }));
 });

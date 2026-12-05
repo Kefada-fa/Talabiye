@@ -43,6 +43,8 @@ async function Ticket({ params }: { params: PageProps<"/dashboard/kitchen/ticket
         {o.time && o.day && <p className="text-center text-base font-bold">{fill(k.forTime, { day: o.day, time: o.time })}</p>}
         <p className="text-center">{fill(k.ticket.placed, { time: clock.format(Date.parse(o.createdAt)) })}</p>
         {o.customer && <p className="text-center">{fill(k.ticket.customer, { name: o.customer })}</p>}
+        {o.address && <p className="text-center font-bold">{o.address}</p>}
+        {o.pin && <p className="text-center text-[11px]">{fill(k.ticket.pin, { lat: o.pin.lat, lng: o.pin.lng })}</p>}
         <hr className="my-2 border-dashed border-black" />
         <ul className="flex flex-col gap-2">
           {o.lines.map((l, i) => (

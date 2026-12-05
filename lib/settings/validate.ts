@@ -143,8 +143,17 @@ export function validateOrdering(input: Partial<OrderingInput>) {
   };
 }
 
+/** One own delivery area as the form edits it (English name; texts for numbers). */
+export type AreaInput = { id: string | null; name: string; fee: string; minOrder: string; freeOver: string; extraMinutes: string; visible: boolean };
+export const AREAS_MAX = 50;
+export const AREA_NAME_MAX = 40;
+
 export type DeliveryInput = {
   deliveryOn: boolean;
+  /** Where the shop delivers: by governorate (fixed / per governorate) or its own areas. */
+  where: "lebanon" | "areas";
+  areas: AreaInput[];
+  areasWhatsappOn: boolean;
   mode: "fixed" | "governorate";
   fixedFee: string;
   fees: Record<string, string>;
@@ -159,16 +168,42 @@ export function validateDelivery(input: Partial<DeliveryInput>, governorates: st
   const deliveryOn = bool(input.deliveryOn);
   const pickupOn = bool(input.pickupOn);
   if (!deliveryOn && !pickupOn) errors.form = s.delivery.errors.bothOff;
-  const mode = input.mode === "governorate" ? "governorate" : "fixed";
+  const own = input.where === "areas";
+  const mode = own ? "areas" : input.mode === "governorate" ? "governorate" : "fixed";
 
   const fixed = money(errors, "fixedFee", input.fixedFee, { min: 0, max: 1000, required: deliveryOn && mode === "fixed" });
+
+  // Own areas: name, fee, optional minimum / free over / extra minutes.
+  const list = Array.isArray(input.areas) ? input.areas.slice(0, AREAS_MAX + 1) : [];
+  if (list.length > AREAS_MAX) errors.areas = fill(s.delivery.errors.areasMax, { max: AREAS_MAX });
+  const areas = list.slice(0, AREAS_MAX).map((a, i) => {
+    const name = str(a?.name).trim();
+    if (!name) errors[`area:${i}:name`] = s.delivery.errors.areaName;
+    else if (name.length > AREA_NAME_MAX) errors[`area:${i}:name`] = fill(s.errors.tooLong, { max: AREA_NAME_MAX });
+    else if (/<\s*\/?\s*[A-Za-z!]/.test(name)) errors[`area:${i}:name`] = s.delivery.errors.areaHtml;
+    const fee = money(errors, `area:${i}:fee`, a?.fee, { min: 0, max: 1000, required: true });
+    const minOrder = money(errors, `area:${i}:minOrder`, a?.minOrder, { min: 0.01, max: 100000, required: false });
+    const freeOver = money(errors, `area:${i}:freeOver`, a?.freeOver, { min: 0.01, max: 100000, required: false });
+    const extraText = str(a?.extraMinutes).trim();
+    const extra = extraText === "" ? 0 : wholeNumber(errors, `area:${i}:extraMinutes`, extraText, 0, 180);
+    return {
+      id: typeof a?.id === "string" && /^[0-9a-f-]{36}$/i.test(a.id) ? a.id : null,
+      name: { en: name },
+      fee: fee ?? 0,
+      min_order: minOrder,
+      free_over: freeOver,
+      extra_minutes: extra,
+      visible: a?.visible !== false,
+    };
+  });
+  if (deliveryOn && own && !areas.some((a) => a.visible) && !errors.areas) errors.areas = s.delivery.errors.noArea;
   const fees: Record<string, number | null> = {};
   for (const g of governorates) {
     const n = parseMoney(input.fees?.[g] ?? "");
     if (n !== null && (Number.isNaN(n) || n > 1000)) errors[`fee:${g}`] = s.delivery.errors.fee;
     fees[g] = n === null || Number.isNaN(n) ? null : n;
   }
-  if (deliveryOn && mode === "governorate" && Object.values(fees).every((f) => f === null) && !Object.keys(errors).some((k) => k.startsWith("fee:"))) {
+  if (deliveryOn && !own && mode === "governorate" && Object.values(fees).every((f) => f === null) && !Object.keys(errors).some((k) => k.startsWith("fee:"))) {
     errors.fees = s.delivery.errors.noGovFee;
   }
 
@@ -192,6 +227,8 @@ export function validateDelivery(input: Partial<DeliveryInput>, governorates: st
       p_delivery_note: deliveryNote,
       p_pickup_on: pickupOn,
       p_pickup_note: pickupNote,
+      p_areas: areas,
+      p_areas_whatsapp_on: input.areasWhatsappOn !== false,
     },
     errors,
   };

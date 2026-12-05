@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { t } from "@/lib/i18n";
 
 /**
  * The kitchen screen's orders (Restaurant mode): new / preparing / ready,
@@ -32,6 +33,9 @@ export type KitchenOrder = {
   prep: number | null;
   notes: string | null;
   customer: string | null;
+  address: string | null; // "Hamra · Bliss St, Rose Bldg, floor 4" (delivery)
+  extraMinutes: number | null; // the delivery area's extra minutes
+  pin: { lat: number; lng: number } | null; // optional map pin
   lines: KitchenLine[];
 };
 
@@ -71,12 +75,21 @@ export function readKitchenOrder(o: Record<string, unknown>): KitchenOrder {
     prep: typeof o.prep_minutes === "number" ? o.prep_minutes : null,
     notes: typeof o.notes === "string" ? o.notes : null,
     customer: customer?.name ?? null,
+    address:
+      o.method === "delivery"
+        ? [o.area_name ?? o.city, [o.street, o.building, o.floor && `${t.backoffice.restaurant.kitchen.floor} ${o.floor}`, o.apartment].filter(Boolean).join(", ")]
+            .filter(Boolean)
+            .join(" · ") || null
+        : null,
+    extraMinutes: typeof o.area_extra_minutes === "number" && o.area_extra_minutes > 0 ? o.area_extra_minutes : null,
+    pin: o.lat != null && o.lng != null ? { lat: Number(o.lat), lng: Number(o.lng) } : null,
     lines: ((o.order_items ?? []) as Record<string, unknown>[]).map(readLine),
   };
 }
 
 export const KITCHEN_SELECT =
   "id, display_number, kitchen_state, status, method, table_number, fulfil_date, fulfil_time, created_at, ready_at, prep_minutes, notes, " +
+  "area_name, area_extra_minutes, city, street, building, floor, apartment, lat, lng, " +
   "customers (name), order_items (name, option_label, quantity, addons, removals, kitchen_note, deal_choices, created_at)";
 
 /** Orders on the kitchen screen (last 2 days, oldest first). */

@@ -25,7 +25,8 @@ export type StoreShop = {
   whatsappNumber: string | null;
   deliveryOn: boolean;
   pickupOn: boolean; // off by default: delivery-only shops
-  deliveryMode: "fixed" | "governorate";
+  deliveryMode: "fixed" | "governorate" | "areas"; // areas = the shop's own delivery areas
+  areasWhatsappOn: boolean; // "Not in your area? Message us on WhatsApp" (areas mode)
   deliveryFixed: number;
   freeDeliveryOn: boolean;
   freeDeliveryAbove: number | null;

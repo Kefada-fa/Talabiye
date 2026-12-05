@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { freeOverFor, readArea } from "@/lib/storefront/areas";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keyOf, useCart } from "@/lib/cart/cart";
@@ -48,6 +49,7 @@ export function CartDrawer({
   button,
   restaurant = false,
   freeAbove = null,
+  areaFree = null,
   upsell = [],
 }: {
   slug: string;
@@ -59,6 +61,8 @@ export function CartDrawer({
   /** Restaurant mode: free-delivery bar, "Complete your meal", the (coming soon) discount code. */
   restaurant?: boolean;
   freeAbove?: number | null;
+  /** Own delivery areas: each area's "free over" (null = the shop's setting). The bar uses the area chosen last time. */
+  areaFree?: { id: string; freeOver: number | null }[] | null;
   upsell?: GoesWithItem[];
 }) {
   const { items, hydrated, subtotal, setQuantity, remove } = useCart(slug);
@@ -68,6 +72,9 @@ export function CartDrawer({
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const path = usePathname();
   const fresh = useFreshCart(slug, open); // current prices + stock each time it opens
+  // Free delivery: the chosen area's own "free over" wins, else the shop's setting.
+  const chosenArea = areaFree && open ? areaFree.find((a) => a.id === readArea(slug, areaFree)) ?? null : null;
+  const barAt = !restaurant ? null : chosenArea ? freeOverFor({ freeDeliveryOn: freeAbove !== null, freeDeliveryAbove: freeAbove }, chosenArea) : freeAbove;
 
   const close = useCallback(() => {
     setOpen(false);
@@ -184,7 +191,7 @@ export function CartDrawer({
           )}
           {hydrated && items.length > 0 && restaurant && (
             <div className="mt-4 flex flex-col gap-5">
-              {freeAbove !== null && <FreeDeliveryBar subtotal={subtotal} freeAbove={freeAbove} />}
+              {barAt !== null && <FreeDeliveryBar subtotal={subtotal} freeAbove={barAt} />}
               <GoesWith slug={slug} base={base} title={t.dish.completeMeal} items={upsell.filter((u) => !items.some((i) => i.productId === u.id))} />
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="cart-discount" className="text-sm font-semibold">{t.dish.discount}</label>

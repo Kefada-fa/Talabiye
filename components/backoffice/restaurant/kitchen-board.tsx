@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { fill, t } from "@/lib/i18n";
 import type { KitchenOrder, KitchenState } from "@/lib/restaurant/kitchen";
+import { googleMapsLink } from "@/lib/maps/config";
 import { getKitchenOrdersAction, kitchenAcceptAction, kitchenStateAction, type KitchenResult } from "@/app/dashboard/kitchen/actions";
 
 const k = t.backoffice.restaurant.kitchen;
@@ -197,6 +198,17 @@ function OrderCard({
         <span className="rounded-full bg-bo-ink px-3 py-1 text-sm font-bold text-white">{type}</span>
       </header>
 
+      {o.address && (
+        <p className="text-sm">
+          {o.address}
+          {o.extraMinutes !== null && <span className="text-bo-muted"> · +{o.extraMinutes} min</span>}
+        </p>
+      )}
+      {o.pin && (
+        <a href={googleMapsLink(o.pin)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+          {k.openMap}
+        </a>
+      )}
       {o.time && o.day && (
         <p className="rounded-lg bg-bo-attention-bg px-3 py-1.5 text-sm font-bold text-bo-attention-text">
           {fill(k.forTime, { day: o.day === today ? t.checkout.today : o.day, time: o.time })}

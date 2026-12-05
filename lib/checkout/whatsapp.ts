@@ -3,6 +3,7 @@ import { fill, t } from "@/lib/i18n";
 import { toWhatsappDigits } from "@/lib/phone";
 import { formatDay } from "@/lib/checkout/days";
 import type { Receipt } from "./receipt";
+import { googleMapsLink } from "@/lib/maps/config";
 
 /** The pre-filled WhatsApp message the customer sends to the shop. */
 export function buildWhatsappMessage(r: Receipt): string {
@@ -26,6 +27,7 @@ export function buildWhatsappMessage(r: Receipt): string {
     fill(m.total, { total: formatPrice(r.total) }),
     fill(m.name, { name: r.customerName }),
     r.method === "delivery" ? fill(m.deliveryTo, { place: r.place ?? "" }) : r.method === "dine_in" ? fill(m.table, { table: r.table ?? "" }) : m.pickup,
+    ...(r.pin ? [fill(m.location, { link: googleMapsLink(r.pin) })] : []),
     ...(r.fulfilDate && r.fulfilTime ? [fill(m.scheduled, { day: formatDay(r.fulfilDate), time: r.fulfilTime })] : []),
     ...(r.fulfilDate && !r.fulfilTime ? [fill(r.method === "pickup" ? m.pickupDay : m.deliveryDay, { day: formatDay(r.fulfilDate) })] : []),
     ...(r.giftMessage ? [fill(m.giftMessage, { text: r.giftMessage })] : []),

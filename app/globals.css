@@ -247,3 +247,10 @@ body {
   @page { size: 80mm auto; margin: 0; }
   body:has(.kitchen-ticket) { background: #fff; }
 }
+
+/* Checkout map pin (components/storefront/map-pin.tsx): a drawn pin. */
+.sf-map-pin span {
+  display: block; width: 28px; height: 28px; border-radius: 50% 50% 50% 0;
+  background: var(--sf-accent); border: 3px solid #fff; transform: rotate(-45deg);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+}

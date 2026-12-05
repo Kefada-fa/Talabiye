@@ -46,6 +46,7 @@ export type Receipt = {
   // Restaurant (10b)
   fulfilTime?: string | null; // "18:30" (order for later)
   table?: string | null; // dine-in table
+  pin?: { lat: number; lng: number } | null; // optional map pin (delivery)
 };
 
 /** The order page address: base = "" on the shop subdomain, "/<slug>" on the main domain. */

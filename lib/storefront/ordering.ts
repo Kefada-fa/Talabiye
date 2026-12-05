@@ -13,12 +13,13 @@ export function closedMessage(shop: Pick<StoreShop, "closedMessage" | "name" | "
  * Why this cart can't be ordered right now (null = it can).
  * Display only: place_order checks the same rules with real prices.
  */
-export function checkoutBlock(shop: StoreShop, subtotal: number): string | null {
+export function checkoutBlock(shop: StoreShop, subtotal: number, minOrder: number | null = shop.minOrder): string | null {
   if (!shop.acceptingOrders) return closedMessage(shop);
-  if (shop.minOrder !== null && subtotal < shop.minOrder) {
+  // minOrder: the shop's, or the higher one of a delivery area (lib/storefront/areas.ts).
+  if (minOrder !== null && subtotal < minOrder) {
     return fill(t.cart.belowMinimum, {
-      amount: formatPrice(shop.minOrder),
-      missing: formatPrice(sumMoney([shop.minOrder, -subtotal])),
+      amount: formatPrice(minOrder),
+      missing: formatPrice(sumMoney([minOrder, -subtotal])),
     });
   }
   return null;

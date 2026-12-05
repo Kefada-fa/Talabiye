@@ -3654,13 +3654,13 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.rest_on()$q$)),
 ('place_order', 'dine-in: a bad table number is refused',
   pg_temp.sec_check(null, null, $q$select pg_temp.order_ex(pg_temp.blocks(null), 'dine_in', '{"table": "5!"}')$q$, 'error', 'table_number',
-    p_setup => $q$select pg_temp.rest_on(); update public.shop_restaurant_settings set dine_in_on = true where shop_id = pg_temp.demo_id()$q$)),
+    p_setup => $q$select pg_temp.rest_on(); update public.shop_restaurant_settings set dine_in_on = true, dine_in_no_qr = true where shop_id = pg_temp.demo_id()$q$)),
 ('place_order', 'dine-in: no fee, no address, table saved (control)',
   pg_temp.sec_check(null, null,
     $q$select pg_temp.order_ex(pg_temp.blocks(null), 'dine_in', '{"table": " t5 "}');
        select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.method = 'dine_in' and o.table_number = 'T5'
          and o.delivery_fee = 0 and o.street is null and o.kitchen_state = 'new'$q$, 'rows',
-    p_setup => $q$select pg_temp.rest_on(); update public.shop_restaurant_settings set dine_in_on = true where shop_id = pg_temp.demo_id()$q$)),
+    p_setup => $q$select pg_temp.rest_on(); update public.shop_restaurant_settings set dine_in_on = true, dine_in_no_qr = true where shop_id = pg_temp.demo_id()$q$)),
 ('place_order', 'other shops: orders don''t go to a kitchen (control)',
   pg_temp.sec_check(null, null,
     $q$select pg_temp.demo_order(); select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state is null$q$, 'rows')),
@@ -3705,6 +3705,141 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('anon', null, $q$select day, slot from public.full_slots('kefada-demo')$q$, 'empty',
     p_setup => $q$select pg_temp.rest_on(); select pg_temp.all_week();
       select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', jsonb_build_object('slot', pg_temp.next_slot()))$q$));
+
+-- =====================================================================
+-- F4. DELIVERY AREAS + MAP PIN + DINE-IN RULE (10b fix round)
+-- =====================================================================
+-- Own areas in the demo shop: Hamra $2 (free over $40), Verdun $3.50
+-- (minimum $60, +10 min), Hidden $1 (not shown). Made as admin.
+create or replace function pg_temp.make_areas()
+returns void language sql as $f$
+  update public.shops set delivery_mode = 'areas', free_delivery_on = true, free_delivery_above = 30 where slug = 'kefada-demo';
+  insert into public.shop_delivery_areas (shop_id, name, fee, free_over, min_order, extra_minutes, visible, position) values
+    (pg_temp.demo_id(), '{"en": "Hamra"}', 2, 40, null, 0, true, 1),
+    (pg_temp.demo_id(), '{"en": "Verdun"}', 3.5, null, 60, 10, true, 2),
+    (pg_temp.demo_id(), '{"en": "Hidden"}', 1, null, null, 0, false, 3);
+$f$;
+create or replace function pg_temp.area(p_name text)
+returns uuid language sql security definer as $f$ select id from public.shop_delivery_areas where name ->> 'en' = p_name and shop_id = pg_temp.demo_id() limit 1 $f$;
+-- Building Blocks Set x p_qty ($25 each) delivered to an area.
+create or replace function pg_temp.area_order(p_area uuid, p_qty integer default 1, p_extras jsonb default '{}')
+returns jsonb language sql as $f$
+  select public.place_order('kefada-demo', 'Test', '70123456', 'delivery', null, null, null, null, 'Street 1', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', pg_temp.demo_item('Building Blocks Set'), 'variant_id', null, 'quantity', p_qty)),
+    true, jsonb_build_object('area_id', p_area) || p_extras)
+$f$;
+
+insert into sec_results (who, test, result) values
+('anon', 'delivery areas: the public sees shown areas (control)',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.shop_delivery_areas where name ->> 'en' = 'Hamra'$q$, 'rows',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('anon', 'delivery areas: hidden areas are not public',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.shop_delivery_areas where name ->> 'en' = 'Hidden'$q$, 'empty',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('anon', 'delivery areas: nothing of an inactive shop',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.shop_delivery_areas where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.make_areas(); update public.shops set is_active = false where slug = 'kefada-demo'$q$)),
+('anon', 'delivery areas: can''t be written',
+  pg_temp.sec_check('anon', null, $q$insert into public.shop_delivery_areas (shop_id, name, fee) values (pg_temp.demo_id(), '{"en": "X"}', 1)$q$, 'denied')),
+('owner', 'delivery areas: not even owners write the table directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$insert into public.shop_delivery_areas (shop_id, name, fee) values (pg_temp.demo_id(), '{"en": "X"}', 1)$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'delivery areas: saved with the delivery settings (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_settings(pg_temp.demo_id(), true, 'areas', 0, '{}', false, null, null, false, null,
+         '[{"name": {"en": "Hamra"}, "fee": 2, "free_over": 25, "extra_minutes": 10}, {"name": {"en": "Verdun"}, "fee": 3, "visible": false}]', false);
+       select 1 from public.shop_delivery_areas a join public.shops s on s.id = a.shop_id
+        where s.slug = 'kefada-demo' and s.delivery_mode = 'areas' and not s.areas_whatsapp_on
+          and a.name ->> 'en' = 'Hamra' and a.free_over = 25 and a.position = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'delivery areas: areas mode needs a shown area',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_settings(pg_temp.demo_id(), true, 'areas', 0, '{}', false, null, null, false, null,
+         '[{"name": {"en": "Hamra"}, "fee": 2, "visible": false}]', true)$q$, 'error', 'at least one delivery area',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'delivery areas: a negative fee is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_settings(pg_temp.demo_id(), true, 'areas', 0, '{}', false, null, null, false, null,
+         '[{"name": {"en": "Hamra"}, "fee": -2}]', true)$q$, 'error', 'fee_check',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'delivery areas: HTML in an area name is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_settings(pg_temp.demo_id(), true, 'areas', 0, '{}', false, null, null, false, null,
+         '[{"name": {"en": "<script>x"}, "fee": 2}]', true)$q$, 'error', 'Invalid delivery area',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'delivery areas: staff can''t save them',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.save_delivery_settings(pg_temp.demo_id(), true, 'areas', 0, '{}', false, null, null, false, null,
+         '[{"name": {"en": "Hamra"}, "fee": 2}]', true)$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('other shop', 'delivery areas: can''t take over another shop''s area by its id',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.save_delivery_settings((select id from public.shops where slug = 'other-test-shop'), true, 'areas', 0, '{}', false, null, null, false, null,
+         jsonb_build_array(jsonb_build_object('id', pg_temp.area('Hamra'), 'name', '{"en": "Mine"}'::jsonb, 'fee', 9)), true);
+       select 1 from public.shop_delivery_areas where name ->> 'en' = 'Hamra' and fee = 2 and shop_id = pg_temp.demo_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.make_areas()$q$)),
+-- place_order with areas
+('place_order', 'areas: the area''s fee is charged (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (pg_temp.area_order(pg_temp.area('Hamra')) ->> 'delivery_fee')::numeric = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('place_order', 'areas: the area''s "free over" beats the shop''s free delivery',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (pg_temp.area_order(pg_temp.area('Hamra'), 1) ->> 'delivery_fee')::numeric = 2
+                  and (pg_temp.area_order(pg_temp.area('Hamra'), 2) ->> 'free_delivery')::boolean$q$, 'rows',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('place_order', 'areas: without its own "free over", the shop''s free delivery applies',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (pg_temp.area_order(pg_temp.area('Verdun'), 3) ->> 'free_delivery')::boolean$q$, 'rows',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('place_order', 'areas: the HIGHER minimum (area $60 > shop $30) is used',
+  pg_temp.sec_check(null, null, $q$select pg_temp.area_order(pg_temp.area('Verdun'), 2)$q$, 'error', 'Minimum order is $60',
+    p_setup => $q$select pg_temp.make_areas(); update public.shops set min_order_amount = 30 where slug = 'kefada-demo'$q$)),
+('place_order', 'areas: the shop''s minimum when it is higher',
+  pg_temp.sec_check(null, null, $q$select pg_temp.area_order(pg_temp.area('Hamra'), 2)$q$, 'error', 'Minimum order is $70',
+    p_setup => $q$select pg_temp.make_areas(); update public.shops set min_order_amount = 70 where slug = 'kefada-demo'$q$)),
+('place_order', 'areas: a hidden area is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.area_order(pg_temp.area('Hidden'))$q$, 'error', 'area_invalid',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('place_order', 'areas: another shop''s area is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.area_order((select id from public.shop_delivery_areas where name ->> 'en' = 'Elsewhere'))$q$, 'error', 'area_invalid',
+    p_setup => $q$select pg_temp.make_areas(); select pg_temp.add_other_shop_owner();
+      insert into public.shop_delivery_areas (shop_id, name, fee) select id, '{"en": "Elsewhere"}', 1 from public.shops where slug = 'other-test-shop'$q$)),
+('place_order', 'areas: no area chosen is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.area_order(null)$q$, 'error', 'area_choose',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('place_order', 'areas: area, building, floor and extra minutes saved',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.area_order(pg_temp.area('Verdun'), 3, '{"building": "Rose Bldg", "floor": "4", "apartment": "4B"}');
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.area_name = 'Verdun' and o.area_extra_minutes = 10
+         and o.building = 'Rose Bldg' and o.floor = '4' and o.apartment = '4B' and o.governorate is null$q$, 'rows',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('place_order', 'governorate orders work as before (control)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.demo_order(); select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.area_id is null and o.governorate = 'Beirut'$q$, 'rows')),
+('place_order', 'map pin inside Lebanon saved',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.area_order(pg_temp.area('Hamra'), 1, '{"lat": 33.89612, "lng": 35.48211}');
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.lat = 33.89612 and o.lng = 35.48211$q$, 'rows',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('place_order', 'map pin outside Lebanon refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.area_order(pg_temp.area('Hamra'), 1, '{"lat": 48.85, "lng": 2.35}')$q$, 'error', 'location_invalid',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+('place_order', 'map pin with one number only refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.area_order(pg_temp.area('Hamra'), 1, '{"lat": 33.9}')$q$, 'error', 'location_invalid',
+    p_setup => $q$select pg_temp.make_areas()$q$)),
+-- dine-in rule
+('place_order', 'dine-in without a table QR is refused while the owner switch is off',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_ex(pg_temp.blocks(null), 'dine_in', '{"table": "5"}')$q$, 'error', 'dine_in_qr',
+    p_setup => $q$select pg_temp.rest_on(); update public.shop_restaurant_settings set dine_in_on = true where shop_id = pg_temp.demo_id()$q$)),
+('owner', 'owner turns on "Allow dine-in without a table QR" (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_restaurant_settings set dine_in_no_qr = true where shop_id = pg_temp.demo_id() returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff can''t turn on dine-in without a QR',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shop_restaurant_settings set dine_in_no_qr = true where shop_id = pg_temp.demo_id() returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$));
 
 -- =====================================================================
 -- G. CONFIGURATION checks (run as admin; each must find 0 problems)
@@ -3753,7 +3888,7 @@ insert into sec_results (who, test, result) values
                                    'product_option_types', 'product_option_values', 'product_photos',
                                    'product_reviews_public', 'shop_catalog_labels',
                                    'addon_groups', 'addon_options', 'product_addon_groups', 'deal_steps',
-                                   'deal_step_items', 'shop_restaurant_settings'))$q$, 'empty')),
+                                   'deal_step_items', 'shop_restaurant_settings', 'shop_delivery_areas'))$q$, 'empty')),
 ('config', 'nobody but admin/server has TRUNCATE / REFERENCES / TRIGGER on any table',
   pg_temp.sec_check(null, null, $q$select table_name, grantee, privilege_type from information_schema.role_table_grants
      where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC')

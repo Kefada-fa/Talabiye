@@ -1,4 +1,5 @@
 import "server-only";
+import { googleMapsLink } from "@/lib/maps/config";
 import { formatDay } from "@/lib/checkout/days";
 import { formatPrice } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -18,7 +19,8 @@ export async function loadOrderDetails(
     .select(
       "id, order_number, display_number, shop_id, customer_id, subtotal, discount, delivery_fee, total, " +
         "method, governorate, district, city, neighbourhood, street, details, " +
-        "delivery_area, delivery_address, notes, payment_method, extra_fees, gift_wrap, gift_message, fulfil_date, landmark",
+        "delivery_area, delivery_address, notes, payment_method, extra_fees, gift_wrap, gift_message, fulfil_date, landmark, " +
+        "area_name, building, floor, apartment, lat, lng",
     )
     .eq("id", orderId)
     .single();
@@ -34,8 +36,14 @@ export async function loadOrderDetails(
     discount: number | string;
     delivery_fee: number | string;
     total: number | string;
-    method: "pickup" | "delivery";
+    method: "pickup" | "delivery" | "dine_in";
     governorate: string | null;
+    area_name: string | null;
+    building: string | null;
+    floor: string | null;
+    apartment: string | null;
+    lat: number | string | null;
+    lng: number | string | null;
     district: string | null;
     city: string | null;
     neighbourhood: string | null;
@@ -66,12 +74,14 @@ export async function loadOrderDetails(
   if (itemsRes.error) throw new Error(`items: ${itemsRes.error.message}`);
 
   // Address in one line; older orders only had area + address.
-  const place = [o.street, o.neighbourhood, o.city, o.district, o.governorate].filter(Boolean).join(", ");
+  // Own-area orders: street, building, floor, apartment, area. Map pin = a Google Maps link.
+  const place = [o.street, o.building, o.floor, o.apartment, o.neighbourhood, o.area_name, o.city, o.district, o.governorate].filter(Boolean).join(", ");
+  const map = o.lat != null && o.lng != null ? ` — ${googleMapsLink({ lat: Number(o.lat), lng: Number(o.lng) })}` : "";
   const address =
-    o.method === "pickup"
+    o.method !== "delivery"
       ? null
       : place
-        ? place + (o.details ? ` — ${o.details}` : "")
+        ? place + (o.details ? ` — ${o.details}` : "") + map
         : [o.delivery_area, o.delivery_address].filter(Boolean).join(", ") || null;
 
   return {

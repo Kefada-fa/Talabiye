@@ -334,7 +334,8 @@ end $$;
 -- tried: lunch + dinner hours, add-on groups (a required sauce), leave-out
 -- lists, kitchen notes, badges, a breakfast-hours dish, a dish sold out
 -- today, "Goes well with", "Complete your meal", a 3-step meal deal,
--- order for later (time slots), dine-in and free delivery from $25.
+-- order for later (time slots), dine-in (needs "Allow dine-in without a
+-- table QR" until table links exist) and 4 own delivery areas.
 do $$
 declare
   v_shop uuid;
@@ -348,13 +349,21 @@ begin
     'menu.demo');
   update public.shops set pickup_on = true, pickup_note = 'Pick up from our counter in Achrafieh.',
          day_choice_on = false, day_max_ahead = 2, landmark_on = true,
-         delivery_fixed = 3, free_delivery_on = true, free_delivery_above = 25,
+         -- Own delivery areas (below) instead of governorates.
+         delivery_mode = 'areas', delivery_fixed = 3, free_delivery_on = true, free_delivery_above = 25,
          maps_url = 'https://maps.google.com/?q=Achrafieh+Beirut',
          filters = '[{"kind": "category"}]'::jsonb,
          -- Lunch + dinner, every day (two time ranges).
          hours = (select jsonb_object_agg(d, '{"open": true, "from": "08:00", "to": "15:30", "from2": "17:00", "to2": "23:30"}'::jsonb)
                   from unnest(array['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) d)
    where id = v_shop;
+
+  -- ---- delivery areas (own areas, different fees) ----
+  insert into public.shop_delivery_areas (shop_id, name, fee, min_order, free_over, extra_minutes, position) values
+    (v_shop, pg_temp.l('Hamra'), 2, null, null, 0, 1),
+    (v_shop, pg_temp.l('Ras Beirut'), 2.5, null, null, 0, 2),
+    (v_shop, pg_temp.l('Achrafieh'), 3, null, 25, 0, 3),
+    (v_shop, pg_temp.l('Verdun'), 3.5, 15, null, 10, 4);
 
   -- ---- items (category = the menu tab) ----
   v_burger   := pg_temp.demo_item(v_shop, 'Classic Burger', 'Beef patty, lettuce, tomato and pickles in a soft bun.', 7.5, null, null, 'Burgers', '{Burgers}', interval '30 days');

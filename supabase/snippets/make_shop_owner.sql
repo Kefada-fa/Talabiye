@@ -13,7 +13,7 @@
 
 do $$
 declare
-  v_email text   := 'YOUR-EMAIL@example.com';   -- 👉 your login email
+  v_email text   := 'Kefadaf@gmail.com';   -- 👉 your login email
   v_slugs text[] := array['kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo'];
                                                 -- 👉 the shops' addresses (e.g. array['kefada'])
   v_user  uuid;

@@ -58,7 +58,9 @@ export type ShopSettings = {
   maxPieces: number;
   // delivery + pickup
   deliveryOn: boolean;
-  deliveryMode: "fixed" | "governorate";
+  deliveryMode: "fixed" | "governorate" | "areas";
+  areas: DeliveryAreaRow[]; // the shop's own areas (all, hidden too)
+  areasWhatsappOn: boolean;
   deliveryFixed: number;
   governorates: string[];
   fees: Record<string, number | null>;
@@ -107,3 +109,14 @@ export type ShopSettings = {
 
 /** What every save action returns. */
 export type SaveResult = { ok: true; message?: string } | { ok: false; error?: string; fieldErrors?: Record<string, string> };
+
+/** One of the shop's own delivery areas (Settings → Delivery → My own areas). */
+export type DeliveryAreaRow = {
+  id: string;
+  name: import("@/lib/i18n/owner-text").Localized;
+  fee: number;
+  minOrder: number | null;
+  freeOver: number | null;
+  extraMinutes: number;
+  visible: boolean;
+};

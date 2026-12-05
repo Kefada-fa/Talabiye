@@ -19,6 +19,7 @@ import {
 import { processOutbox } from "@/lib/notifications/outbox";
 import { ORDER_ERROR_STATE, orderErrorText } from "@/lib/checkout/order-errors";
 import { readChoices } from "@/lib/restaurant/choices";
+import { cleanPin } from "@/lib/maps/config";
 
 /** A line's picks as short receipt lines: "Drink: Cola", "Cheese", "No onions", "Note: …". */
 function receiptExtras(i: { addons?: string[] | null; removals?: string[] | null; note?: string | null; deal?: { step: string; item: string }[] | null }): string[] | undefined {
@@ -179,6 +180,9 @@ type PlaceOrderReply =
       governorate: string | null;
       district: string | null;
       city: string | null;
+      area?: string | null;
+      lat?: number | null;
+      lng?: number | null;
       payment_method: "cod" | "whish";
       extra_fees?: { label: string; amount: number }[];
       gift_wrap?: boolean;
@@ -236,8 +240,17 @@ export async function placeOrderAction(
   if (method === "dine_in" && !/^[A-Z0-9]{1,20}$/.test(table)) return { error: t.checkout.orderErrors.table_number };
   const slotDay = text(formData, "slot_day");
   const slotTime = text(formData, "slot_time");
+  // Own delivery areas + building / floor / apartment + optional map pin (checked again in the database).
+  const areaId = text(formData, "area_id");
+  const building = text(formData, "building");
+  const floor = text(formData, "floor");
+  const apartment = text(formData, "apartment");
+  const pin = cleanPin({ lat: Number(text(formData, "lat")) || null, lng: Number(text(formData, "lng")) || null });
+  if (building.length > 60 || floor.length > 30 || apartment.length > 30) return { error: t.checkout.errors.tooLong };
   const slot = /^d{4}-d{2}-d{2}$/.test(slotDay) && /^d{2}:d{2}$/.test(slotTime) ? { day: slotDay, time: slotTime } : null;
-  if (method === "delivery") {
+  if (method === "delivery" && areaId) {
+    if (!street) return { error: t.checkout.errors.street };
+  } else if (method === "delivery") {
     if (!governorate) return { error: t.checkout.errors.governorate };
     if (!district) return { error: t.checkout.errors.district };
     if (!city) return { error: t.checkout.errors.city };
@@ -288,6 +301,15 @@ export async function placeOrderAction(
       language: ["en", "ar", "fr"].includes(language) ? language : "en",
       slot,
       table: method === "dine_in" ? table : null,
+      ...(isDelivery
+        ? {
+            area_id: /^[0-9a-f-]{36}$/i.test(areaId) ? areaId : null,
+            building: building || null,
+            floor: floor || null,
+            apartment: apartment || null,
+            ...(pin ? { lat: pin.lat, lng: pin.lng } : {}),
+          }
+        : {}),
     },
   });
   if (error) return { error: friendlyError(error) };
@@ -343,8 +365,11 @@ export async function placeOrderAction(
     customerName: reply.customer_name,
     method: reply.method,
     place: reply.method === "delivery"
-      ? [reply.city, reply.district, reply.governorate].filter(Boolean).join(", ")
+      ? reply.area
+        ? [street, reply.area].filter(Boolean).join(", ")
+        : [reply.city, reply.district, reply.governorate].filter(Boolean).join(", ")
       : null,
+    pin: reply.lat != null && reply.lng != null ? { lat: Number(reply.lat), lng: Number(reply.lng) } : null,
     paymentMethod: reply.payment_method,
     extraFees: (reply.extra_fees ?? []).map((x) => ({ label: x.label, amount: Number(x.amount) })),
     giftWrap: Boolean(reply.gift_wrap),

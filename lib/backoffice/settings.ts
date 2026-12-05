@@ -31,7 +31,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
           "reviews_on, reviews_need_approval, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
           "day_choice_on, day_today_until, day_max_ahead, landmark_on, about_text, contact_text, whatsapp_float_on, " +
           "lbp_on, lbp_rate, languages, default_language, maps_url, shop_type, filters, hours, address_text, tiktok, x_handle, " +
-          "call_number, about_photo_path, logo_focus, about_photo_focus, link_bio",
+          "call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, areas_whatsapp_on",
       )
       .eq("id", shopId)
       .maybeSingle(),
@@ -56,6 +56,21 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
   }
   if (!shop.data) return null;
   const s = shop.data as unknown as Record<string, unknown>;
+  // Own delivery areas (members read all, hidden too). Tolerant before the migration ran.
+  const areaRows = await supabase
+    .from("shop_delivery_areas")
+    .select("id, name, fee, min_order, free_over, extra_minutes, visible, position")
+    .eq("shop_id", shopId)
+    .order("position");
+  const areas = ((areaRows.data ?? []) as Record<string, unknown>[]).map((a) => ({
+    id: a.id as string,
+    name: (a.name ?? {}) as Localized,
+    fee: Number(a.fee ?? 0),
+    minOrder: num(a.min_order as number | null),
+    freeOver: num(a.free_over as number | null),
+    extraMinutes: Number(a.extra_minutes ?? 0),
+    visible: a.visible !== false,
+  }));
   const p = (priv.data ?? {}) as Record<string, unknown>;
   const n = (notif.data ?? {}) as Record<string, unknown>;
 
@@ -113,7 +128,9 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     minOrder: num(s.min_order_amount),
     maxPieces: Number(s.max_pieces ?? 20),
     deliveryOn: Boolean(s.delivery_on),
-    deliveryMode: s.delivery_mode === "governorate" ? "governorate" : "fixed",
+    deliveryMode: s.delivery_mode === "governorate" ? "governorate" : s.delivery_mode === "areas" ? "areas" : "fixed",
+    areas,
+    areasWhatsappOn: s.areas_whatsapp_on !== false,
     deliveryFixed: Number(s.delivery_fixed ?? 0),
     governorates,
     fees: Object.fromEntries(governorates.map((g) => [g, feeMap.get(g) ?? null])),
