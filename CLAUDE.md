@@ -462,7 +462,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   itself). Inside a settings card pass the bar as `SectionCard tabBar=` (outside
   the read-only fieldset) and the fields above it as `head=`. Used by the item
   page (Item / Menu or Meal deal / History, `?tab=`), Settings → Restaurant and
-  Shop info.
+  Shop info (Link in bio = its own page, `link-bio`).
 - **Auth**: Supabase email + password. `/login`, `/forgot-password`,
   `/reset-password`, `/auth/confirm` (email links), actions in
   `lib/auth/actions.ts`. `proxy.ts` refreshes the session and sends

@@ -44,7 +44,7 @@ async function SectionLoader({ params }: { params: PageProps<"/dashboard/setting
   const [settings, design, restaurant] = await Promise.all([
     getShopSettings(ctx.current.id),
     // Theme + Page sections also need the items, approved reviews, colour dots.
-    section.slug === "theme" || section.slug === "page-sections" || section.slug === "filters" || section.slug === "shop-info" ? getDesignData(ctx.current.id) : undefined,
+    section.slug === "theme" || section.slug === "page-sections" || section.slug === "filters" || section.slug === "link-bio" ? getDesignData(ctx.current.id) : undefined,
     isRestaurant ? getRestaurantData(ctx.current.id, ctx.current.role === "owner") : undefined,
   ]);
   if (!settings) return null;

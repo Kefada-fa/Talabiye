@@ -25,6 +25,7 @@ export const SETTINGS_SECTIONS = [
   { slug: "profile", group: "shop", label: s.profile.title, intro: s.profile.intro },
   { slug: "link-preview", group: "shop", label: s.linkPreview.title, intro: s.linkPreview.intro },
   { slug: "shop-info", group: "shop", label: s.shopInfo.title, intro: s.shopInfo.intro },
+  { slug: "link-bio", group: "shop", label: s.linkBio.title, intro: s.linkBio.intro },
   // Selling
   { slug: "ordering", group: "selling", label: s.ordering.title, intro: s.ordering.intro },
   { slug: "delivery", group: "selling", label: s.delivery.title, intro: s.delivery.intro },
