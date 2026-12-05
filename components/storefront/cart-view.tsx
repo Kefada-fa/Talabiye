@@ -109,19 +109,22 @@ export function CartView({ slug, shop }: { slug: string; shop: StoreShop }) {
 
 /**
  * Subtotal / delivery / total box.
- * deliveryFee: a number, 0 with `free` → "Free", or null → "Calculated at checkout".
+ * deliveryFee: a number, 0 with `free` → "Free", or null → pendingText
+ * ("Calculated at checkout" on the cart; "Choose your area" at checkout).
  */
 export function OrderTotals({
   subtotal,
   deliveryFee,
   free = false,
   hideDelivery = false,
+  pendingText = t.cart.deliveryAtCheckout,
   extras = [],
 }: {
   subtotal: number;
   deliveryFee: number | null;
   free?: boolean;
   hideDelivery?: boolean;
+  pendingText?: string;
   /** Extra lines like gift wrap (in the total; 0 = "Free"). */
   extras?: { label: string; amount: number }[];
 }) {
@@ -135,7 +138,7 @@ export function OrderTotals({
         <div className="flex justify-between">
           <dt className="text-sf-muted">{t.cart.delivery}</dt>
           <dd className="tabular-nums">
-            {deliveryFee === null ? t.cart.deliveryAtCheckout : free ? t.cart.free : formatPrice(deliveryFee)}
+            {deliveryFee === null ? pendingText : free ? t.cart.free : formatPrice(deliveryFee)}
           </dd>
         </div>
       )}

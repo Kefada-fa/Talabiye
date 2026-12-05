@@ -468,6 +468,18 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
       dine-in without a table QR", off by default) brings back the typed
       table number at checkout; otherwise place_order refuses
       (`dine_in_qr`). `dineInAllowed()` in `lib/restaurant/order-type.ts`.
+    - **Follow-ups (no migration):** ONE wait-time text everywhere =
+      `prepRange()` (prep + busy) + `etaText(prep, method, areaMinutes)`
+      (`lib/restaurant/slots.ts`): delivery "Arrives in about X–Y min"
+      (+ the chosen area's extra minutes), pickup / dine-in "Ready in X–Y
+      min" — menu card (remembered area) + checkout (live). The shop's
+      delivery note is hidden in areas mode / restaurants. Summary's
+      Delivery line before a choice: "Choose your area / governorate"
+      (`OrderTotals pendingText`). Free-delivery line = `freeDeliveryHint()`
+      (`lib/storefront/areas.ts`). Menu theme: each category is a card
+      (`MENU_CARD` + `MenuCardHeader` in `menu-list.tsx`, also Today's
+      specials); categories have no cover photo yet (needs a column on
+      `shop_catalog_labels`).
     - **Planned for 10b+ (table QR, not built):** a QR link per table
       (`table_token`, the owner can regenerate it) opens the shop with
       Dine-in + the table locked; at a table name and phone are OPTIONAL

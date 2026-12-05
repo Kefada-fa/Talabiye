@@ -33,6 +33,22 @@ export function areaDelivery(shop: FreeSetting, area: Pick<ShopArea, "fee" | "fr
   return { fee: free ? 0 : area.fee, free };
 }
 
+/**
+ * The checkout's "Free delivery from $X" line under the summary (null = hide):
+ * delivery only; in own-areas mode it follows the CHOSEN area (its own
+ * amount, else the shop's; nothing before an area is chosen); hidden once
+ * the order already gets free delivery.
+ */
+export function freeDeliveryHint(
+  shop: FreeSetting,
+  o: { method: string; ownAreas: boolean; area: Pick<ShopArea, "freeOver"> | null; subtotal: number },
+): number | null {
+  if (o.method !== "delivery") return null;
+  if (o.ownAreas && !o.area) return null;
+  const over = o.ownAreas ? freeOverFor(shop, o.area) : shop.freeDeliveryOn ? shop.freeDeliveryAbove : null;
+  return over !== null && o.subtotal < over ? over : null;
+}
+
 /** Minimum order: the higher of the shop's and the area's (null = none). */
 export function orderMinimum(shopMin: number | null, area: Pick<ShopArea, "minOrder"> | null): number | null {
   const all = [shopMin, area?.minOrder ?? null].filter((x): x is number => x !== null);

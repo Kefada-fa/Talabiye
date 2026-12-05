@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { areaDelivery, freeOverFor, orderMinimum } from "../lib/storefront/areas";
+import { areaDelivery, freeDeliveryHint, freeOverFor, orderMinimum } from "../lib/storefront/areas";
+import { etaText, prepRange } from "../lib/restaurant/slots";
 import { dineInAllowed } from "../lib/restaurant/order-type";
 import { paymentHint, paymentText } from "../lib/checkout/payment";
 import { cleanPin, googleMapsLink } from "../lib/maps/config";
@@ -65,4 +66,31 @@ test("map pin: inside Lebanon only, rounded; Google Maps link", () => {
   assert.equal(cleanPin({ lat: 48.85, lng: 2.35 }), null, "Paris");
   assert.equal(cleanPin({ lat: 33.9, lng: null }), null);
   assert.equal(googleMapsLink({ lat: 33.9, lng: 35.5 }), "https://www.google.com/maps?q=33.9,35.5");
+});
+
+test("free-delivery line: follows the chosen area, else the shop's, else hidden", () => {
+  const o = (x: Partial<Parameters<typeof freeDeliveryHint>[1]>) => ({ method: "delivery", ownAreas: true, area: null, subtotal: 10, ...x });
+  assert.equal(freeDeliveryHint(shopFree, o({})), null, "own areas, none chosen yet → hidden");
+  assert.equal(freeDeliveryHint(shopFree, o({ area: hamra })), 40, "the area's own amount wins");
+  assert.equal(freeDeliveryHint(shopFree, o({ area: verdun })), 30, "no own amount → the shop's");
+  assert.equal(freeDeliveryHint(shopNoFree, o({ area: verdun })), null, "neither → hidden");
+  assert.equal(freeDeliveryHint(shopFree, o({ area: hamra, subtotal: 40 })), null, "already free → hidden");
+  assert.equal(freeDeliveryHint(shopFree, o({ area: hamra, method: "pickup" })), null, "pickup → hidden");
+  assert.equal(freeDeliveryHint(shopFree, o({ ownAreas: false })), 30, "governorate shops: the shop's setting");
+  assert.equal(freeDeliveryHint(shopNoFree, o({ ownAreas: false })), null);
+});
+
+test("ETA: one helper — prep + busy (+ area minutes for delivery); words by order type", () => {
+  const now = Date.parse("2026-12-05T12:00:00Z");
+  const base = { prepMin: 15 as number | null, prepMax: 25 as number | null, busyMinutes: 0, busyUntil: null as string | null };
+  const prep = prepRange(base, now);
+  assert.deepEqual(prep, { min: 15, max: 25 });
+  assert.equal(etaText(prep, "pickup"), "Ready in 15–25 min");
+  assert.equal(etaText(prep, "dine_in", 10), "Ready in 15–25 min", "area minutes only for delivery");
+  assert.equal(etaText(prep, "delivery"), "Arrives in about 15–25 min");
+  assert.equal(etaText(prep, "delivery", 10), "Arrives in about 25–35 min", "Verdun +10");
+  const busy = prepRange({ ...base, busyMinutes: 15, busyUntil: "2026-12-05T13:00:00Z" }, now);
+  assert.equal(etaText(busy, "delivery", 10), "Arrives in about 40–50 min", "busy + area");
+  assert.deepEqual(prepRange({ ...base, busyMinutes: 15, busyUntil: "2026-12-05T11:00:00Z" }, now), { min: 15, max: 25 }, "busy ended");
+  assert.equal(etaText(prepRange({ ...base, prepMin: null, prepMax: null }, now), "delivery", 10), null, "no prep time → nothing");
 });

@@ -5,8 +5,8 @@ import { startTransition, useActionState, useState } from "react";
 import { placeOrderAction, type CheckoutState } from "@/app/[slug]/checkout/actions";
 import { keyOf, useCart } from "@/lib/cart/cart";
 import { readOrderType, saveOrderType, type OrderType } from "@/lib/restaurant/order-type";
-import type { SlotDay } from "@/lib/restaurant/slots";
-import { areaDelivery, freeOverFor, orderMinimum, readArea, saveArea, type ShopArea } from "@/lib/storefront/areas";
+import { etaText, type PrepRange, type SlotDay } from "@/lib/restaurant/slots";
+import { areaDelivery, freeDeliveryHint, orderMinimum, readArea, saveArea, type ShopArea } from "@/lib/storefront/areas";
 import type { Pin } from "@/lib/maps/config";
 import { MapPin } from "./map-pin";
 import { paymentHint, paymentText } from "@/lib/checkout/payment";
@@ -30,7 +30,7 @@ export type CheckoutRestaurant = {
   timing: boolean; // "As soon as possible" / time slots instead of "delivery day"
   asap: boolean; // ASAP possible now (open)
   slots: SlotDay[]; // "order for later" (empty = not offered)
-  prep: string | null; // "Ready in 15–25 min"
+  prep: PrepRange | null; // prep min–max + busy (etaText adds the area's minutes)
   address: string | null; // pickup card
   mapsUrl: string | null;
   closedText: string | null; // closed and nothing can be ordered
@@ -125,8 +125,15 @@ export function CheckoutForm({
   // Delivery fee estimate (the database decides the real one).
   const area = areas.find((a) => a.governorate === governorate);
   const ownArea = ownAreas ? shopAreas.find((a) => a.id === areaId) ?? null : null;
-  const freeOver = ownAreas ? freeOverFor(shop, ownArea) : shop.freeDeliveryOn ? shop.freeDeliveryAbove : null;
-  const freeDelivery = method === "delivery" && (ownArea ? areaDelivery(shop, ownArea, subtotal).free : !ownAreas && freeOver !== null && subtotal >= freeOver);
+  const shopFreeOver = shop.freeDeliveryOn ? shop.freeDeliveryAbove : null;
+  const freeDelivery = method === "delivery" && (ownArea ? areaDelivery(shop, ownArea, subtotal).free : !ownAreas && shopFreeOver !== null && subtotal >= shopFreeOver);
+  const freeHint = freeDeliveryHint(shop, { method, ownAreas, area: ownArea, subtotal });
+  // Before an area / governorate is chosen: say what to do, not "Calculated at checkout".
+  const deliveryPending = ownAreas ? t.cart.chooseArea : t.cart.chooseGovernorate;
+  // ONE wait-time text (etaText): prep + busy (+ the chosen area's minutes for delivery).
+  const eta = restaurant ? etaText(restaurant.prep, method, ownArea?.extraMinutes ?? 0) : null;
+  // Shown once: in "As soon as possible" when there's a When choice, otherwise under the order type.
+  const etaHere = !useSlots;
   const deliveryFee =
     method !== "delivery" ? 0 : freeDelivery ? 0 : ownAreas ? (ownArea ? ownArea.fee : null) : area && area.fee !== null ? area.fee : null;
   const minimum = method === "delivery" ? orderMinimum(shop.minOrder, ownArea) : shop.minOrder;
@@ -227,13 +234,15 @@ export function CheckoutForm({
           )}
         </div>
         {!shop.deliveryOn && <p className="text-sm text-sf-muted">{t.checkout.deliveryNotAvailable}</p>}
-        {method === "delivery" && shop.deliveryNote && <p className="text-sm text-sf-muted">{shop.deliveryNote}</p>}
+        {/* The shop's general delivery text ("2–3 working days") doesn't fit own areas / restaurants: they show the wait time. */}
+        {method === "delivery" && shop.deliveryNote && !ownAreas && !restaurant && <p className="text-sm text-sf-muted">{shop.deliveryNote}</p>}
+        {method === "delivery" && restaurant && eta && etaHere && <p role="status" className="text-sm font-semibold text-sf-text">{eta}</p>}
         {method === "pickup" && shop.pickupNote && <p className="text-sm text-sf-muted">{shop.pickupNote}</p>}
-        {method === "pickup" && restaurant && (restaurant.address || restaurant.prep || restaurant.mapsUrl) && (
+        {method === "pickup" && restaurant && (restaurant.address || eta || restaurant.mapsUrl) && (
           <div className="flex flex-col gap-1 rounded-2xl border border-sf-border bg-sf-surface p-4 text-sm">
             <p className="font-semibold">{t.checkout.pickupFrom}</p>
             {restaurant.address && <p className="whitespace-pre-line">{restaurant.address}</p>}
-            {restaurant.prep && <p className="text-sf-muted">{restaurant.prep}</p>}
+            {eta && etaHere && <p className="text-sf-muted">{eta}</p>}
             {restaurant.mapsUrl && (
               <a href={restaurant.mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-sf-accent-text underline underline-offset-4">
                 {t.checkout.directions}
@@ -256,7 +265,7 @@ export function CheckoutForm({
           <h2 className="text-lg font-semibold">{t.checkout.whenTitle}</h2>
           <div className="grid gap-2 sm:grid-cols-2">
             {restaurant.asap && (
-              <Choice name="when" value="asap" checked={!later} onChange={() => setLater(false)} title={t.checkout.asap} hint={restaurant.prep ?? ""} />
+              <Choice name="when" value="asap" checked={!later} onChange={() => setLater(false)} title={t.checkout.asap} hint={eta ?? ""} />
             )}
             <Choice name="when" value="later" checked={later} onChange={() => setLater(true)} title={t.checkout.schedule} hint={t.checkout.scheduleHint} />
           </div>
@@ -481,10 +490,10 @@ export function CheckoutForm({
             </li>
           ))}
         </ul>
-        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} extras={extras} />
-        {method === "delivery" && freeOver !== null && !freeDelivery && (
+        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} />
+        {freeHint !== null && (
           <p className="text-sm text-sf-muted">
-            {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(freeOver) })}
+            {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(freeHint) })}
           </p>
         )}
       </section>

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { busyNow, type RestaurantSettings } from "@/lib/restaurant/settings";
+import { etaText, prepRange } from "@/lib/restaurant/slots";
+import { readArea } from "@/lib/storefront/areas";
 import { isOpenNow, nextOpening, openUntil, type Hours } from "@/lib/storefront/hours";
 import { readOrderType, saveOrderType, type OrderType } from "@/lib/restaurant/order-type";
 import { Stars } from "../kit";
@@ -61,6 +63,7 @@ export function MenuInfo({
   types,
   pausedText,
   serverNow,
+  areaMinutes = [],
 }: {
   slug: string;
   hours: Hours | null;
@@ -72,19 +75,23 @@ export function MenuInfo({
   types: OrderType[]; // the shop's order types, in order
   pausedText: string | null; // paused / closed by the owner
   serverNow: number;
+  areaMinutes?: { id: string; extraMinutes: number }[]; // own delivery areas (the one chosen last adds its minutes)
 }) {
   const [type, setType] = useState<OrderType | null>(null);
+  const [extra, setExtra] = useState(0); // the remembered area's extra minutes
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this browser's storage
     setType(readOrderType(slug, types));
-  }, [slug, types]);
+    const id = readArea(slug, areaMinutes);
+    setExtra(areaMinutes.find((a) => a.id === id)?.extraMinutes ?? 0);
+  }, [slug, types, areaMinutes]);
   const busy = busyNow(settings, serverNow);
   const current = type ?? types[0] ?? "delivery";
 
   const facts: string[] = [];
-  if (settings.prepMin !== null && settings.prepMax !== null) {
-    facts.push(fill(d.prep, { min: settings.prepMin + busy, max: settings.prepMax + busy }));
-  }
+  // The SAME wait-time text as the checkout (etaText).
+  const eta = etaText(prepRange(settings, serverNow), current, extra);
+  if (eta) facts.push(eta);
   if (current === "delivery" && deliveryText) facts.push(deliveryText);
   if (current === "delivery" && freeAbove !== null) facts.push(fill(d.freeAbove, { amount: formatPrice(freeAbove) }));
   if (minOrder !== null) facts.push(fill(d.minOrder, { amount: formatPrice(minOrder) }));

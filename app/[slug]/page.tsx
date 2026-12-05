@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Fragment, Suspense } from "react";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
-import { getBestSellerIds, getDeliveryAreas, getProducts, getShopBySlug, getShopReviews } from "@/lib/storefront/data";
+import { getBestSellerIds, getDeliveryAreas, getProducts, getShopAreas, getShopBySlug, getShopReviews } from "@/lib/storefront/data";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { isFooterOnly, readSections } from "@/lib/storefront/section-types";
 import { sectionStatus } from "@/lib/storefront/section-status";
@@ -107,12 +107,13 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
   const { shop, theme, reader } = view;
   const skin = SKINS[theme];
 
-  const [allProducts, reviews, bestIds, areas, menu] = await Promise.all([
+  const [allProducts, reviews, bestIds, areas, menu, ownAreas] = await Promise.all([
     getProducts(shop.id),
     getShopReviews(shop.id),
     getBestSellerIds(shop.id),
     getDeliveryAreas(shop),
     getStoreMenu(shop.id),
+    getShopAreas(shop),
   ]);
   const now = requestNow();
   // Restaurant: dishes outside their hidden hours / incomplete meal deals don't show.
@@ -161,6 +162,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
         types={shopOrderTypes(shop, false) /* the normal page: Delivery + Pickup (dine-in comes from table QR links) */}
         pausedText={shop.acceptingOrders ? null : closedMessage(shop)}
         serverNow={now}
+        areaMinutes={ownAreas.map((a) => ({ id: a.id, extraMinutes: a.extraMinutes }))}
       />
     </div>
   ) : null;

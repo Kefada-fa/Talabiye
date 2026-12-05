@@ -15,7 +15,7 @@ import type { StoreShop } from "@/lib/storefront/types";
 import { ownerText, type Lang } from "@/lib/i18n/owner-text";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { requestNow } from "@/lib/restaurant/data";
-import { orderTiming, prepText, slotGrid, type SlotDay } from "@/lib/restaurant/slots";
+import { orderTiming, prepRange, slotGrid, type SlotDay } from "@/lib/restaurant/slots";
 import { dineInAllowed, shopOrderTypes } from "@/lib/restaurant/order-type";
 import { nextOpening } from "@/lib/storefront/hours";
 import { isDirectionsLink } from "@/lib/storefront/directions";
@@ -89,7 +89,7 @@ async function checkoutRestaurant(shop: StoreShop, language: Lang): Promise<Chec
     timing: timing.timing,
     asap: timing.asap,
     slots,
-    prep: prepText(s, now),
+    prep: prepRange(s, now),
     address: ownerText(shop.addressText, language, shop.defaultLanguage) || null,
     mapsUrl: isDirectionsLink(shop.mapsUrl) ? shop.mapsUrl : null,
     closedText,

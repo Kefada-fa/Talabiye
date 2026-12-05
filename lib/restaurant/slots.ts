@@ -85,9 +85,23 @@ export function orderTiming(
   return { asap: open, later, timing: s.restaurantOn && (s.laterOn || rule) };
 }
 
-/** "Ready in 15–25 min" (with busy minutes), or null. */
-export function prepText(s: Pick<RestaurantSettings, "prepMin" | "prepMax" | "busyMinutes" | "busyUntil">, now: number): string | null {
+/** Prep time now: the shop's min–max + busy minutes (null = not set). */
+export type PrepRange = { min: number; max: number };
+
+export function prepRange(s: Pick<RestaurantSettings, "prepMin" | "prepMax" | "busyMinutes" | "busyUntil">, now: number): PrepRange | null {
   if (s.prepMin === null || s.prepMax === null) return null;
   const b = busyNow(s, now);
-  return fill(t.dish.prep, { min: s.prepMin + b, max: s.prepMax + b });
+  return { min: s.prepMin + b, max: s.prepMax + b };
+}
+
+/**
+ * THE wait-time text, everywhere (menu card, checkout, pickup card):
+ * prep (+ busy, from prepRange) + the chosen area's extra minutes for
+ * delivery. Delivery → "Arrives in about 25–35 min"; pickup / dine-in →
+ * "Ready in 15–25 min". Null when the shop set no prep time.
+ */
+export function etaText(prep: PrepRange | null, method: "delivery" | "pickup" | "dine_in", areaMinutes = 0): string | null {
+  if (!prep) return null;
+  const add = method === "delivery" ? Math.max(0, areaMinutes) : 0;
+  return fill(method === "delivery" ? t.dish.arrives : t.dish.prep, { min: prep.min + add, max: prep.max + add });
 }
