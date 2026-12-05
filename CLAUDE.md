@@ -359,6 +359,33 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - Link in bio: `<shop>/links`, `shops.link_bio` (owners, null =
     automatic buttons; `lib/storefront/link-bio.ts`, `private.link_bio_ok`).
   - Item form: soft hint above 60 characters; edit page title = item name.
+- **Restaurant mode (10b, part A = migration 20261206100000):** every feature is a
+  switch in `shop_restaurant_settings` (one row per shop, made by a trigger;
+  owners edit, RLS; `lib/restaurant/settings.ts` + presets for restaurant /
+  cafe / sweets / home_food). Settings group "Restaurant": Restaurant (quick
+  controls + 5 groups; PLUS features greyed "Coming soon"), Add-on groups,
+  Meal deals. Menu fast mode `/dashboard/menu` (nav link only when
+  restaurant_on). Item page cards "Menu" + "Meal deal".
+  - Tables are READ-ONLY for apps; changes go through functions:
+    `save_addon_group`, `delete_addon_group` (owners), `save_item_menu`,
+    `save_deal`, `set_sold_out_today`, `set_busy`, `set_orders_paused`,
+    `reorder_menu` (members). Costs (`addon_option_costs`,
+    `deal_item_costs`, `order_items.extras_cost`) are OWNERS ONLY, never
+    granted to staff/anon; staff saves never change them.
+  - Meal deal = a product with `kind = 'deal'` + `deal_steps` (2–4) +
+    `deal_step_items` (no option types on deals).
+  - Owner texts are `{en, ar, fr}`: add-on names, `leave_out`, deal step names.
+  - Hours: up to 2 ranges a day (`from2`/`to2`). Time rules live in BOTH
+    `lib/storefront/hours.ts` and SQL (`private.next_opening`,
+    `is_open_at`, `open_until`, `hour_ranges`) — keep them in step (tested
+    with the same cases). Sold out today → back at the next opening; no
+    hours → next midnight in Lebanon. Busy ends at closing.
+  - Pause = `accepting_orders = false` + `shops.orders_paused_at`; opening
+    the shop any way ends a pause; "resume" never re-opens a holiday close.
+  - Scheduled orders: ONE moment = existing `fulfil_date` + new
+    `fulfil_time` (slot start). Dine-in: `method = 'dine_in'`, table number
+    required (A–Z, 0–9, 1–20), no fee, no address (DB checks).
+  - Part B = Menu theme shop page, Part C = place_order + kitchen board.
 - **Language switcher:** `components/storefront/language-switcher.tsx` —
   round globe button + code (EN / ع / FR) with a menu, on every shop page
   (header: logo + name | language · share · cart) plus a small one in the

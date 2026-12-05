@@ -419,7 +419,7 @@ export function validateShopInfo(input: Partial<ShopInfoInput>) {
   const address = localizedField(errors, "addressText", input.addressText, 300);
   const hoursIn: Hours = input.hours && typeof input.hours === "object" ? input.hours : {};
   const hp = hoursProblems(hoursIn);
-  for (const [day, p] of Object.entries(hp)) errors[`hours.${day}`] = p === "same" ? s.shopInfo.errors.hoursSame : s.shopInfo.errors.hoursTime;
+  for (const [day, p] of Object.entries(hp)) errors[`hours.${day}`] = p === "same" ? s.shopInfo.errors.hoursSame : p === "order" ? s.shopInfo.errors.hoursOrder : s.shopInfo.errors.hoursTime;
   const hours = Object.keys(hp).length ? null : parseHours(hoursIn);
   const langs = Array.isArray(input.languages) ? [...new Set(input.languages.filter(isLang))] : [];
   if (langs.length === 0) errors.languages = s.shopInfo.errors.languages;

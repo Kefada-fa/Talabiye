@@ -14,6 +14,11 @@ import { DepositsSection, InvoicesSection, NotificationsSection, TemplatesSectio
 import { CheckoutOptionsSection, ShopInfoSection } from "./info-sections";
 import { ProfileSection } from "./profile-section";
 import { LinkBioSection } from "./link-bio-section";
+import type { RestaurantData } from "@/lib/restaurant/data";
+import { QuickControls } from "@/components/backoffice/restaurant/quick-controls";
+import { RestaurantSettingsForm } from "@/components/backoffice/restaurant/restaurant-settings";
+import { AddonGroupsManager } from "@/components/backoffice/restaurant/addon-groups";
+import { DealsList } from "@/components/backoffice/restaurant/deals-list";
 import {
   DeliverySection,
   LinkPreviewSection,
@@ -35,7 +40,9 @@ function ShopInfoPage({ settings, design }: { settings: ShopSettings; design?: D
   );
 }
 
-const VIEWS: Record<Exclude<SettingsSectionSlug, "account">, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
+type RestaurantSlug = "restaurant" | "add-ons" | "meal-deals";
+
+const VIEWS: Record<Exclude<SettingsSectionSlug, "account" | RestaurantSlug>, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
   theme: ThemeSection,
   "page-sections": PageSectionsEditor,
   filters: FiltersSection,
@@ -63,14 +70,39 @@ export function SettingsSectionView({
   readOnly,
   email,
   design,
+  restaurant,
+  now = 0,
 }: {
   section: SettingsSectionSlug;
   settings: ShopSettings;
   readOnly: boolean;
   email: string | null;
   design?: DesignData;
+  /** Settings → Restaurant / Add-on groups / Meal deals. */
+  restaurant?: RestaurantData;
+  now?: number;
 }) {
   if (section === "account") return <AccountSection email={email} />;
+  if (section === "restaurant" || section === "add-ons" || section === "meal-deals") {
+    if (!restaurant) return null;
+    return (
+      <SettingsProvider readOnly={readOnly}>
+        <div className="flex flex-col gap-4">
+          {section === "restaurant" && (
+            <QuickControls
+              isOwner={!readOnly}
+              now={now}
+              initial={{ ...restaurant.settings, acceptingOrders: restaurant.shop.acceptingOrders, pausedAt: restaurant.shop.pausedAt }}
+            />
+          )}
+          {readOnly && section === "restaurant" && <Note tone="warning">{s.readOnly}</Note>}
+          {section === "restaurant" && <RestaurantSettingsForm data={restaurant} />}
+          {section === "add-ons" && <AddonGroupsManager groups={restaurant.groups} isOwner={!readOnly} featureOn={restaurant.settings.addonsOn} now={now} />}
+          {section === "meal-deals" && <DealsList data={restaurant} now={now} />}
+        </div>
+      </SettingsProvider>
+    );
+  }
   const View = VIEWS[section];
   return (
     <SettingsProvider readOnly={readOnly}>

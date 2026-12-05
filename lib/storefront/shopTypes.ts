@@ -10,7 +10,7 @@ import type { FilterDef } from "./filters";
 
 export const SHOP_TYPE_IDS = [
   "fashion", "kids", "beauty", "perfume", "jewellery", "electronics", "supplements",
-  "restaurant", "sweets", "gifts", "home", "toys", "other",
+  "restaurant", "cafe", "sweets", "home_food", "gifts", "home", "toys", "other",
 ] as const;
 export type ShopTypeId = (typeof SHOP_TYPE_IDS)[number];
 export const isShopType = (x: unknown): x is ShopTypeId => typeof x === "string" && (SHOP_TYPE_IDS as readonly string[]).includes(x);
@@ -45,6 +45,10 @@ export const SHOP_TYPES: Record<ShopTypeId, ShopTypeDef> = {
   supplements: { id: "supplements", label: L().supplements, optionTypes: ["Flavor", "Weight"], theme: "pulse",
     filters: [{ kind: "category" }, { kind: "brand" }, opt("Flavor"), { kind: "price" }, { kind: "in_stock" }, { kind: "on_sale" }] },
   restaurant: { id: "restaurant", label: L().restaurant, optionTypes: ["Portion", "Extras"], theme: "menu",
+    filters: [{ kind: "category" }, { kind: "price" }] },
+  cafe: { id: "cafe", label: L().cafe, optionTypes: ["Size", "Milk"], theme: "menu",
+    filters: [{ kind: "category" }, { kind: "price" }] },
+  home_food: { id: "home_food", label: L().homeFood, optionTypes: ["Portion", "Tray size"], theme: "menu",
     filters: [{ kind: "category" }, { kind: "price" }] },
   sweets: { id: "sweets", label: L().sweets, optionTypes: ["Box size", "Flavor"], theme: "menu",
     filters: [{ kind: "category" }, opt("Flavor"), { kind: "price" }] },

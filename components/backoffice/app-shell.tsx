@@ -10,7 +10,7 @@ import { SETTINGS_BASE } from "@/lib/settings/sections";
 import { SettingsMenu } from "./settings/settings-menu";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
-  InvoiceIcon, LogoutIcon, PlusIcon, PulseIcon, UsersIcon,
+  InvoiceIcon, LogoutIcon, MenuIcon, PlusIcon, PulseIcon, UsersIcon,
 } from "./icons";
 
 type ShopInfo = { id: string; name: string; slug: string; logoUrl: string | null };
@@ -29,6 +29,9 @@ const NAV = [
 
 const PHONE_TABS = NAV.slice(0, 4); // Home, Invoices, Inventory, Customers (+ More)
 const MORE_ITEMS = NAV.slice(4); // Reports, Traffic, Settings
+/** Restaurant mode (10b): the Menu page, after Inventory (phone: in More). */
+const MENU_ITEM = { href: "/dashboard/menu", label: nav.menuPage, Icon: MenuIcon };
+type NavItem = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode; exact?: boolean; badge?: boolean };
 
 function isActive(pathname: string, href: string, exact?: boolean) {
   return exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
@@ -36,7 +39,7 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 
 /** Page title for the phone top bar. */
 function titleFor(pathname: string): string {
-  const match = [...NAV].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
+  const match = [...NAV, MENU_ITEM as NavItem].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
   return match?.label ?? nav.home;
 }
 
@@ -49,14 +52,19 @@ export function AppShell({
   shop,
   shops,
   initialUnconfirmed,
+  restaurantOn = false,
   children,
 }: {
   shop: ShopInfo;
   shops: { id: string; name: string }[];
   initialUnconfirmed: number;
+  /** Restaurant mode on → the Menu page in the menu. */
+  restaurantOn?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const navItems: readonly NavItem[] = restaurantOn ? [...NAV.slice(0, 3), MENU_ITEM, ...NAV.slice(3)] : NAV;
+  const moreItems: readonly NavItem[] = restaurantOn ? [MENU_ITEM, ...MORE_ITEMS] : MORE_ITEMS;
   // (The layout gives AppShell a new `key` per shop, so this starts fresh
   // after a shop switch.)
   const [unconfirmed, setUnconfirmed] = useState(initialUnconfirmed);
@@ -91,7 +99,7 @@ export function AppShell({
         <ShopHeader shop={shop} shops={shops} pathname={pathname} />
         <nav aria-label={nav.menu} className="flex-1 overflow-y-auto px-3 py-2">
           <ul className="flex flex-col gap-1">
-            {NAV.map((item) => {
+            {navItems.map((item) => {
               const active = isActive(pathname, item.href, "exact" in item && item.exact);
               const isSettings = item.href === SETTINGS_BASE;
               const rowClass = `flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-start text-[15px] font-medium transition-colors ${
@@ -206,7 +214,7 @@ export function AppShell({
                 aria-haspopup="dialog"
                 aria-expanded={moreOpen}
                 className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-                  MORE_ITEMS.some((i) => isActive(pathname, i.href)) ? "text-bo-accent" : "text-bo-muted"
+                  moreItems.some((i) => isActive(pathname, i.href)) ? "text-bo-accent" : "text-bo-muted"
                 }`}
               >
                 <DotsIcon className="h-6 w-6" />
@@ -218,7 +226,7 @@ export function AppShell({
       </div>
 
       {moreOpen && (
-        <MoreSheet shop={shop} shops={shops} pathname={pathname} onClose={() => setMoreOpen(false)} />
+        <MoreSheet shop={shop} shops={shops} items={moreItems} pathname={pathname} onClose={() => setMoreOpen(false)} />
       )}
     </div>
   );
@@ -297,11 +305,13 @@ function ShopHeader({
 function MoreSheet({
   shop,
   shops,
+  items,
   pathname,
   onClose,
 }: {
   shop: ShopInfo;
   shops: { id: string; name: string }[];
+  items: readonly NavItem[];
   pathname: string;
   onClose: () => void;
 }) {
@@ -327,7 +337,7 @@ function MoreSheet({
         </div>
         {shops.length > 1 && <ShopHeader shop={shop} shops={shops} pathname={pathname} dark={false} />}
         <ul className="flex flex-col gap-1 px-3 py-2">
-          {MORE_ITEMS.map((item) => (
+          {items.map((item) => (
             <li key={item.href}>
               <Link href={item.href} className={row} aria-current={isActive(pathname, item.href) ? "page" : undefined}>
                 <item.Icon className="h-5 w-5 text-bo-muted" />

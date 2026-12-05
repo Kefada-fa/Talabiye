@@ -5,6 +5,8 @@ import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { getDashboardContext, getDashboardSummary } from "@/lib/backoffice/context";
 import { Card, PageTitle } from "@/components/backoffice/ui";
+import { getRestaurantSettings, requestNow } from "@/lib/restaurant/data";
+import { QuickControls } from "@/components/backoffice/restaurant/quick-controls";
 
 export const metadata: Metadata = { title: t.backoffice.home.title };
 
@@ -22,7 +24,7 @@ export default function DashboardHome() {
 async function HomeContent() {
   const ctx = await getDashboardContext();
   if (!ctx.current) return null; // the layout shows "No shop yet"
-  const s = await getDashboardSummary(ctx.current.id);
+  const [s, rest] = await Promise.all([getDashboardSummary(ctx.current.id), getRestaurantSettings(ctx.current.id)]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -39,6 +41,14 @@ async function HomeContent() {
           </span>
           <span className="font-semibold underline underline-offset-4">{h.review} →</span>
         </Link>
+      )}
+
+      {rest.settings.restaurantOn && (
+        <QuickControls
+          isOwner={ctx.current.role === "owner"}
+          now={requestNow()}
+          initial={{ ...rest.settings, acceptingOrders: rest.shop.acceptingOrders, pausedAt: rest.shop.pausedAt }}
+        />
       )}
 
       <div className="grid gap-4 sm:grid-cols-3">

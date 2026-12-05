@@ -11,6 +11,8 @@ import { ItemEditor } from "@/components/backoffice/inventory/item-editor";
 import { StockHistory, WhoBought } from "@/components/backoffice/inventory/item-extras";
 import { ItemSizeGuide } from "@/components/backoffice/inventory/item-size-guide";
 import { readSizeGuide } from "@/lib/storefront/size-guide";
+import { getItemMenu, getRestaurantData, requestNow } from "@/lib/restaurant/data";
+import { DealCard, ItemMenuCard } from "@/components/backoffice/restaurant/item-menu";
 
 const f = t.backoffice.inventory.form;
 
@@ -54,12 +56,19 @@ async function ItemLoader({
   const item = data.items.find((it) => it.id === id);
   if (!item) notFound();
 
-  const [buyers, history, orderedValueIds, guideRow] = await Promise.all([
+  const isOwner = ctx.current.role === "owner";
+  const [buyers, history, orderedValueIds, guideRow, menu, rest] = await Promise.all([
     getBuyers(item.id),
     getStockHistory(item.id, ctx.user.id),
     getOrderedValueIds(item.id),
     (await createClient()).from("products").select("size_guide").eq("id", item.id).maybeSingle(),
+    getItemMenu(item.id),
+    getRestaurantData(ctx.current.id, isOwner),
   ]);
+  const rs = rest.settings;
+  const menuOn = rs.restaurantOn || rs.addonsOn || rs.badgesOn || rs.upsellsOn;
+  const products = rest.products.map((p) => ({ id: p.id, name: p.name, kind: p.kind }));
+  const now = requestNow();
   const orderCount = new Set(buyers.map((b) => b.orderId)).size;
 
   return (
@@ -75,6 +84,19 @@ async function ItemLoader({
         flash={typeof sp.saved === "string" ? f.saved : null}
         warning={sp.photos === "failed" ? f.photosUploadFailed : null}
       />
+      {menu && menuOn && (
+        <ItemMenuCard productId={item.id} initial={menu} groups={rest.groups} products={products} settings={rs} now={now} />
+      )}
+      {menu && (rs.dealsOn || menu.kind === "deal") && (
+        <DealCard
+          productId={item.id}
+          initial={rest.deals[item.id] ?? []}
+          isDeal={menu.kind === "deal"}
+          hasOptions={item.types.length > 0}
+          products={products}
+          isOwner={isOwner}
+        />
+      )}
       <ItemSizeGuide
         shopId={ctx.current.id}
         productId={item.id}

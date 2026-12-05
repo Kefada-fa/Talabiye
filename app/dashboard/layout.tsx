@@ -6,6 +6,7 @@ import { getDashboardContext, getDashboardSummary } from "@/lib/backoffice/conte
 import { AppShell } from "@/components/backoffice/app-shell";
 import { Card } from "@/components/backoffice/ui";
 import { logOutAction } from "@/lib/auth/actions";
+import { getRestaurantSettings } from "@/lib/restaurant/data";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -46,7 +47,7 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const summary = await getDashboardSummary(ctx.current.id);
+  const [summary, rest] = await Promise.all([getDashboardSummary(ctx.current.id), getRestaurantSettings(ctx.current.id)]);
 
   return (
     <AppShell
@@ -54,6 +55,7 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
       shop={{ id: ctx.current.id, name: ctx.current.name, slug: ctx.current.slug, logoUrl: ctx.current.logoUrl }}
       shops={ctx.shops.map((s) => ({ id: s.id, name: s.name }))}
       initialUnconfirmed={summary.unconfirmedCount}
+      restaurantOn={rest.settings.restaurantOn}
     >
       {children}
     </AppShell>

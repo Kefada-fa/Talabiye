@@ -14,6 +14,7 @@ export const SETTINGS_GROUPS = [
   { id: "shopPage", label: g.shopPage },
   { id: "messages", label: g.messages },
   { id: "catalog", label: g.catalog },
+  { id: "restaurant", label: g.restaurant },
   { id: "account", label: g.account },
 ] as const;
 
@@ -43,6 +44,10 @@ export const SETTINGS_SECTIONS = [
   // Catalog
   { slug: "lists", group: "catalog", label: s.lists.title, intro: s.lists.intro },
   { slug: "option-types", group: "catalog", label: s.presets.title, intro: s.presets.intro },
+  // Restaurant (10b)
+  { slug: "restaurant", group: "restaurant", label: t.backoffice.restaurant.title, intro: t.backoffice.restaurant.intro },
+  { slug: "add-ons", group: "restaurant", label: t.backoffice.restaurant.addonsTitle, intro: t.backoffice.restaurant.addonsIntro },
+  { slug: "meal-deals", group: "restaurant", label: t.backoffice.restaurant.dealsTitle, intro: t.backoffice.restaurant.dealsIntro },
   // Account
   { slug: "account", group: "account", label: s.account.title, intro: s.account.intro },
 ] as const satisfies readonly { slug: string; group: SettingsGroupId; label: string; intro: string }[];

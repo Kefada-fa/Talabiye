@@ -3197,6 +3197,283 @@ insert into sec_results (who, test, result) values
     $q$select 1 where has_table_privilege('anon', 'public.shop_theme_previews', 'SELECT, INSERT, UPDATE, DELETE')$q$, 'empty'));
 
 -- =====================================================================
+-- F2. RESTAURANT MODE (10b): add-ons, deals, menu fields, sold out,
+--     busy / pause, settings, opening hours
+-- =====================================================================
+create or replace function pg_temp.demo_id()
+returns uuid language sql as $f$ select id from public.shops where slug = 'kefada-demo' $f$;
+create or replace function pg_temp.demo_item(p_name text)
+returns uuid language sql as $f$ select id from public.products where name = p_name and shop_id = pg_temp.demo_id() $f$;
+-- An add-on group "Extras" (Cheese $1, Bacon $2) in the demo shop, made as admin.
+create or replace function pg_temp.make_group()
+returns uuid language sql as $f$
+  with g as (insert into public.addon_groups (shop_id, name, required, min_choices, max_choices)
+             values (pg_temp.demo_id(), '{"en": "Extras"}', false, 0, 2) returning id)
+  insert into public.addon_options (shop_id, group_id, name, price)
+  select pg_temp.demo_id(), g.id, x.n, x.p from g, (values ('{"en": "Cheese"}'::jsonb, 1), ('{"en": "Bacon"}'::jsonb, 2)) x(n, p)
+  returning group_id;
+$f$;
+-- Cost rows of the demo shop (admin view, for "staff never change costs").
+create or replace function pg_temp.addon_cost_rows()
+returns bigint language sql security definer as $f$ select count(*) from public.addon_option_costs where shop_id = pg_temp.demo_id() $f$;
+create or replace function pg_temp.group_json(p_cost text default null)
+returns text language sql as $f$
+  select '{"name": {"en": "Extras"}, "required": false, "min": 0, "max": 2, "options": [{"name": {"en": "Cheese"}, "price": 1'
+         || coalesce(', "cost": ' || p_cost, '') || '}, {"name": {"en": "Bacon"}, "price": 2}]}'
+$f$;
+-- Two-step deal data using the demo shop's items.
+create or replace function pg_temp.deal_json(p_cost text default null)
+returns text language sql as $f$
+  select format('[{"name": {"en": "Main"}, "items": [{"product_id": "%s", "upgrade_price": 0%s}]}, {"name": {"en": "Drink"}, "items": [{"product_id": "%s", "upgrade_price": 1.5}]}]',
+                pg_temp.demo_item('Building Blocks Set'), coalesce(', "cost": ' || p_cost, ''), pg_temp.demo_item('Kids Hoodie'))
+$f$;
+
+-- A 2-step deal "Meal test" (Building Blocks Set with cost 0.5, then Kids Hoodie), made as admin.
+create or replace function pg_temp.make_deal_with_cost()
+returns void language plpgsql as $f$
+declare v_deal uuid; v_s1 uuid; v_s2 uuid; v_i uuid;
+begin
+  insert into public.products (shop_id, name, price, kind) values (pg_temp.demo_id(), 'Meal test', 9, 'deal') returning id into v_deal;
+  insert into public.deal_steps (shop_id, deal_id, name, position) values (pg_temp.demo_id(), v_deal, '{"en": "Main"}', 1) returning id into v_s1;
+  insert into public.deal_steps (shop_id, deal_id, name, position) values (pg_temp.demo_id(), v_deal, '{"en": "Drink"}', 2) returning id into v_s2;
+  insert into public.deal_step_items (shop_id, step_id, product_id) values (pg_temp.demo_id(), v_s1, pg_temp.demo_item('Building Blocks Set')) returning id into v_i;
+  insert into public.deal_step_items (shop_id, step_id, product_id) values (pg_temp.demo_id(), v_s2, pg_temp.demo_item('Kids Hoodie'));
+  insert into public.deal_item_costs (step_item_id, shop_id, cost) values (v_i, pg_temp.demo_id(), 0.5);
+end;
+$f$;
+create or replace function pg_temp.deal_cost_rows()
+returns bigint language sql security definer as $f$ select count(*) from public.deal_item_costs where shop_id = pg_temp.demo_id() $f$;
+
+insert into sec_results (who, test, result) values
+('anon', 'public reads restaurant settings of an active shop (control)',
+  pg_temp.sec_check('anon', null, $q$select * from public.shop_restaurant_settings where shop_id = pg_temp.demo_id()$q$, 'rows')),
+-- add-on groups
+('staff', 'add-on group saved by a member (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    format($q$select public.save_addon_group(pg_temp.demo_id(), %L::jsonb)$q$, pg_temp.group_json()), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('anon', 'save an add-on group',
+  pg_temp.sec_check('anon', null, format($q$select public.save_addon_group(pg_temp.demo_id(), %L::jsonb)$q$, pg_temp.group_json()), 'denied')),
+('other shop', 'save an add-on group in someone else''s shop',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    format($q$select public.save_addon_group(pg_temp.demo_id(), %L::jsonb)$q$, pg_temp.group_json()), 'error', 'Only members',
+    p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('owner', 'add-on name with HTML is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_addon_group(pg_temp.demo_id(), '{"name": {"en": "<script>x</script>"}, "max": 1, "options": [{"name": {"en": "A"}, "price": 0}]}')$q$, 'error', 'addon_groups_name_check',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'add-on "up to" above the number of choices is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_addon_group(pg_temp.demo_id(), '{"name": {"en": "Bread"}, "max": 3, "options": [{"name": {"en": "A"}, "price": 0}]}')$q$, 'error', 'up to',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'negative add-on price is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_addon_group(pg_temp.demo_id(), '{"name": {"en": "Bread"}, "max": 1, "options": [{"name": {"en": "A"}, "price": -1}]}')$q$, 'error', 'addon_options_price_check',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'owner saves an add-on cost (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    format($q$select public.save_addon_group(pg_temp.demo_id(), %L::jsonb); select 1 from public.addon_option_costs where cost = 0.4$q$, pg_temp.group_json('0.4')), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'a staff save never writes add-on costs',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    format($q$select public.save_addon_group(pg_temp.demo_id(), %L::jsonb); select 1 where pg_temp.addon_cost_rows() > 0$q$, pg_temp.group_json('0.4')), 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'staff can''t see add-on costs',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select * from public.addon_option_costs$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      insert into public.addon_option_costs (option_id, shop_id, cost) select o.id, o.shop_id, 0.5 from public.addon_options o where o.group_id = pg_temp.make_group()$q$)),
+('anon', 'read add-on costs',
+  pg_temp.sec_check('anon', null, $q$select * from public.addon_option_costs$q$, 'denied')),
+('anon', 'public sees add-on groups of an active shop (control)',
+  pg_temp.sec_check('anon', null, $q$select * from public.addon_groups where shop_id = pg_temp.demo_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.make_group()$q$)),
+('anon', 'public sees NO add-ons of an inactive shop',
+  pg_temp.sec_check('anon', null, $q$select * from public.addon_options where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.make_group(); update public.shops set is_active = false where slug = 'kefada-demo'$q$)),
+('owner', 'add-on tables can''t be written directly (functions only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$insert into public.addon_groups (shop_id, name) values (pg_temp.demo_id(), '{"en": "X"}')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff can''t delete an add-on group',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.delete_addon_group((select id from public.addon_groups where shop_id = pg_temp.demo_id() limit 1))$q$, 'error', 'Only owners',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.make_group()$q$)),
+('owner', 'owner deletes an add-on group (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.delete_addon_group((select id from public.addon_groups where shop_id = pg_temp.demo_id() limit 1))$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.make_group()$q$)),
+-- item menu fields
+('staff', 'item menu fields + add-on groups saved by a member (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.save_item_menu(pg_temp.demo_item('Building Blocks Set'), jsonb_build_object('dish_badges', '["vegan", "halal"]'::jsonb, 'spicy', 2,
+       'leave_out', '[{"en": "Onions"}]'::jsonb, 'kitchen_note_on', true, 'avail_from', '07:00', 'avail_to', '11:00', 'avail_mode', 'show',
+       'goes_with', jsonb_build_array(pg_temp.demo_item('Kids Hoodie')), 'addon_groups', jsonb_build_array((select id from public.addon_groups where shop_id = pg_temp.demo_id() limit 1))));
+       select 1 from public.product_addon_groups where product_id = pg_temp.demo_item('Building Blocks Set')$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.make_group()$q$)),
+('other shop', 'link another shop''s add-on group to an item',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.save_item_menu((select id from public.products where shop_id = (select id from public.shops where slug = 'other-test-shop') limit 1),
+       jsonb_build_object('addon_groups', jsonb_build_array((select id from public.addon_groups where shop_id = pg_temp.demo_id() limit 1))))$q$, 'error', 'groups of this shop',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.make_group();
+      insert into public.products (shop_id, name, price) select id, 'Other shop dish', 5 from public.shops where slug = 'other-test-shop'$q$)),
+('other shop', 'edit another shop''s item menu fields',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.save_item_menu(pg_temp.demo_item('Building Blocks Set'), '{"spicy": 3}')$q$, 'error', 'not found',
+    p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('staff', '"Goes well with" an item of another shop is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set goes_with = array[(select id from public.products where name = 'Other shop dish')] where id = pg_temp.demo_item('Building Blocks Set')$q$, 'error', 'other items of this shop',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.add_other_shop_owner();
+      insert into public.products (shop_id, name, price) select id, 'Other shop dish', 5 from public.shops where slug = 'other-test-shop'$q$)),
+('staff', 'leave-out name with HTML is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.save_item_menu(pg_temp.demo_item('Building Blocks Set'), '{"leave_out": [{"en": "<b>x</b>"}]}')$q$, 'error', 'products_leave_out_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'unknown dish badge is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set dish_badges = '{organic}' where id = pg_temp.demo_item('Building Blocks Set')$q$, 'error', 'products_dish_badges_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+-- meal deals
+('staff', 'a meal deal can''t be an item with options',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    format($q$select public.save_deal(pg_temp.demo_item('Cotton T-Shirt'), %L::jsonb)$q$, pg_temp.deal_json()), 'error', 'no options',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'meal deal on an item without options (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    format($q$select public.save_deal(p.id, %L::jsonb) from public.products p where p.name = 'Meal test' and p.shop_id = pg_temp.demo_id();
+      select 1 from public.products where name = 'Meal test' and kind = 'deal'$q$, pg_temp.deal_json()), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      insert into public.products (shop_id, name, price) values (pg_temp.demo_id(), 'Meal test', 9)$q$)),
+('staff', 'meal deal with 1 step is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.save_deal(p.id, '[{"name": {"en": "Main"}, "items": []}]') from public.products p where p.name = 'Meal test'$q$, 'error', '2 to 4 steps',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      insert into public.products (shop_id, name, price) values (pg_temp.demo_id(), 'Meal test', 9)$q$)),
+('other shop', 'meal deal with another shop''s item is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    format($q$select public.save_deal((select id from public.products where name = 'Other shop dish'), %L::jsonb)$q$, pg_temp.deal_json()), 'error', 'items of this shop',
+    p_setup => $q$select pg_temp.add_other_shop_owner();
+      insert into public.products (shop_id, name, price) select id, 'Other shop dish', 5 from public.shops where slug = 'other-test-shop'$q$)),
+('staff', 'options can''t be added to a meal deal',
+  pg_temp.sec_check(null, null,
+    $q$insert into public.product_option_types (shop_id, product_id, name, position) select shop_id, id, 'Size', 1 from public.products where name = 'Meal test'$q$, 'error', 'no options',
+    p_setup => $q$insert into public.products (shop_id, name, price, kind) values (pg_temp.demo_id(), 'Meal test', 9, 'deal')$q$)),
+('staff', 'staff can''t see deal upgrade costs',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select * from public.deal_item_costs$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.make_deal_with_cost()$q$)),
+('staff', 'a staff deal save keeps the owner''s upgrade costs',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    format($q$select public.save_deal((select id from public.products where name = 'Meal test'), %L::jsonb); select 1 where pg_temp.deal_cost_rows() > 0$q$, pg_temp.deal_json()), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.make_deal_with_cost()$q$)),
+('anon', 'read deal upgrade costs',
+  pg_temp.sec_check('anon', null, $q$select * from public.deal_item_costs$q$, 'denied')),
+-- sold out today, busy, pause
+('staff', 'sold out today with no opening hours comes back at midnight (Lebanon)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.set_sold_out_today('item', pg_temp.demo_item('Building Blocks Set'), true) = private.next_beirut_midnight(now())$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'sold out today for an add-on option (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.set_sold_out_today('option', (select id from public.addon_options where shop_id = pg_temp.demo_id() limit 1), true);
+       select 1 from public.addon_options where sold_out_until > now()$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.make_group()$q$)),
+('other shop', 'mark another shop''s item sold out',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.set_sold_out_today('item', pg_temp.demo_item('Building Blocks Set'), true)$q$, 'error', 'Not found',
+    p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('staff', 'busy mode by a member (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.set_busy(pg_temp.demo_id(), 15); select 1 from public.shop_restaurant_settings where shop_id = pg_temp.demo_id() and busy_minutes = 15 and busy_until > now()$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('other shop', 'set busy in another shop',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.set_busy(pg_temp.demo_id(), 15)$q$, 'error', 'Only members', p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('staff', 'staff can''t change busy directly (function only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shop_restaurant_settings set busy_minutes = 30 where shop_id = pg_temp.demo_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'pause orders by a member (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.set_orders_paused(pg_temp.demo_id(), true); select 1 from public.shops where slug = 'kefada-demo' and not accepting_orders and orders_paused_at is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', '"resume" never re-opens a shop the owner closed',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.set_orders_paused(pg_temp.demo_id(), false); select 1 from public.shops where slug = 'kefada-demo' and not accepting_orders$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); update public.shops set accepting_orders = false where slug = 'kefada-demo'$q$)),
+('owner', 'opening the shop ends a pause',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set accepting_orders = true where slug = 'kefada-demo'; select 1 from public.shops where slug = 'kefada-demo' and orders_paused_at is null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); update public.shops set accepting_orders = false, orders_paused_at = now() where slug = 'kefada-demo'$q$)),
+-- restaurant settings
+('owner', 'owner changes restaurant settings (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_restaurant_settings set dine_in_on = true, prep_min = 15, prep_max = 25 where shop_id = pg_temp.demo_id() returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff can''t change restaurant settings',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shop_restaurant_settings set dine_in_on = true where shop_id = pg_temp.demo_id() returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('anon', 'change restaurant settings',
+  pg_temp.sec_check('anon', null, $q$update public.shop_restaurant_settings set dine_in_on = true$q$, 'denied')),
+('owner', '"Complete your meal" with another shop''s item is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_restaurant_settings set cart_upsell = array[(select id from public.products where name = 'Other shop dish')] where shop_id = pg_temp.demo_id()$q$, 'error', 'items of this shop',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.add_other_shop_owner();
+      insert into public.products (shop_id, name, price) select id, 'Other shop dish', 5 from public.shops where slug = 'other-test-shop'$q$)),
+('server', 'every shop has restaurant settings (new shops too)',
+  pg_temp.sec_check(null, null, $q$select s.slug from public.shops s where not exists (select 1 from public.shop_restaurant_settings r where r.shop_id = s.id)$q$, 'empty',
+    p_setup => $q$insert into public.shops (name, slug, shop_type) values ('New Grill', 'new-grill-test', 'restaurant')$q$)),
+('server', 'a new restaurant starts with the menu tools on',
+  pg_temp.sec_check(null, null, $q$select 1 from public.shop_restaurant_settings r join public.shops s on s.id = r.shop_id where s.slug = 'new-grill-test' and r.restaurant_on and r.addons_on$q$, 'rows',
+    p_setup => $q$insert into public.shops (name, slug, shop_type) values ('New Grill', 'new-grill-test', 'restaurant')$q$)),
+('staff', 'menu order saved by a member (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.reorder_menu(pg_temp.demo_id(), array[pg_temp.demo_item('Kids Hoodie'), pg_temp.demo_item('Cotton T-Shirt')]);
+       select 1 from public.products where id = pg_temp.demo_item('Kids Hoodie') and sort_order = 10$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('other shop', 'reorder another shop''s menu',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.reorder_menu(pg_temp.demo_id(), array[pg_temp.demo_item('Kids Hoodie')])$q$, 'error', 'Only members', p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+-- opening hours (2 ranges) and the time rules (Mon 7 Dec 2026, Lebanon = UTC+2)
+('owner', 'two time ranges a day are accepted (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set hours = '{"mon": {"open": true, "from": "12:00", "to": "15:00", "from2": "18:00", "to2": "01:00"}}' where slug = 'kefada-demo' returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'a second range that starts before the first ends is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set hours = '{"mon": {"open": true, "from": "12:00", "to": "15:00", "from2": "14:00", "to2": "20:00"}}' where slug = 'kefada-demo'$q$, 'error', 'shops_hours_ok',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('server', 'next opening: before lunch → 12:00 the same day',
+  pg_temp.sec_check(null, null, $q$select 1 where private.next_opening('{"mon": {"open": true, "from": "12:00", "to": "15:00", "from2": "18:00", "to2": "01:00"}}', '2026-12-07 10:00+02') = '2026-12-07 12:00+02'$q$, 'rows')),
+('server', 'next opening: during lunch → 18:00 the same day',
+  pg_temp.sec_check(null, null, $q$select 1 where private.next_opening('{"mon": {"open": true, "from": "12:00", "to": "15:00", "from2": "18:00", "to2": "01:00"}}', '2026-12-07 13:00+02') = '2026-12-07 18:00+02'$q$, 'rows')),
+('server', 'next opening: late evening → next Monday 12:00 (only Monday open)',
+  pg_temp.sec_check(null, null, $q$select 1 where private.next_opening('{"mon": {"open": true, "from": "12:00", "to": "15:00", "from2": "18:00", "to2": "01:00"}}', '2026-12-07 23:00+02') = '2026-12-14 12:00+02'$q$, 'rows')),
+('server', 'next opening with no hours → next midnight in Lebanon',
+  pg_temp.sec_check(null, null, $q$select 1 where private.next_opening(null, '2026-12-07 15:30+02') = '2026-12-08 00:00+02'$q$, 'rows')),
+('server', 'next opening with every day closed → next midnight in Lebanon',
+  pg_temp.sec_check(null, null, $q$select 1 where private.next_opening('{"mon": {"open": false}}', '2026-12-07 15:30+02') = '2026-12-08 00:00+02'$q$, 'rows')),
+('server', 'open after midnight on Monday''s late range',
+  pg_temp.sec_check(null, null, $q$select 1 where private.is_open_at('{"mon": {"open": true, "from": "12:00", "to": "15:00", "from2": "18:00", "to2": "01:00"}}', '2026-12-08 00:30+02')$q$, 'rows')),
+('server', 'busy ends when the late range closes (01:00)',
+  pg_temp.sec_check(null, null, $q$select 1 where private.open_until('{"mon": {"open": true, "from": "12:00", "to": "15:00", "from2": "18:00", "to2": "01:00"}}', '2026-12-07 19:00+02') = '2026-12-08 01:00+02'$q$, 'rows')),
+-- dine-in on orders
+('server', 'a dine-in order needs a table and no address',
+  pg_temp.sec_check(null, null,
+    $q$update public.orders set method = 'dine_in', table_number = null where id = pg_temp.last_order_id()$q$, 'error', 'orders_dine_in_ok',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('server', 'table numbers: letters and digits only',
+  pg_temp.sec_check(null, null,
+    $q$update public.orders set table_number = 'T 5!' where id = pg_temp.last_order_id()$q$, 'error', 'orders_table',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('config', 'line extras cost is never granted to logged-in users or anon',
+  pg_temp.sec_check(null, null, $q$select r from unnest(array['anon', 'authenticated']) r
+     where has_column_privilege(r, 'public.order_items', 'extras_cost', 'SELECT')$q$, 'empty'));
+
+-- =====================================================================
 -- G. CONFIGURATION checks (run as admin; each must find 0 problems)
 -- =====================================================================
 insert into sec_results (who, test, result) values
@@ -3227,7 +3504,9 @@ insert into sec_results (who, test, result) values
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
-                             'save_shop_sections', 'shop_best_sellers', 'create_theme_preview')$q$, 'empty')),
+                             'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
+                             'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
+                             'set_sold_out_today', 'set_busy', 'set_orders_paused', 'reorder_menu')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),
@@ -3238,13 +3517,15 @@ insert into sec_results (who, test, result) values
                 and table_name in ('shop_categories', 'shops', 'products', 'product_variants',
                                    'lebanon_governorates', 'lebanon_districts', 'shop_delivery_fees',
                                    'product_option_types', 'product_option_values', 'product_photos',
-                                   'product_reviews_public', 'shop_catalog_labels'))$q$, 'empty')),
+                                   'product_reviews_public', 'shop_catalog_labels',
+                                   'addon_groups', 'addon_options', 'product_addon_groups', 'deal_steps',
+                                   'deal_step_items', 'shop_restaurant_settings'))$q$, 'empty')),
 ('config', 'nobody but admin/server has TRUNCATE / REFERENCES / TRIGGER on any table',
   pg_temp.sec_check(null, null, $q$select table_name, grantee, privilege_type from information_schema.role_table_grants
      where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC')
        and privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER')$q$, 'empty')),
 ('config', 'costs, private settings and money are never granted to anon',
-  pg_temp.sec_check(null, null, $q$select t from unnest(array['public.product_costs', 'public.shop_private_settings',
+  pg_temp.sec_check(null, null, $q$select t from unnest(array['public.product_costs', 'public.addon_option_costs', 'public.deal_item_costs', 'public.shop_private_settings',
        'public.money_entries', 'public.order_history', 'public.shop_option_presets']) t
      where to_regclass(t) is not null and has_table_privilege('anon', t, 'SELECT, INSERT, UPDATE, DELETE')$q$, 'empty')),
 ('config', 'nobody but admin/server can touch delivery_outcomes',

@@ -109,11 +109,11 @@ const prod = (over: Partial<StoreProduct>): StoreProduct => ({
 });
 const sized = (values: string[]) => [{ id: "t", name: "Size", position: 1 as const, values: values.map((v, i) => ({ id: `v${i}`, value: v, swatch: null, photoIndex: null })) }];
 
-test("shop types: same 13 ids as the database, each with default filters", () => {
-  const sql = readFileSync("supabase/migrations/20261202100000_shop_page_fixes.sql", "utf8");
-  const dbList = /check \(shop_type in \(([^)]*)\)\)/.exec(sql)![1].match(/'([a-z]+)'/g)!.map((x) => x.replace(/'/g, ""));
+test("shop types: same 15 ids as the database (latest list), each with default filters", () => {
+  const sql = readFileSync("supabase/migrations/20261206100000_restaurant_core.sql", "utf8");
+  const dbList = /check \(shop_type in \(([^)]*)\)\)/.exec(sql)![1].match(/'([a-z_]+)'/g)!.map((x) => x.replace(/'/g, ""));
   assert.deepEqual([...dbList].sort(), [...SHOP_TYPE_IDS].sort());
-  assert.equal(SHOP_TYPE_IDS.length, 13);
+  assert.equal(SHOP_TYPE_IDS.length, 15);
   for (const id of SHOP_TYPE_IDS) assert.ok(SHOP_TYPES[id].filters.length > 0 && SHOP_TYPES[id].label, id);
 });
 

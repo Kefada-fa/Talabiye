@@ -278,6 +278,30 @@ function HoursEditor({ hours, errors, onChange }: { hours: Hours; errors: Record
                   <input id={`to-${d}`} type="time" value={h.to ?? ""} onChange={(x) => setDay(d, { ...h, to: x.target.value })} className={`${inputClass} w-auto`} />
                 </span>
               )}
+              {/* Optional second range (e.g. lunch + dinner). */}
+              {h?.open && h.from2 === undefined && (
+                <button type="button" className="min-h-11 text-sm font-semibold text-bo-accent underline" onClick={() => setDay(d, { ...h, from2: "18:00", to2: "23:00" })}>
+                  {i.hoursAddRange}
+                </button>
+              )}
+              {h?.open && h.from2 !== undefined && (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span aria-hidden>·</span>
+                  <label className="sr-only" htmlFor={`from2-${d}`}>{`${days[d]} ${i.hoursRange2} ${i.hoursFrom}`}</label>
+                  <input id={`from2-${d}`} type="time" value={h.from2 ?? ""} onChange={(x) => setDay(d, { ...h, from2: x.target.value })} className={`${inputClass} w-auto`} />
+                  <span aria-hidden>–</span>
+                  <label className="sr-only" htmlFor={`to2-${d}`}>{`${days[d]} ${i.hoursRange2} ${i.hoursTo}`}</label>
+                  <input id={`to2-${d}`} type="time" value={h.to2 ?? ""} onChange={(x) => setDay(d, { ...h, to2: x.target.value })} className={`${inputClass} w-auto`} />
+                  <button
+                    type="button"
+                    aria-label={`${days[d]}: ${i.hoursRemoveRange}`}
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-bo-muted hover:bg-bo-page"
+                    onClick={() => setDay(d, { open: true, from: h.from, to: h.to })}
+                  >
+                    ✕
+                  </button>
+                </span>
+              )}
               {err && <p className="basis-full text-sm font-medium text-status-refused-fg">{err}</p>}
             </li>
           );

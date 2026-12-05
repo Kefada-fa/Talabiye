@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
 import { formatIntlPhone } from "@/lib/phone";
 import { getShopBySlug } from "@/lib/storefront/data";
-import { DAYS } from "@/lib/storefront/hours";
+import { DAYS, dayText } from "@/lib/storefront/hours";
 import { getShopView } from "@/lib/storefront/shop-view";
 import { SKINS } from "@/lib/storefront/skins";
 import { shopText, txt } from "@/lib/storefront/view";
@@ -78,7 +78,7 @@ async function Contact({ params }: { params: PageProps<"/[slug]/contact">["param
                   return (
                     <tr key={d} className="border-b border-sf-border last:border-0">
                       <th scope="row" className="py-2 pe-3 text-start font-medium">{t.shop.days[d]}</th>
-                      <td className="py-2 text-end tabular-nums" dir="ltr">{h.open ? `${h.from} – ${h.to}` : c.closedDay}</td>
+                      <td className="py-2 text-end tabular-nums" dir="ltr">{h.open ? dayText(h) : c.closedDay}</td>
                     </tr>
                   );
                 })}
