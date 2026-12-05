@@ -169,6 +169,17 @@ const DRAW: Record<SectionType, Draw> = {
       ))}
     </>
   ),
+  specials: (y) => (
+    <>
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          {photo(X + i * 13, y + 2, 11, 11)}
+          {box(X + i * 13 + 1, y + 3, 5, 2.4, "var(--sf-accent)", 1.2)}
+          {bar(X + i * 13, y + 15, 9, 1.6)}
+        </g>
+      ))}
+    </>
+  ),
   welcome: (y) => (
     <>
       {bar(X + 6, y + 6, 26, 2.6, "var(--sf-text)", 1)}

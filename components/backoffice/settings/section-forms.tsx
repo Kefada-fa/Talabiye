@@ -693,5 +693,6 @@ export function SectionForm({ section, onChange, ctx }: { section: AnySection; o
     case "footer_links": return <FooterForm content={section.content} set={set} ctx={ctx} />;
     case "welcome": return <WelcomeForm content={section.content} set={set} ctx={ctx} />;
     case "all_items": return <AllItemsForm content={section.content} set={set} ctx={ctx} />;
+    case "specials": return <TitleOnlyForm content={section.content} set={set} ctx={ctx} note={fl.specialsNote} />;
   }
 }

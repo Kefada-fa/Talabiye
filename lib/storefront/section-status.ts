@@ -18,6 +18,7 @@ export type StatusContext = {
     collection: string | null;
     isNew: boolean; // shows the New badge now (lib/storefront/new-badge.ts)
     onSale: boolean; // on sale now
+    kind?: string; // "deal" = a meal deal (Restaurant mode)
   }[];
   reviewIds: Set<string>; // approved reviews of this shop
   swatchOptions: string[]; // option type names that have colour dots
@@ -31,7 +32,7 @@ export type StatusContext = {
 
 export type Need =
   | "message" | "photo" | "items" | "newItems" | "collectionItems" | "pickedItems" | "text" | "chip"
-  | "swatchOption" | "saleItem" | "step" | "badge" | "review" | "about" | "contact" | "link";
+  | "swatchOption" | "saleItem" | "special" | "step" | "badge" | "review" | "about" | "contact" | "link";
 
 export type SectionStatus =
   | { state: "live" }
@@ -100,6 +101,8 @@ export function sectionNeed(s: AnySection, ctx: StatusContext): Need | null {
       return has(s.content.text) || ctx.hasWelcome ? null : "text";
     case "all_items":
       return null; // always on the page
+    case "specials":
+      return ctx.products.some((p) => p.onSale || p.kind === "deal") ? null : "special";
   }
 }
 

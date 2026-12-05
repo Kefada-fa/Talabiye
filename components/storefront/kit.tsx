@@ -9,7 +9,6 @@ import { lbpAmount, productText, txt, type Reader } from "@/lib/storefront/view"
 import { ShopImage } from "./shop-image";
 import { QuickAdd } from "./quick-add";
 import { shopHref } from "@/lib/storefront/shop-url";
-import { shortTime } from "@/lib/restaurant/menu";
 import { DishBadges } from "./dish-badges";
 
 /**
@@ -95,7 +94,7 @@ function CardBadge({ product, reader, bestseller, dish }: { product: StoreProduc
     label = t.dish.soldOutToday;
     tone = "bg-sf-text text-sf-bg";
   } else if (dish?.state === "later" && dish.from) {
-    label = fill(t.dish.availableFrom, { time: shortTime(dish.from) });
+    label = dish.from;
     tone = "bg-sf-text text-sf-bg";
   } else if (!isAvailable(product)) {
     label = t.product.soldOut;

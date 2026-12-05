@@ -42,7 +42,7 @@ test("EVERY preset passes 4.5:1 on every text pair, as written (no automatic rep
       for (const v of Object.values(p.tokens)) assert.match(v, HEX, `${theme.id}/${p.id}: ${v}`);
       // The preset's own values, plus the worked-out "accent as text" shades.
       const resolved = resolveTokens(p.tokens);
-      const asWritten: ResolvedPalette = { ...p.tokens, accentText: resolved.accentText, accent2Text: resolved.accent2Text };
+      const asWritten: ResolvedPalette = { ...p.tokens, accentText: resolved.accentText, accent2Text: resolved.accent2Text, onPositive: resolved.onPositive };
       const problems = contrastProblems(asWritten);
       assert.deepEqual(problems, [], `${theme.id}/${p.id}: ${problems.map((x) => `${x.pair} ${x.ratio.toFixed(2)}`).join(", ")}`);
     }
@@ -101,5 +101,5 @@ test("theme settings: unknown palette → the theme's first; bad data is ignored
 });
 
 test("all the text pairs are covered", () => {
-  assert.equal(TEXT_PAIRS.length, 10);
+  assert.equal(TEXT_PAIRS.length, 11);
 });

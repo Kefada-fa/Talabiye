@@ -521,5 +521,6 @@ export function RenderSection({ section, ctx }: { section: AnySection; ctx: Page
     case "footer_links": return null; // drawn inside the shop footer (always last)
     case "welcome": return <Welcome s={section} ctx={ctx} />;
     case "all_items": return null; // drawn by the shop page itself (search, filters, Load more)
+    case "specials": return null; // drawn by the shop page itself (Menu: opens the dish sheet)
   }
 }

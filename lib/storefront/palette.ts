@@ -6,7 +6,9 @@
  *   accent     buttons, highlights      onAccent    text ON accent
  *   accent2    badges, second colour    onAccent2   text ON accent2
  *   border     lines
+ *   positive   "good" colour: Open now, Vegetarian / Vegan badges
  * Worked out automatically (never stored):
+ *   onPositive text ON positive
  *   accentText the accent colour as TEXT (prices, links) — the nearest
  *              shade of `accent` that is readable on bg AND surface.
  *
@@ -28,9 +30,10 @@ export type PaletteTokens = {
   accent2: string;
   onAccent2: string;
   border: string;
+  positive: string;
 };
 
-export type ResolvedPalette = PaletteTokens & { accentText: string; accent2Text: string };
+export type ResolvedPalette = PaletteTokens & { accentText: string; accent2Text: string; onPositive: string };
 
 export type Mode = "light" | "dark";
 
@@ -42,6 +45,7 @@ export const TEXT_PAIRS: readonly (readonly [keyof ResolvedPalette, keyof Resolv
   ["muted", "surface"],
   ["onAccent", "accent"],
   ["onAccent2", "accent2"],
+  ["onPositive", "positive"],
   ["accentText", "bg"],
   ["accentText", "surface"],
   ["accent2Text", "bg"],
@@ -108,6 +112,7 @@ export function resolveTokens(p: PaletteTokens): ResolvedPalette {
     onAccent2: textOn(p.accent2, [p.onAccent2, "#FFFFFF", text]),
     accentText: readableShade(p.accent, backs),
     accent2Text: readableShade(p.accent2, backs),
+    onPositive: textOn(p.positive, ["#FFFFFF", text]),
   };
 }
 
@@ -132,6 +137,8 @@ export function paletteVars(p: ResolvedPalette): Record<string, string> {
     "--sf-accent-text": p.accentText,
     "--sf-accent-2-text": p.accent2Text,
     "--sf-border": p.border,
+    "--sf-positive": p.positive,
+    "--sf-on-positive": p.onPositive,
   };
 }
 

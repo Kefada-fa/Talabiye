@@ -8,7 +8,8 @@ import type { StoreProduct } from "../storefront/types";
 import { productText, type Reader } from "../storefront/view";
 import { groupsFor, type StoreMenu } from "./choices";
 import { canPickInDeal, dishState } from "./dish";
-import { GOES_WITH_MAX } from "./menu";
+import { fill, t } from "../i18n";
+import { availWhen, GOES_WITH_MAX, type AvailHours } from "./menu";
 import type { DealItemInfo } from "@/components/storefront/dish-choices";
 import type { GoesWithItem } from "@/components/storefront/goes-with";
 import type { DishData } from "@/components/storefront/product-view";
@@ -65,8 +66,15 @@ export function cardDish(p: StoreProduct, all: StoreProduct[], menu: StoreMenu |
   const state = dishState(p, menu, all, now);
   return {
     state: state === "hidden" ? "soldOut" : state,
-    from: p.avail?.from ?? null,
+    from: p.avail ? availLabel(p.avail, now) : null,
     needsPage: p.kind === "deal" || groupsFor(p.id, menu).some((g) => g.required),
     badges: menu.settings.badgesOn,
   };
+}
+
+/** "Available 7:00–11:00" (still to come today) or "Tomorrow from 7:00". */
+export function availLabel(h: AvailHours, now: number): string {
+  if (!h) return "";
+  const w = availWhen(h, now);
+  return w.when === "today" ? fill(t.dish.availableRange, { from: w.from, to: w.to }) : fill(t.dish.tomorrowFrom, { time: w.from });
 }

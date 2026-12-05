@@ -99,7 +99,7 @@ export function storeStatusContext(
   now: number,
 ): StatusContext {
   return {
-    products: products.map((p) => ({ id: p.id, salePrice: p.salePrice, saleEndsAt: p.saleEndsAt, collection: p.collection, isNew: p.isNew, onSale: isOnSale(p) })),
+    products: products.map((p) => ({ id: p.id, salePrice: p.salePrice, saleEndsAt: p.saleEndsAt, collection: p.collection, isNew: p.isNew, onSale: isOnSale(p), kind: p.kind })),
     reviewIds: new Set(shop.reviewsOn ? reviews.map((r) => r.id) : []),
     swatchOptions: swatchOptionNames(products),
     hasAbout: hasText(shop.aboutText),

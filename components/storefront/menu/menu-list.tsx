@@ -8,7 +8,7 @@ import { fill, t } from "@/lib/i18n";
 import { matchesSearch } from "@/lib/i18n/search";
 import { groupsFor, type StoreMenu } from "@/lib/restaurant/choices";
 import { dishState } from "@/lib/restaurant/dish";
-import { dietaryFilters, shortTime, type DishBadge } from "@/lib/restaurant/menu";
+import { dietaryFilters, type DishBadge } from "@/lib/restaurant/menu";
 import { groupMenu } from "@/lib/restaurant/menu-groups";
 import { isOnSale, listPrice, maxQuantity, priceRange, unitPrice } from "@/lib/storefront/pricing";
 import type { StoreProduct } from "@/lib/storefront/types";
@@ -16,16 +16,19 @@ import { lbpAmount, productText, type Reader } from "@/lib/storefront/view";
 import { DishBadges } from "../dish-badges";
 import { ShopImage } from "../shop-image";
 import { DishSheet } from "./dish-sheet";
+import { availLabel } from "@/lib/restaurant/dish-view";
 
 const d = t.dish;
 
 type Section = { id: string; label: string; items: StoreProduct[] };
 
+/** Event asking the menu to open a dish in its sheet (detail = the item id). */
+export const OPEN_DISH = "sf:open-dish";
+
 /**
  * The Menu home's dish list (Menu theme + Restaurant mode): category tabs
  * that follow the scroll (a side column on computers), search, dietary
- * chips (only badges the shop uses), Today's specials (sale items + meal
- * deals), dish rows (badges, short description, price, round photo with
+ * chips (only badges the shop uses), dish rows (badges, short description, price, round photo with
  * "+" and ×qty, "Sold out today" / "Available from"), the dish sheet, and
  * a floating "View order" bar.
  */
@@ -91,10 +94,18 @@ export function MenuList({
     }));
   }, [shown, menu.categories]);
 
-  const specials = useMemo(
-    () => (query.trim() || diet.length ? [] : ordered.filter((p) => (p.kind === "deal" || isOnSale(p)) && dishState(p, menu, all, now) !== "soldOut").slice(0, 10)),
-    [ordered, query, diet, menu, all, now],
-  );
+  // "Today's specials" (its own page section) opens dishes in this sheet.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      const p = all.find((x) => x.id === id);
+      if (!p) return;
+      e.preventDefault();
+      setOpen(p);
+    };
+    window.addEventListener(OPEN_DISH, onOpen);
+    return () => window.removeEventListener(OPEN_DISH, onOpen);
+  }, [all]);
 
   // ---- category tabs follow the scroll
   const strip = useRef<HTMLDivElement>(null);
@@ -206,34 +217,6 @@ export function MenuList({
           )}
         </div>
 
-        {/* ---------- Today's specials ---------- */}
-        {specials.length > 0 && (
-          <section aria-labelledby="menu-specials" className="flex flex-col gap-3">
-            <h3 id="menu-specials" className="font-sf-heading text-2xl font-semibold">{d.specials}</h3>
-            <ul className="sf-scroller -mx-4 flex scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
-              {specials.map((p) => {
-                const name = productText(p, "name", reader);
-                return (
-                  <li key={p.id} className="w-40 shrink-0">
-                    <button type="button" onClick={() => setOpen(p)} className="flex w-full flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-surface text-start">
-                      <span className="relative block">
-                        <ShopImage src={p.photos[0] ?? null} focus={p.photoFocus[0]} alt="" sizes="160px" className="aspect-square w-full" />
-                        <span className="absolute start-2 top-2 rounded-full bg-sf-accent px-2 py-0.5 text-[11px] font-bold text-sf-on-accent">
-                          {p.kind === "deal" ? d.deal : t.product.sale}
-                        </span>
-                      </span>
-                      <span className="flex flex-col gap-0.5 p-2">
-                        <span className="line-clamp-2 text-sm font-semibold leading-snug">{name}</span>
-                        <PriceLine p={p} lbpRate={lbpRate} />
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
         {/* ---------- the menu ---------- */}
         {sections.length === 0 ? (
           <p className="py-12 text-center text-sf-muted">{d.noDishes}</p>
@@ -249,6 +232,7 @@ export function MenuList({
                     name={productText(p, "name", reader)}
                     description={showDescription ? productText(p, "description", reader) : ""}
                     state={dishState(p, menu, all, now)}
+                    later={availLabel(p.avail, now)}
                     badges={menu.settings.badgesOn}
                     qty={inCart.get(p.id) ?? 0}
                     lbpRate={lbpRate}
@@ -270,7 +254,7 @@ export function MenuList({
   );
 }
 
-function PriceLine({ p, lbpRate }: { p: StoreProduct; lbpRate: number | null }) {
+export function PriceLine({ p, lbpRate }: { p: StoreProduct; lbpRate: number | null }) {
   const r = priceRange(p);
   const sale = isOnSale(p) && p.variants.every((v) => v.priceOverride === null);
   const text = r.min === r.max ? formatPrice(r.min) : fill(t.product.from, { price: formatPrice(r.min) });
@@ -289,6 +273,7 @@ function DishRow({
   name,
   description,
   state,
+  later,
   badges,
   qty,
   lbpRate,
@@ -299,6 +284,7 @@ function DishRow({
   name: string;
   description: string;
   state: ReturnType<typeof dishState>;
+  later: string; // "Available 7:00–11:00" / "Tomorrow from 7:00"
   badges: boolean;
   qty: number;
   lbpRate: number | null;
@@ -313,7 +299,7 @@ function DishRow({
         {badges && <DishBadges product={p} size="sm" />}
         {description && <span className="line-clamp-2 text-sm text-sf-muted">{description}</span>}
         <PriceLine p={p} lbpRate={lbpRate} />
-        {state === "later" && p.avail && <span className="text-xs font-semibold text-sf-accent-text">{fill(d.availableFrom, { time: shortTime(p.avail.from) })}</span>}
+        {state === "later" && later && <span className="text-xs font-semibold text-sf-accent-text">{later}</span>}
       </button>
       <div className="relative h-24 w-24 shrink-0">
         <button type="button" tabIndex={-1} aria-hidden onClick={onOpen} className="block h-24 w-24 overflow-hidden rounded-full bg-sf-surface">

@@ -3474,6 +3474,239 @@ insert into sec_results (who, test, result) values
      where has_column_privilege(r, 'public.order_items', 'extras_cost', 'SELECT')$q$, 'empty'));
 
 -- =====================================================================
+-- F3. RESTAURANT ORDERS (10b part C): place_order re-checks picks, time,
+--     dine-in; the kitchen functions; full time slots
+-- =====================================================================
+create or replace function pg_temp.rest_on()
+returns void language sql as $f$
+  update public.shop_restaurant_settings set restaurant_on = true, addons_on = true, deals_on = true
+   where shop_id = pg_temp.demo_id();
+$f$;
+-- "Extras" (Cheese $1, Bacon $2, max 2) on Building Blocks Set ($25).
+create or replace function pg_temp.extras_on_blocks(p_required boolean default false)
+returns uuid language plpgsql as $f$
+declare g uuid := pg_temp.make_group();
+begin
+  perform pg_temp.rest_on();
+  if p_required then
+    update public.addon_groups set required = true, min_choices = 1, max_choices = 1 where id = g;
+  end if;
+  insert into public.product_addon_groups (shop_id, product_id, group_id)
+  values (pg_temp.demo_id(), pg_temp.demo_item('Building Blocks Set'), g);
+  return g;
+end;
+$f$;
+create or replace function pg_temp.pick(p_names text[])
+returns jsonb language sql as $f$
+  select jsonb_build_object('addons', coalesce(jsonb_agg(jsonb_build_object('group_id', o.group_id, 'option_id', o.id)), '[]'::jsonb))
+  from public.addon_options o where o.shop_id = pg_temp.demo_id() and o.name ->> 'en' = any (p_names)
+$f$;
+-- One line of Building Blocks Set with picks (and the price the customer saw).
+create or replace function pg_temp.blocks(p_choices jsonb, p_price numeric default null)
+returns jsonb language sql as $f$
+  select jsonb_build_array(jsonb_build_object('product_id', pg_temp.demo_item('Building Blocks Set'), 'variant_id', null,
+           'quantity', 1, 'choices', p_choices)
+         || case when p_price is null then '{}'::jsonb else jsonb_build_object('expected_price', p_price) end)
+$f$;
+-- One "Meal test" deal line with these step picks (item names in step order).
+create or replace function pg_temp.meal(p_items text[])
+returns jsonb language sql as $f$
+  select jsonb_build_array(jsonb_build_object('product_id', pg_temp.demo_item('Meal test'), 'variant_id', null, 'quantity', 1,
+    'choices', jsonb_build_object('deal', coalesce((
+      select jsonb_agg(jsonb_build_object('step_id', s.id, 'product_id', pg_temp.demo_item(p_items[s.position])) order by s.position)
+      from public.deal_steps s where s.deal_id = pg_temp.demo_item('Meal test') and s.position <= cardinality(p_items)), '[]'::jsonb))))
+$f$;
+-- An order with order options (slot, table…), any method.
+create or replace function pg_temp.order_ex(p_items jsonb, p_method text, p_extras jsonb)
+returns jsonb language sql as $f$
+  select public.place_order('kefada-demo', 'Test', '70123456', p_method,
+    case when p_method = 'delivery' then 'Beirut' end, case when p_method = 'delivery' then 'Beirut' end,
+    case when p_method = 'delivery' then 'Achrafieh' end, null, case when p_method = 'delivery' then 'Street 1' end,
+    null, null, p_items, true, p_extras)
+$f$;
+-- Open every day 00:00–23:59, order for later on.
+create or replace function pg_temp.all_week()
+returns void language sql as $f$
+  update public.shops
+     set hours = (select jsonb_object_agg(d, '{"open": true, "from": "00:00", "to": "23:59"}'::jsonb)
+                  from unnest(array['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) d)
+   where slug = 'kefada-demo';
+  update public.shop_restaurant_settings set later_on = true where shop_id = pg_temp.demo_id();
+$f$;
+-- A real time slot a little ahead, as {day, time} (Lebanon).
+create or replace function pg_temp.next_slot()
+returns jsonb language sql as $f$
+  select jsonb_build_object('day', to_char(s at time zone 'Asia/Beirut', 'YYYY-MM-DD'), 'time', to_char(s at time zone 'Asia/Beirut', 'HH24:MI'))
+  from private.order_slots((select hours from public.shops where slug = 'kefada-demo'), 30, now() + interval '15 minutes', 7) s
+  order by s offset 3 limit 1
+$f$;
+
+insert into sec_results (who, test, result) values
+-- add-ons
+('place_order', 'add-ons: a required group with nothing chosen is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks('{}'))$q$, 'error', 'addon_required',
+    p_setup => $q$select pg_temp.extras_on_blocks(true)$q$)),
+('place_order', 'add-ons: picks are priced and saved on the line (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_with(pg_temp.blocks(pg_temp.pick('{Cheese,Bacon}'), 28));
+       select 1 from public.order_items i where i.order_id = pg_temp.last_order_id() and i.unit_price = 28 and i.list_price = 28
+         and jsonb_array_length(i.addons) = 2 and i.addons -> 0 ->> 'group' = 'Extras'$q$, 'rows',
+    p_setup => $q$select pg_temp.extras_on_blocks()$q$)),
+('place_order', 'add-ons: more than the group''s max is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks(pg_temp.pick('{Cheese,Bacon}')))$q$, 'error', 'addon_max',
+    p_setup => $q$select pg_temp.extras_on_blocks(); update public.addon_groups set max_choices = 1 where shop_id = pg_temp.demo_id()$q$)),
+('place_order', 'add-ons: an option of a group the item doesn''t use is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks(pg_temp.pick('{Cheese}')))$q$, 'error', 'choices_changed',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.make_group()$q$)),
+('place_order', 'add-ons: a sold-out option is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks(pg_temp.pick('{Bacon}')))$q$, 'error', 'addon_sold_out',
+    p_setup => $q$select pg_temp.extras_on_blocks(); update public.addon_options set sold_out_until = now() + interval '1 hour' where name ->> 'en' = 'Bacon'$q$)),
+('place_order', 'add-ons: picks refused while add-ons are off',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks(pg_temp.pick('{Cheese}')))$q$, 'error', 'choices_changed',
+    p_setup => $q$select pg_temp.extras_on_blocks(); update public.shop_restaurant_settings set addons_on = false where shop_id = pg_temp.demo_id()$q$)),
+('place_order', 'add-on price changed: refused, with the cart line',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from jsonb_array_elements(pg_temp.order_with(pg_temp.blocks(pg_temp.pick('{Cheese}'), 25)) -> 'price_changes') c
+       where (c ->> 'line')::int = 0 and (c ->> 'new_price')::numeric = 26$q$, 'rows',
+    p_setup => $q$select pg_temp.extras_on_blocks()$q$)),
+('place_order', 'owner-only add-on cost is copied to the line',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_with(pg_temp.blocks(pg_temp.pick('{Cheese}')));
+       select 1 from public.order_items i where i.order_id = pg_temp.last_order_id() and i.extras_cost = 0.4$q$, 'rows',
+    p_setup => $q$select pg_temp.extras_on_blocks();
+      insert into public.addon_option_costs (option_id, shop_id, cost)
+      select id, shop_id, 0.4 from public.addon_options where name ->> 'en' = 'Cheese'$q$)),
+-- leave out + kitchen note
+('place_order', 'leave out: only the item''s own list',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks('{"removals": ["Garlic"]}'))$q$, 'error', 'choices_changed',
+    p_setup => $q$select pg_temp.rest_on(); update public.products set leave_out = '[{"en": "Onions"}]' where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+('place_order', 'leave out: saved on the line (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_with(pg_temp.blocks('{"removals": ["Onions"]}'));
+       select 1 from public.order_items i where i.order_id = pg_temp.last_order_id() and i.removals = '["Onions"]'$q$, 'rows',
+    p_setup => $q$select pg_temp.rest_on(); update public.products set leave_out = '[{"en": "Onions"}]' where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+('place_order', 'kitchen note: refused when the item doesn''t take one',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks('{"note": "well done"}'))$q$, 'error', 'choices_changed')),
+('place_order', 'kitchen note: saved (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_with(pg_temp.blocks('{"note": " well done "}'));
+       select 1 from public.order_items i where i.order_id = pg_temp.last_order_id() and i.kitchen_note = 'well done'$q$, 'rows',
+    p_setup => $q$update public.products set kitchen_note_on = true where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+-- sold out today, item hours
+('place_order', 'sold out today: refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks(null))$q$, 'error', 'item_sold_out',
+    p_setup => $q$update public.products set sold_out_until = now() + interval '1 hour' where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+('place_order', 'item hours: refused outside them',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks(null))$q$, 'error', 'item_not_now',
+    p_setup => $q$update public.products set avail_from = ((now() at time zone 'Asia/Beirut') + interval '2 hours')::time(0),
+      avail_to = ((now() at time zone 'Asia/Beirut') + interval '3 hours')::time(0) where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+-- meal deals
+('place_order', 'meal deal: a step with no pick is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.meal('{Building Blocks Set}'))$q$, 'error', 'deal_incomplete',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.make_deal_with_cost()$q$)),
+('place_order', 'meal deal: an item that isn''t in the step is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.meal('{Building Blocks Set,Building Blocks Set}'))$q$, 'error', 'deal_incomplete',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.make_deal_with_cost()$q$)),
+('place_order', 'meal deal: picks + upgrade cost saved (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_with(pg_temp.meal('{Building Blocks Set,Kids Hoodie}'));
+       select 1 from public.order_items i where i.order_id = pg_temp.last_order_id() and i.unit_price = 9
+         and jsonb_array_length(i.deal_choices) = 2 and i.deal_choices -> 1 ->> 'item' = 'Kids Hoodie' and i.extras_cost = 0.5$q$, 'rows',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.make_deal_with_cost()$q$)),
+('place_order', 'meal deal: refused while meal deals are off',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.meal('{Building Blocks Set,Kids Hoodie}'))$q$, 'error', 'deals_off',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.make_deal_with_cost();
+      update public.shop_restaurant_settings set deals_on = false where shop_id = pg_temp.demo_id()$q$)),
+-- paused, open hours, order for later
+('place_order', 'paused shop: refused as "paused"',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks(null))$q$, 'error', 'paused',
+    p_setup => $q$update public.shops set accepting_orders = false, orders_paused_at = now() where slug = 'kefada-demo'$q$)),
+('place_order', 'orders only while open: refused when closed',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_with(pg_temp.blocks(null))$q$, 'error', 'closed_now',
+    p_setup => $q$select pg_temp.rest_on(); update public.shops set hours = '{"mon": {"open": false}}' where slug = 'kefada-demo';
+      update public.shop_restaurant_settings set hours_ordering_on = true, closed_mode = 'none' where shop_id = pg_temp.demo_id()$q$)),
+('place_order', 'order for later: refused when the shop doesn''t offer it',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', '{"slot": {"day": "2030-01-01", "time": "12:00"}}')$q$, 'error', 'no_later',
+    p_setup => $q$select pg_temp.rest_on()$q$)),
+('place_order', 'order for later: a time that isn''t a slot is refused',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', jsonb_build_object('slot', jsonb_build_object('day', (pg_temp.next_slot() ->> 'day'), 'time', '03:17')))$q$, 'error', 'slot_invalid',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.all_week()$q$)),
+('place_order', 'order for later: a slot in the past is refused',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', jsonb_build_object('slot', jsonb_build_object('day', to_char((now() at time zone 'Asia/Beirut')::date - 1, 'YYYY-MM-DD'), 'time', '12:00')))$q$, 'error', 'slot_invalid',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.all_week()$q$)),
+('place_order', 'order for later: a real slot is saved (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', jsonb_build_object('slot', pg_temp.next_slot()));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and to_char(o.fulfil_time, 'HH24:MI') = pg_temp.next_slot() ->> 'time'
+         and o.fulfil_date = (pg_temp.next_slot() ->> 'day')::date$q$, 'rows',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.all_week()$q$)),
+('place_order', 'order for later: a full slot is refused',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', jsonb_build_object('slot', pg_temp.next_slot()))$q$, 'error', 'slot_full',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.all_week();
+      update public.shop_restaurant_settings set slot_max_orders = 1 where shop_id = pg_temp.demo_id();
+      select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', jsonb_build_object('slot', pg_temp.next_slot()))$q$)),
+-- dine-in
+('place_order', 'dine-in: refused while dine-in is off',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_ex(pg_temp.blocks(null), 'dine_in', '{"table": "5"}')$q$, 'error', 'dine_in_off',
+    p_setup => $q$select pg_temp.rest_on()$q$)),
+('place_order', 'dine-in: a bad table number is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.order_ex(pg_temp.blocks(null), 'dine_in', '{"table": "5!"}')$q$, 'error', 'table_number',
+    p_setup => $q$select pg_temp.rest_on(); update public.shop_restaurant_settings set dine_in_on = true where shop_id = pg_temp.demo_id()$q$)),
+('place_order', 'dine-in: no fee, no address, table saved (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.order_ex(pg_temp.blocks(null), 'dine_in', '{"table": " t5 "}');
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.method = 'dine_in' and o.table_number = 'T5'
+         and o.delivery_fee = 0 and o.street is null and o.kitchen_state = 'new'$q$, 'rows',
+    p_setup => $q$select pg_temp.rest_on(); update public.shop_restaurant_settings set dine_in_on = true where shop_id = pg_temp.demo_id()$q$)),
+('place_order', 'other shops: orders don''t go to a kitchen (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.demo_order(); select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state is null$q$, 'rows')),
+-- kitchen
+('anon', 'kitchen: accept an order',
+  pg_temp.sec_check('anon', null, $q$select public.kitchen_accept(gen_random_uuid(), 10)$q$, 'denied')),
+('other shop', 'kitchen: accept another shop''s order',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.kitchen_accept(pg_temp.last_order_id(), 10)$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.rest_on(); select pg_temp.demo_order()$q$)),
+('staff', 'kitchen: accept with a prep time (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.kitchen_accept(pg_temp.last_order_id(), 15);
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'pending' and o.kitchen_state = 'preparing'
+         and o.prep_minutes = 15 and o.ready_at > now() + interval '14 minutes'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.rest_on(); select pg_temp.demo_order()$q$)),
+('staff', 'kitchen: prep time out of range is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.kitchen_accept(pg_temp.last_order_id(), 0)$q$, 'error', 'Prep time',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.rest_on(); select pg_temp.demo_order()$q$)),
+('staff', 'kitchen: preparing → ready → done (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.kitchen_set_state(pg_temp.last_order_id(), 'ready'); select public.kitchen_set_state(pg_temp.last_order_id(), 'done');
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state = 'done'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.rest_on(); select pg_temp.demo_order();
+      update public.orders set kitchen_state = 'preparing' where id = pg_temp.last_order_id()$q$)),
+('staff', 'kitchen: a new order can''t jump to ready',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.kitchen_set_state(pg_temp.last_order_id(), 'ready')$q$, 'error', 'can''t go from',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.rest_on(); select pg_temp.demo_order()$q$)),
+('staff', 'kitchen: staff can''t change the kitchen state directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.orders set kitchen_state = 'done' where id = pg_temp.last_order_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.rest_on(); select pg_temp.demo_order()$q$)),
+-- full slots
+('anon', 'full slots: anyone sees which slots are full (no numbers)',
+  pg_temp.sec_check('anon', null, $q$select day, slot from public.full_slots('kefada-demo')$q$, 'rows',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.all_week();
+      update public.shop_restaurant_settings set slot_max_orders = 1 where shop_id = pg_temp.demo_id();
+      select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', jsonb_build_object('slot', pg_temp.next_slot()))$q$)),
+('anon', 'full slots: nothing when the shop has no slot limit (control)',
+  pg_temp.sec_check('anon', null, $q$select day, slot from public.full_slots('kefada-demo')$q$, 'empty',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.all_week();
+      select pg_temp.order_ex(pg_temp.blocks(null), 'delivery', jsonb_build_object('slot', pg_temp.next_slot()))$q$));
+
+-- =====================================================================
 -- G. CONFIGURATION checks (run as admin; each must find 0 problems)
 -- =====================================================================
 insert into sec_results (who, test, result) values
@@ -3487,12 +3720,12 @@ insert into sec_results (who, test, result) values
 -- (trigger / event-trigger functions are skipped: they can't be called
 --  directly, only by the database itself — e.g. Supabase's own
 --  rls_auto_enable() behind the "auto-enable RLS" setting)
-('config', 'anon can run NO public function except shop_best_sellers',
+('config', 'anon can run NO public function except shop_best_sellers and full_slots',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'public'::regnamespace
        and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
        and has_function_privilege('anon', p.oid, 'EXECUTE')
-       and p.proname not in ('shop_best_sellers')$q$, 'empty')),
+       and p.proname not in ('shop_best_sellers', 'full_slots')$q$, 'empty')),
 ('config', 'logged-in users can run only the allowed public functions',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'public'::regnamespace
@@ -3506,7 +3739,8 @@ insert into sec_results (who, test, result) values
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
-                             'set_sold_out_today', 'set_busy', 'set_orders_paused', 'reorder_menu')$q$, 'empty')),
+                             'set_sold_out_today', 'set_busy', 'set_orders_paused', 'reorder_menu',
+                             'kitchen_accept', 'kitchen_set_state', 'full_slots')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),

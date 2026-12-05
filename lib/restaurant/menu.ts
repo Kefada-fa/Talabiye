@@ -58,6 +58,18 @@ export function availabilityView(h: AvailHours, now: number): "ok" | "hidden" | 
 /** "07:00" → "7:00" (shown to customers). */
 export const shortTime = (hhmm: string) => hhmm.replace(/^0(\d)/, "$1");
 
+/**
+ * When an item outside its hours can be ordered: "today" (its window is
+ * still to come today → "Available 7:00–11:00") or "tomorrow" (today's
+ * window has passed → "Tomorrow from 7:00"). Lebanon time.
+ */
+export function availWhen(h: NonNullable<AvailHours>, now: number): { when: "today" | "tomorrow"; from: string; to: string } {
+  const { minutes } = beirutClock(now);
+  const m = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+  const passed = m(h.to) > m(h.from) && minutes >= m(h.to);
+  return { when: passed ? "tomorrow" : "today", from: shortTime(h.from), to: shortTime(h.to) };
+}
+
 // ------------------------------------------------- "Goes well with" lists
 export type LinkCandidate = { id: string; isActive: boolean; soldOutUntil: string | null; kind?: string };
 

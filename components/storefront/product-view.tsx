@@ -31,7 +31,7 @@ import { QuantityPicker } from "./quantity-picker";
 import { shopCookiePath, shopHref } from "@/lib/storefront/shop-url";
 import { choicesTotal, hasChoices, NO_CHOICES, type LineChoices, type StoreAddonGroup, type StoreDealStep } from "@/lib/restaurant/choices";
 import type { DishState } from "@/lib/restaurant/dish";
-import { shortTime } from "@/lib/restaurant/menu";
+import { availLabel } from "@/lib/restaurant/dish-view";
 import type { Reader } from "@/lib/storefront/view";
 import { choiceLines, DishChoices, missingChoice, type DealItemInfo } from "./dish-choices";
 import { DishBadges } from "./dish-badges";
@@ -391,7 +391,7 @@ export function ProductView({
         {soldOut ? (
           <p className="font-semibold text-sf-accent-text">{dish?.state === "soldOut" && isAvailable(product) ? t.dish.soldOutToday : t.product.outOfStock}</p>
         ) : later ? (
-          <p className="font-semibold text-sf-accent-text">{fill(t.dish.later, { time: shortTime(product.avail?.from ?? "") })}</p>
+          <p className="font-semibold text-sf-accent-text">{availLabel(product.avail, dish?.now ?? 0)}</p>
         ) : (
           <>
             {comboSoldOut && <p className="text-sm font-semibold text-sf-accent-text">{t.product.combinationSoldOut}</p>}

@@ -6,8 +6,7 @@ import { flyToCart } from "@/lib/cart/ui";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { choicesTotal, hasChoices, NO_CHOICES, type LineChoices, type StoreMenu } from "@/lib/restaurant/choices";
-import { dishData } from "@/lib/restaurant/dish-view";
-import { shortTime } from "@/lib/restaurant/menu";
+import { availLabel, dishData } from "@/lib/restaurant/dish-view";
 import { findVariant, inStock, listPrice, maxQuantity, optionText, unitPrice } from "@/lib/storefront/pricing";
 import type { StoreProduct } from "@/lib/storefront/types";
 import { productText, type Reader } from "@/lib/storefront/view";
@@ -127,7 +126,7 @@ export function DishSheet({
     }
   }
 
-  const label = state === "soldOut" ? d.soldOutToday : state === "later" ? fill(d.later, { time: shortTime(product.avail?.from ?? "") }) : needs ? needs : comboOut ? t.product.combinationSoldOut : fill(product.kind === "deal" ? d.addMeal : d.addToOrder, { price: formatPrice(Math.round(unit * n * 100) / 100) });
+  const label = state === "soldOut" ? d.soldOutToday : state === "later" ? availLabel(product.avail, now) : needs ? needs : comboOut ? t.product.combinationSoldOut : fill(product.kind === "deal" ? d.addMeal : d.addToOrder, { price: formatPrice(Math.round(unit * n * 100) / 100) });
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="presentation">

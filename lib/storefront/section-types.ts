@@ -1,5 +1,5 @@
 /**
- * Shop page sections: the 16 types, what each one holds, limits, defaults
+ * Shop page sections: the 19 types, what each one holds, limits, defaults
  * and checks. Used by the Shop page editor (browser) AND the save action
  * (server); the database checks again (private.sections_problem: known
  * types, max 30, plain text, safe links, own photos/videos, real reviews).
@@ -18,7 +18,7 @@ import { hasHtmlTag, isSafeLink } from "./safety";
 export const SECTION_TYPES = [
   "announcement", "highlights", "hero", "category_tiles", "product_row", "lookbook", "promo_banner",
   "occasions", "shade_finder", "flash_deal", "steps", "trust_badges", "review_highlight", "about",
-  "contact", "footer_links", "welcome", "all_items",
+  "contact", "footer_links", "welcome", "all_items", "specials",
 ] as const;
 export type SectionType = (typeof SECTION_TYPES)[number];
 export const isSectionType = (x: unknown): x is SectionType =>
@@ -89,6 +89,8 @@ export type SectionContent = {
   welcome: { text: L };
   /** The shop's item list (search, filters, sort, Load more). Always on the page. */
   all_items: { title: L; per_load: PerLoad };
+  /** Menu theme + Restaurant mode: items on sale + meal deals (max 10), above the menu. */
+  specials: { title: L };
 };
 
 /** What part of a photo shows in its frame (0–100 % across / down, zoom
@@ -174,6 +176,7 @@ export function emptyContent<T extends SectionType>(type: T): SectionContent[T] 
     footer_links: { links: [] },
     welcome: { text: null },
     all_items: { title: null, per_load: 24 },
+    specials: { title: null },
   };
   return structuredClone(c[type]);
 }
@@ -310,6 +313,7 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
     }),
     welcome: () => ({ text: loc(o.text) }),
     all_items: () => ({ title: loc(o.title), per_load: (PER_LOAD as readonly unknown[]).includes(o.per_load) ? (o.per_load as PerLoad) : 24 }),
+    specials: () => ({ title: loc(o.title) }),
   };
   return r[type]();
 }
@@ -503,6 +507,7 @@ export function checkSection(s: AnySection, productIds?: Set<string>): string[] 
       break;
     case "about":
     case "contact":
+    case "specials":
       checkText(s.content.title, LIMITS.title, f().title, out);
       break;
     case "welcome":

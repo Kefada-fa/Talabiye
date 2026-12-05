@@ -17,6 +17,7 @@ import {
   type Receipt,
 } from "@/lib/checkout/receipt";
 import { processOutbox } from "@/lib/notifications/outbox";
+import { ORDER_ERROR_STATE, orderErrorText } from "@/lib/checkout/order-errors";
 
 export type StockProblem = {
   productId: string;
@@ -84,7 +85,9 @@ function text(formData: FormData, key: string): string {
 }
 
 /** Database errors → a message safe to show the customer. */
-function friendlyError(error: { code?: string; message?: string }): string {
+function friendlyError(error: { code?: string; message?: string; details?: string | null }): string {
+  // Restaurant refusals come as a code + details (lib/checkout/order-errors.ts).
+  if (error.code === ORDER_ERROR_STATE) return orderErrorText(error.message, error.details) ?? t.checkout.errors.generic;
   // place_order raises its own clear, customer-friendly messages as P0001.
   if (error.code === "P0001" && error.message) return error.message;
   if (error.code === "22023") return t.checkout.errors.phone; // not a Lebanese mobile

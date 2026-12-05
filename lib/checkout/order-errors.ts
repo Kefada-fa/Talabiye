@@ -1,0 +1,47 @@
+/**
+ * place_order's clear refusals (Restaurant mode, migration 20261207100000):
+ * the database raises SQLSTATE P0010 with a CODE as the message and the
+ * details as JSON ({"item": "Burger", "group": "Bread"}). This turns them
+ * into the customer's words (en.ts). Unknown codes → null (generic error).
+ */
+import { fill, t } from "../i18n";
+
+export const ORDER_ERROR_STATE = "P0010";
+
+const CODES = [
+  "paused", "closed_now", "no_later", "slot_invalid", "slot_full", "dine_in_off", "table_number",
+  "item_sold_out", "item_not_now", "addon_required", "addon_max", "addon_sold_out", "choices_changed",
+  "deal_incomplete", "deal_item_unavailable", "deals_off",
+] as const;
+export type OrderErrorCode = (typeof CODES)[number];
+
+const when = new Intl.DateTimeFormat(t.locale, { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });
+
+/** "07:00" → "7:00". */
+const short = (x: unknown) => (typeof x === "string" ? x.replace(/^0(\d)/, "$1") : "");
+
+export function orderErrorText(code: string | undefined, details: string | null | undefined): string | null {
+  if (!code || !(CODES as readonly string[]).includes(code)) return null;
+  let p: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = details ? JSON.parse(details) : {};
+    if (parsed && typeof parsed === "object") p = parsed as Record<string, unknown>;
+  } catch {
+    // no details
+  }
+  const s = (k: string) => (typeof p[k] === "string" || typeof p[k] === "number" ? String(p[k]) : "");
+  const e = t.checkout.orderErrors;
+  switch (code as OrderErrorCode) {
+    case "closed_now": {
+      const opens = typeof p.opens === "string" ? Date.parse(p.opens) : NaN;
+      const base = Number.isFinite(opens) ? fill(e.closedOpens, { when: when.format(opens) }) : e.closed;
+      return p.later === true ? `${base} ${e.closedLater}` : base;
+    }
+    case "item_not_now":
+      return fill(e.item_not_now, { item: s("item"), from: short(p.from), to: short(p.to) });
+    default:
+      return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now">], {
+        item: s("item"), group: s("group"), max: s("max"), option: s("option"), step: s("step"), choice: s("choice"),
+      });
+  }
+}

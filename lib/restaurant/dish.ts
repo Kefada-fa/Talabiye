@@ -2,7 +2,7 @@
  * Can a dish be ordered right now? Shared by the shop page, the item page,
  * the cart check and (Part C) the checkout. Pure functions.
  */
-import { isAvailable } from "../storefront/pricing";
+import { isAvailable, isOnSale } from "../storefront/pricing";
 import type { StoreProduct } from "../storefront/types";
 import { availabilityView, soldOutNow } from "./menu";
 import type { StoreDealStep, StoreMenu } from "./choices";
@@ -40,4 +40,12 @@ export function dealComplete(steps: StoreDealStep[], all: StoreProduct[], now: n
 /** The items customers see (hidden ones left out), in the shop's order. */
 export function visibleDishes(products: StoreProduct[], menu: StoreMenu | null, now: number): StoreProduct[] {
   return products.filter((p) => dishState(p, menu, products, now) !== "hidden");
+}
+
+/** "Today's specials": meal deals + items on sale that can be seen now (not sold out), max 10, in menu order. */
+export function specialItems(products: StoreProduct[], all: StoreProduct[], menu: StoreMenu | null, now: number, max = 10): StoreProduct[] {
+  return [...products]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+    .filter((p) => (p.kind === "deal" || isOnSale(p)) && ["ok", "later"].includes(dishState(p, menu, all, now)))
+    .slice(0, max);
 }

@@ -58,6 +58,7 @@ function statusContext(settings: ShopSettings, design: DesignData, now: number):
         collection: p.collection,
         isNew: isNew(p.newMode, p.createdAt, now),
         onSale: saleOn,
+        kind: p.kind,
       };
     }),
     // Customers see reviews only while reviews are on (same as the shop page).

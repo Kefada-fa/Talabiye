@@ -31,6 +31,8 @@
   --color-sf-accent-text: var(--sf-accent-text);
   --color-sf-accent-2-text: var(--sf-accent-2-text);
   --color-sf-border: var(--sf-border);
+  --color-sf-positive: var(--sf-positive);
+  --color-sf-on-positive: var(--sf-on-positive);
 
   /* Theme fonts (lib/storefront/fonts.ts); set --sf-font-heading/body per theme */
   --font-sf-heading: var(--sf-font-heading), ui-serif, Georgia, serif;
@@ -115,6 +117,8 @@ body {
   --sf-accent-text: #B4532A;
   --sf-accent-2-text: #5E6B4E;
   --sf-border: #E4DCD1;
+  --sf-positive: #2F6B45;
+  --sf-on-positive: #FFFFFF;
 }
 
 @keyframes sf-marquee {

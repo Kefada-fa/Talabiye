@@ -147,7 +147,8 @@ export function ShopFooter({
       </div>
       <div className="border-t border-sf-border">
         {/* Extra bottom room: the floating WhatsApp button never covers this text. */}
-        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 pb-28 pt-4 text-xs text-sf-muted">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 pt-4 text-xs text-sf-muted"
+          style={{ paddingBottom: "calc(7rem + var(--sf-bar, 0px) + env(safe-area-inset-bottom, 0px))" }}>
           <span>{fill(f.rights, { year: thisYear(), shop: name })}</span>
           <span>{fill(t.common.poweredBy, { brand: brand.name })}</span>
         </div>

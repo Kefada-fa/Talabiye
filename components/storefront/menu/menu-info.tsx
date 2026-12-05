@@ -38,7 +38,7 @@ function OpenChip({ hours }: { hours: Hours }) {
     text = fill(d.closedOpens, { when: sameDay ? clock.format(at) : `${weekday.format(at)} ${clock.format(at)}` });
   }
   return (
-    <span role="status" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold ${open ? "bg-sf-accent-2 text-sf-on-accent-2" : "bg-sf-text text-sf-bg"}`}>
+    <span role="status" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold ${open ? "bg-sf-positive text-sf-on-positive" : "bg-sf-text text-sf-bg"}`}>
       <span aria-hidden className={`h-2 w-2 rounded-full bg-current ${open ? "sf-pulse-dot" : ""}`} />
       {text}
     </span>

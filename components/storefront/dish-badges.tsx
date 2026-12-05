@@ -2,6 +2,8 @@ import { fill, t } from "@/lib/i18n";
 import type { StoreProduct } from "@/lib/storefront/types";
 
 const d = t.dish;
+/** Plant-based badges use the palette's "positive" green. */
+const GREEN = new Set(["vegetarian", "vegan"]);
 
 /**
  * A dish's badges (Vegetarian, Halal, Chef's pick…), spice level as chilies
@@ -11,7 +13,7 @@ const d = t.dish;
 export function DishBadges({ product, facts = false, size = "md" }: { product: Pick<StoreProduct, "dishBadges" | "spicy" | "calories" | "serves">; facts?: boolean; size?: "sm" | "md" }) {
   const chip = size === "sm" ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs";
   const items: React.ReactNode[] = product.dishBadges.map((b) => (
-    <li key={b} className={`rounded-full border border-sf-border bg-sf-surface font-semibold text-sf-text ${chip}`}>{d.badges[b]}</li>
+    <li key={b} className={`rounded-full border font-semibold ${GREEN.has(b) ? "border-sf-positive bg-sf-positive text-sf-on-positive" : "border-sf-border bg-sf-surface text-sf-text"} ${chip}`}>{d.badges[b]}</li>
   ));
   if (product.spicy > 0) {
     items.push(

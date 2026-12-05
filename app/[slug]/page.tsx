@@ -18,11 +18,12 @@ import { ContactButtons, RenderSection, type PageCtx } from "@/components/storef
 import { SectionHighlighter } from "@/components/storefront/section-highlighter";
 import { shopUrl } from "@/lib/storefront/shop-url";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
-import { visibleDishes } from "@/lib/restaurant/dish";
+import { specialItems, visibleDishes } from "@/lib/restaurant/dish";
 import { cardDish } from "@/lib/restaurant/dish-view";
 import { shopOrderTypes } from "@/lib/restaurant/order-type";
 import { MenuInfo } from "@/components/storefront/menu/menu-info";
 import { MenuList } from "@/components/storefront/menu/menu-list";
+import { MenuSpecials } from "@/components/storefront/menu/menu-specials";
 import type { StoreReview } from "@/lib/storefront/types";
 
 /** The shop's average rating (all approved reviews), or null. */
@@ -146,6 +147,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
   // Menu theme + Restaurant mode: the info card under the hero, and the dish list.
   const menuMode = theme === "menu" && !!menu?.settings.restaurantOn;
   const heroId = rest.find((s) => s.type === "hero")?.id ?? null;
+  const specials = menuMode ? specialItems(products, allProducts, menu, now) : [];
   const info = menuMode && menu ? (
     <div className="mx-auto w-full max-w-[1200px] px-4">
       <MenuInfo
@@ -193,7 +195,13 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
         {rest.map((s, i) => (
           <Fragment key={s.id}>
             {skin.divider === "wave" && i > 0 && <WaveDivider />}
-            {s.type === "all_items" ? (
+            {s.type === "specials" ? (
+              menuMode && specials.length > 0 ? (
+                <section id={`sec-${s.id}`} data-section-id={s.id} className="scroll-mt-24">
+                  <MenuSpecials title={txt(s.content.title, reader) || t.dish.specials} items={specials} base={shop.base} reader={reader} lbpRate={shop.lbpRate} />
+                </section>
+              ) : null
+            ) : s.type === "all_items" ? (
               // "All items" sits where the owner put it (Page sections).
               <section id="all-items" data-section-id={s.id} className="mx-auto flex w-full max-w-[1200px] scroll-mt-20 flex-col gap-5 px-4">
                 <SectionTitle theme={theme} title={txt(s.content.title, reader) || t.shop.allItems} />
