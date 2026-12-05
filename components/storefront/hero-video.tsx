@@ -15,8 +15,17 @@ import { ShopImage } from "./shop-image";
  * darkened copy of the cover photo (a tiny version: no extra data worth
  * counting). Close shapes fill the banner. Checked again on resize.
  */
-export function HeroVideo({ src, poster, posterFocus }: { src: string; poster: string | null; posterFocus?: PhotoFocus }) {
+export function HeroVideo({ src, poster, posterFocus, stopped = false }: { src: string; poster: string | null; posterFocus?: PhotoFocus; stopped?: boolean }) {
   const [play, setPlay] = useState(false);
+  const player = useRef<HTMLVideoElement>(null);
+
+  // The slideshow's pause button stops the video too (and play restarts it).
+  useEffect(() => {
+    const v = player.current;
+    if (!v) return;
+    if (stopped) v.pause();
+    else v.play().catch(() => {}); // a browser may refuse; the photo still shows
+  }, [stopped, play]);
   const [video, setVideo] = useState<{ w: number; h: number } | null>(null);
   const [frame, setFrame] = useState<{ w: number; h: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -52,9 +61,10 @@ export function HeroVideo({ src, poster, posterFocus }: { src: string; poster: s
       )}
       {fit === "whole" && !poster && <div className="absolute inset-0 bg-black/70" />}
       <video
+        ref={player}
         src={src}
         poster={poster ?? undefined}
-        autoPlay
+        autoPlay={!stopped}
         muted
         loop
         playsInline
