@@ -7,31 +7,69 @@ import { cleanPin, googleMapsLink, MAP_START, MAP_TILES, type Pin } from "@/lib/
 const m = t.checkout.map;
 
 /**
- * Optional "Add location on map" (checkout, every shop type). The map
- * (Leaflet + OpenStreetMap) loads only after the tap. The customer drags
- * the map / taps to place the pin; "Use my location" only where the
- * browser allows it (https or localhost) — otherwise "Drop the pin by
- * hand", never an error. Never required.
+ * Optional delivery location (checkout, every shop type), never required.
+ *   Main: "Share my current location" — one tap, the phone's GPS becomes
+ *   the pin (only on https / localhost; a refusal is never an error).
+ *   Backup: "Not at the address? Drop a pin on the map" (Leaflet +
+ *   OpenStreetMap, loaded only after the tap) — for customers ordering
+ *   for another address, or where location sharing can't run.
+ * The shop gets the pin as an "Open in Google Maps" link.
  */
 export function MapPin({ value, onChange }: { value: Pin | null; onChange: (p: Pin | null) => void }) {
   const [open, setOpen] = useState(false);
-  if (!open) {
-    return (
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-sf-border bg-sf-surface px-4 text-sm font-semibold">
-          <span aria-hidden>📍</span>
-          {value ? m.change : m.add}
-        </button>
-        {value && (
-          <>
-            <a href={googleMapsLink(value)} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-sf-accent-text underline underline-offset-4">{m.saved}</a>
-            <button type="button" onClick={() => onChange(null)} className="min-h-11 text-sm underline underline-offset-4">{m.remove}</button>
-          </>
-        )}
-      </div>
+  const [note, setNote] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  // Location sharing needs a secure page (https / localhost) and a browser that has it.
+  const [canShare] = useState(() => typeof window !== "undefined" && window.isSecureContext && "geolocation" in navigator);
+
+  function share() {
+    setFinding(true);
+    setNote(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setFinding(false);
+        const p = cleanPin({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        if (!p) {
+          setNote(m.outside);
+          return;
+        }
+        onChange(p);
+        // Phones indoors can be far off: suggest checking it on the map.
+        setNote(pos.coords.accuracy > 150 ? m.rough : null);
+      },
+      () => {
+        setFinding(false);
+        setNote(m.couldNot); // refused / not available: no error, offer the map
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
     );
   }
-  return <MapBox value={value} onChange={onChange} onDone={() => setOpen(false)} />;
+
+  if (open) return <MapBox value={value} onChange={onChange} onDone={() => setOpen(false)} />;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {value ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <a href={googleMapsLink(value)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-sf-accent-text underline underline-offset-4">
+            <span aria-hidden>📍</span>
+            {m.saved}
+          </a>
+          <button type="button" onClick={() => onChange(null)} className="min-h-11 text-sm underline underline-offset-4">{m.remove}</button>
+        </div>
+      ) : canShare ? (
+        <button type="button" onClick={share} disabled={finding}
+          className="inline-flex min-h-12 items-center gap-2 rounded-full bg-sf-accent px-5 text-sm font-semibold text-sf-on-accent disabled:opacity-60">
+          <span aria-hidden>📍</span>
+          {finding ? m.finding : m.share}
+        </button>
+      ) : null}
+      {note && <p role="status" className="text-sm text-sf-muted">{note}</p>}
+      <button type="button" onClick={() => setOpen(true)}
+        className={canShare || value ? "min-h-11 text-sm font-semibold underline underline-offset-4" : "inline-flex min-h-11 items-center gap-2 rounded-full border border-sf-border bg-sf-surface px-4 text-sm font-semibold"}>
+        {value ? m.change : canShare ? m.notHere : m.add}
+      </button>
+    </div>
+  );
 }
 
 function MapBox({ value, onChange, onDone }: { value: Pin | null; onChange: (p: Pin | null) => void; onDone: () => void }) {

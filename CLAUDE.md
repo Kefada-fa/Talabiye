@@ -455,7 +455,9 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
       are for testing — switch to a keyed provider before going live,
       Step 19). "Use my location" only in a secure context (https /
       localhost), otherwise "Drop the pin by hand". `orders.lat/lng` inside
-      Lebanon's box (DB check); "Open in Google Maps" on the order page,
+      Lebanon's box (DB check). Main button "Share my current location"
+      (GPS, one tap); backup "Not at the delivery address? Drop a pin on the
+      map". "Open in Google Maps" on the order page,
       WhatsApp text, email, kitchen card + ticket.
     - **Payment words by order type:** `paymentText(method, payment)`
       (`lib/checkout/payment.ts`): Cash on delivery / Cash on pickup /
