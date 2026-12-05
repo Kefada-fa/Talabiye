@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useCart } from "@/lib/cart/cart";
+import { keyOf, useCart } from "@/lib/cart/cart";
 import { CART_OPEN } from "@/lib/cart/ui";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { QuantityPicker } from "./quantity-picker";
 import { CartChanges, useFreshCart } from "./fresh-cart";
 import { shopHref } from "@/lib/storefront/shop-url";
+import { ChoiceLines } from "./choice-lines";
 
 const d = () => t.shop.cartDrawer;
 
@@ -129,7 +130,7 @@ export function CartDrawer({
           ) : (
             <ul className="flex flex-col divide-y divide-sf-border">
               {items.map((item) => (
-                <li key={`${item.productId}:${item.variantId}`} className="flex gap-3 py-3">
+                <li key={keyOf(item)} className="flex gap-3 py-3">
                   {item.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- small cart thumbnail
                     <img src={item.imageUrl} alt="" className="h-20 w-16 shrink-0 rounded-lg object-cover" />
@@ -139,13 +140,14 @@ export function CartDrawer({
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <p className="font-semibold leading-snug [overflow-wrap:anywhere]">{item.name}</p>
                     {item.optionText && <p className="text-sm text-sf-muted [overflow-wrap:anywhere]">{item.optionText}</p>}
+                    <ChoiceLines lines={item.choiceLines} />
                     <p className="text-sm font-semibold">
                       {formatPrice(item.unitPrice)}
                       {item.listPrice > item.unitPrice && <s className="ms-2 font-normal text-sf-muted">{formatPrice(item.listPrice)}</s>}
                     </p>
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <QuantityPicker tone="theme" size="sm" value={item.quantity} max={item.maxQuantity} onChange={(n) => setQuantity(item.productId, item.variantId, n)} />
-                      <button type="button" onClick={() => remove(item.productId, item.variantId)} aria-label={fill(d().remove, { name: item.name })}
+                      <QuantityPicker tone="theme" size="sm" value={item.quantity} max={item.maxQuantity} onChange={(n) => setQuantity(keyOf(item), n)} />
+                      <button type="button" onClick={() => remove(keyOf(item))} aria-label={fill(d().remove, { name: item.name })}
                         className="inline-flex min-h-11 items-center px-2 text-sm text-sf-muted underline underline-offset-4 hover:text-sf-text">
                         {t.cart.remove}
                       </button>

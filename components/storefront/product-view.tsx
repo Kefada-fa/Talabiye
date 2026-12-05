@@ -29,6 +29,24 @@ import { ShopImage } from "./shop-image";
 import { Stars } from "./kit";
 import { QuantityPicker } from "./quantity-picker";
 import { shopCookiePath, shopHref } from "@/lib/storefront/shop-url";
+import { choicesTotal, hasChoices, NO_CHOICES, type LineChoices, type StoreAddonGroup, type StoreDealStep } from "@/lib/restaurant/choices";
+import type { DishState } from "@/lib/restaurant/dish";
+import { shortTime } from "@/lib/restaurant/menu";
+import type { Reader } from "@/lib/storefront/view";
+import { choiceLines, DishChoices, missingChoice, type DealItemInfo } from "./dish-choices";
+import { DishBadges } from "./dish-badges";
+import { GoesWith, type GoesWithItem } from "./goes-with";
+
+/** Restaurant data for one item page (null on other shops). */
+export type DishData = {
+  state: DishState;
+  groups: StoreAddonGroup[];
+  steps: StoreDealStep[];
+  dealItems: Record<string, DealItemInfo>;
+  goesWith: GoesWithItem[];
+  badges: boolean; // the shop shows dish badges
+  now: number;
+};
 
 type Slide = { kind: "photo"; index: number } | { kind: "video" };
 
@@ -51,6 +69,8 @@ export function ProductView({
   lbpRate,
   currency,
   rating,
+  reader,
+  dish = null,
   children,
 }: {
   slug: string;
@@ -65,6 +85,9 @@ export function ProductView({
   lbpRate: number | null;
   currency: Currency; // price display (USD first; LBP = display only)
   rating: { avg: number; count: number } | null;
+  reader: Reader;
+  /** Restaurant: add-ons, leave-out, note, meal deal steps, badges. */
+  dish?: DishData | null;
   children?: React.ReactNode; // description, details… (drawn on the server)
 }) {
   const skin = SKINS[theme];
@@ -108,15 +131,25 @@ export function ProductView({
   const allChosen = types.every((tp) => chosen[tp.id]);
   const max = maxQuantity(product, variant, maxPieces);
   const qty = Math.min(quantity, Math.max(1, max));
-  const soldOut = !isAvailable(product);
+  const soldOut = !isAvailable(product) || dish?.state === "soldOut";
+  const later = dish?.state === "later";
   const comboSoldOut = hasOptions && allChosen && (!variant || !inStock(variant.stock));
   const missing = types.filter((tp) => !chosen[tp.id]).map((tp) => tp.name);
-  const canAdd = !soldOut && allChosen && !comboSoldOut && max > 0;
+
+  // ---- restaurant picks (add-ons, leave out, note, meal deal)
+  const [picks, setPicks] = useState<LineChoices>(NO_CHOICES);
+  const groups = dish?.groups ?? [];
+  const steps = dish?.steps ?? [];
+  const hasPicker = groups.length > 0 || steps.length > 0 || product.leaveOut.length > 0 || product.kitchenNoteOn;
+  const extra = dish ? choicesTotal(groups, steps, picks) : 0;
+  const needs = dish && missing.length === 0 ? missingChoice(groups, steps, picks, dish.dealItems, reader, dish.now) : null;
+  const canAdd = !soldOut && !later && allChosen && !comboSoldOut && max > 0 && !needs;
   const trackedStock = hasOptions ? (variant?.stock ?? null) : product.stock;
 
   const range = priceRange(product);
-  const shownUnit = !hasOptions || variant ? unitPrice(product, variant) : null;
-  const shownList = !hasOptions || variant ? listPrice(product, variant) : null;
+  const plus = (n: number) => Math.round((n + extra) * 100) / 100;
+  const shownUnit = !hasOptions || variant ? plus(unitPrice(product, variant)) : null;
+  const shownList = !hasOptions || variant ? plus(listPrice(product, variant)) : null;
   const priceText =
     shownUnit !== null ? formatPrice(shownUnit) : range.min === range.max ? formatPrice(range.min) : fill(t.product.from, { price: formatPrice(range.min) });
   const lbp = lbpAmount(shownUnit ?? range.min, lbpRate);
@@ -155,14 +188,18 @@ export function ProductView({
         variantId: variant?.id ?? null,
         name: product.name,
         optionText: optionText(product, variant),
-        unitPrice: unitPrice(product, variant),
-        listPrice: listPrice(product, variant),
+        unitPrice: plus(unitPrice(product, variant)),
+        listPrice: plus(listPrice(product, variant)),
         maxQuantity: max,
         imageUrl: product.photos[0] ?? null,
+        ...(dish && hasChoices(picks)
+          ? { choices: picks, choiceLines: choiceLines(groups, steps, product.leaveOut, picks, dish.dealItems, reader) }
+          : {}),
       },
       qty,
     );
     setMessage(ok ? "added" : "full");
+    if (ok && hasPicker) setPicks(NO_CHOICES);
     // A small copy of the photo flies to the cart (none for reduced motion).
     if (ok) flyToCart((track.current?.children[current] as HTMLElement | undefined) ?? null, product.photos[0] ?? null);
   }
@@ -185,7 +222,14 @@ export function ProductView({
     };
   }, [sticky, soldOut]);
 
-  const buttonLabel = missing.length > 0 ? fill(t.product.choose, { option: missing.join(" & ") }) : t.product.addToCart;
+  const buttonLabel =
+    missing.length > 0
+      ? fill(t.product.choose, { option: missing.join(" & ") })
+      : needs
+        ? needs
+        : dish && shownUnit !== null
+          ? fill(product.kind === "deal" ? t.dish.addMeal : t.dish.addToOrder, { price: formatPrice(Math.round(shownUnit * qty * 100) / 100) })
+          : t.product.addToCart;
   const chosenText = optionText(product, variant);
 
   return (
@@ -267,6 +311,8 @@ export function ProductView({
           {lbp && <CurrencySwitch cookiePath={shopCookiePath(base)} current={currency} className="basis-full" />}
         </div>
 
+        {dish?.badges && <DishBadges product={product} facts />}
+
         {/* No options: the guide sits under the price. */}
         {sizeGuide && types.length === 0 && <SizeGuideLink {...sizeGuide} />}
 
@@ -324,8 +370,28 @@ export function ProductView({
           );
         })}
 
+        {dish && hasPicker && !soldOut && (
+          <DishChoices
+            idBase={`dish-${product.id}`}
+            groups={groups}
+            steps={steps}
+            dealItems={dish.dealItems}
+            leaveOut={product.leaveOut}
+            kitchenNoteOn={product.kitchenNoteOn}
+            reader={reader}
+            value={picks}
+            onChange={(v) => {
+              setPicks(v);
+              setMessage(null);
+            }}
+            now={dish.now}
+          />
+        )}
+
         {soldOut ? (
-          <p className="font-semibold text-sf-accent-text">{t.product.outOfStock}</p>
+          <p className="font-semibold text-sf-accent-text">{dish?.state === "soldOut" && isAvailable(product) ? t.dish.soldOutToday : t.product.outOfStock}</p>
+        ) : later ? (
+          <p className="font-semibold text-sf-accent-text">{fill(t.dish.later, { time: shortTime(product.avail?.from ?? "") })}</p>
         ) : (
           <>
             {comboSoldOut && <p className="text-sm font-semibold text-sf-accent-text">{t.product.combinationSoldOut}</p>}
@@ -357,11 +423,13 @@ export function ProductView({
           {message === "full" && <p className="font-semibold text-sf-accent-text">{fill(t.product.cartFull, { max: MAX_CART_LINES })}</p>}
         </div>
 
+        {dish && dish.goesWith.length > 0 && <GoesWith slug={slug} base={base} items={dish.goesWith} />}
+
         {children}
       </div>
 
       {/* ---------------- sticky add-to-cart bar ---------------- */}
-      {!soldOut && sticky && (
+      {!soldOut && !later && sticky && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-sf-border bg-sf-bg/95 px-4 py-3 backdrop-blur" style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}>
           <div className="mx-auto flex max-w-[1200px] items-center gap-3">
             <div className="min-w-0 flex-1">
@@ -369,7 +437,7 @@ export function ProductView({
               <p className="truncate text-xs text-sf-muted">{chosenText ? fill(t.product.stickyChosen, { options: chosenText, price: priceText }) : priceText}</p>
             </div>
             <button type="button" onClick={handleAdd} disabled={!canAdd} className={`${skin.button} shrink-0 disabled:opacity-45`}>
-              {missing.length > 0 ? fill(t.product.choose, { option: missing[0] }) : t.product.stickyAdd}
+              {missing.length > 0 ? fill(t.product.choose, { option: missing[0] }) : needs ? needs : t.product.stickyAdd}
             </button>
           </div>
         </div>

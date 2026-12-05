@@ -13,13 +13,14 @@ import { shopHref } from "@/lib/storefront/shop-url";
  * The round "+" (Menu theme): adds one item straight to the cart when it
  * has no options; items with options open their page to choose.
  */
-export function QuickAdd({ slug, base, maxPieces, product, name, className = "" }: { slug: string; base: string; maxPieces: number; product: StoreProduct; name: string; className?: string }) {
+export function QuickAdd({ slug, base, maxPieces, product, name, needsPage = false, className = "" }: { slug: string; base: string; maxPieces: number; product: StoreProduct; name: string; needsPage?: boolean; className?: string }) {
   const { add } = useCart(slug);
   const [done, setDone] = useState(false);
   if (!isAvailable(product)) return null;
   const round = `flex h-11 w-11 items-center justify-center rounded-full bg-sf-accent text-2xl font-bold leading-none text-sf-on-accent shadow-md ${className}`;
 
-  if (product.optionTypes.length > 0) {
+  // Options, a meal deal or a required choice: open the item to choose.
+  if (product.optionTypes.length > 0 || needsPage) {
     return (
       <Link href={shopHref(base, `/p/${product.id}`)} aria-label={`${t.shop.chooseOptions}: ${name}`} className={round}>
         +

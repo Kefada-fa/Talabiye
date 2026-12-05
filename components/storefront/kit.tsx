@@ -9,6 +9,8 @@ import { lbpAmount, productText, txt, type Reader } from "@/lib/storefront/view"
 import { ShopImage } from "./shop-image";
 import { QuickAdd } from "./quick-add";
 import { shopHref } from "@/lib/storefront/shop-url";
+import { shortTime } from "@/lib/restaurant/menu";
+import { DishBadges } from "./dish-badges";
 
 /**
  * The shared kit of the shop page: used by every section and the product
@@ -26,7 +28,11 @@ export type CardData = {
   lbpRate: number | null;
   rating?: { avg: number; count: number };
   bestseller?: boolean;
+  /** Restaurant shops: sold out today / available later, + needs its page to choose. */
+  dish?: CardDish;
 };
+
+export type CardDish = { state: "ok" | "soldOut" | "later"; from: string | null; needsPage: boolean; badges: boolean };
 
 /** ★★★★☆ 4.5 (12) — next to prices. */
 export function Stars({ avg, count, size = "sm" }: { avg: number; count: number; size?: "sm" | "md" }) {
@@ -82,10 +88,16 @@ export function lowStock(product: StoreProduct, lowStockAt: number): number | nu
 }
 
 /** The badge on a card: sold out › sale › the item's own badge. */
-function CardBadge({ product, reader, bestseller }: { product: StoreProduct; reader: Reader; bestseller?: boolean }) {
+function CardBadge({ product, reader, bestseller, dish }: { product: StoreProduct; reader: Reader; bestseller?: boolean; dish?: CardDish }) {
   let label: string | null = null;
   let tone = "bg-sf-accent-2 text-sf-on-accent-2";
-  if (!isAvailable(product)) {
+  if (dish?.state === "soldOut" && isAvailable(product)) {
+    label = t.dish.soldOutToday;
+    tone = "bg-sf-text text-sf-bg";
+  } else if (dish?.state === "later" && dish.from) {
+    label = fill(t.dish.availableFrom, { time: shortTime(dish.from) });
+    tone = "bg-sf-text text-sf-bg";
+  } else if (!isAvailable(product)) {
     label = t.product.soldOut;
     tone = "bg-sf-text text-sf-bg";
   } else if (isOnSale(product)) {
@@ -123,7 +135,7 @@ export function ProductCard({ product, data, sizes, preload = false }: { product
     <div className={`group relative flex h-full flex-col overflow-hidden ${skin.card}`}>
       <Link href={href} className="flex flex-1 flex-col">
         <span className="relative block">
-          <CardBadge product={product} reader={data.reader} bestseller={data.bestseller} />
+          <CardBadge product={product} reader={data.reader} bestseller={data.bestseller} dish={data.dish} />
           <ShopImage
             src={product.photos[0] ?? null}
             focus={product.photoFocus[0]}
@@ -135,6 +147,7 @@ export function ProductCard({ product, data, sizes, preload = false }: { product
         </span>
         <span className="flex flex-1 flex-col gap-1.5 p-3">
           <span className="line-clamp-2 text-sm font-medium leading-snug">{name}</span>
+          {data.dish?.badges && <DishBadges product={product} size="sm" />}
           <Swatches product={product} />
           <span className="mt-auto flex flex-wrap items-end justify-between gap-1">
             <Price product={product} lbpRate={data.lbpRate} />
@@ -143,7 +156,9 @@ export function ProductCard({ product, data, sizes, preload = false }: { product
           {left !== null && <span className="text-xs font-semibold text-sf-accent-text">{fill(t.product.onlyLeft, { count: left })}</span>}
         </span>
       </Link>
-      {data.theme === "menu" && <QuickAdd slug={data.slug} base={data.base} maxPieces={data.maxPieces} product={product} name={name} className="absolute bottom-3 end-3" />}
+      {data.theme === "menu" && (!data.dish || data.dish.state === "ok") && (
+        <QuickAdd slug={data.slug} base={data.base} maxPieces={data.maxPieces} product={product} name={name} needsPage={data.dish?.needsPage} className="absolute bottom-3 end-3" />
+      )}
     </div>
   );
 }

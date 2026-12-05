@@ -105,7 +105,8 @@ const prod = (over: Partial<StoreProduct>): StoreProduct => ({
   photos: [], photoFocus: [], code: null, brand: null, weight: null, expiryDate: null, stock: null, sizeGuide: null,
   optionTypes: [], variants: [], collection: null, categories: [], createdAt: "2026-01-01T00:00:00Z",
   newMode: "auto", isNew: false, translations: null, details: [], inTheBox: [], badge: null,
-  related: { mode: "none", ids: [] }, video: null, ...over,
+  related: { mode: "none", ids: [] }, video: null, kind: "item", sortOrder: 0, leaveOut: [], kitchenNoteOn: false,
+  dishBadges: [], spicy: 0, calories: null, serves: null, soldOutUntil: null, avail: null, goesWith: [], ...over,
 });
 const sized = (values: string[]) => [{ id: "t", name: "Size", position: 1 as const, values: values.map((v, i) => ({ id: `v${i}`, value: v, swatch: null, photoIndex: null })) }];
 

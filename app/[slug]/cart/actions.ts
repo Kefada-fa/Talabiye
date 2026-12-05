@@ -1,6 +1,8 @@
 "use server";
 
 import { freshenCart, type CartLine } from "@/lib/cart/fresh";
+import { readChoices } from "@/lib/restaurant/choices";
+import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { getProducts, getShopBySlug, isValidSlug } from "@/lib/storefront/data";
 import { MAX_CART_LINES, MAX_QTY_PER_ITEM } from "@/lib/storefront/types";
 
@@ -27,6 +29,14 @@ export async function refreshCartAction(slug: string, raw: unknown): Promise<Ret
       quantity: Math.max(1, Math.min(MAX_QTY_PER_ITEM, Math.round(Number(l.quantity) || 1))),
       maxQuantity: Math.max(0, Math.min(MAX_QTY_PER_ITEM, Math.round(Number(l.maxQuantity) || 0))),
       imageUrl: typeof l.imageUrl === "string" ? l.imageUrl.slice(0, 500) : null,
+      choices: readChoices(l.choices),
+      choiceLines: Array.isArray(l.choiceLines) ? l.choiceLines.filter((x): x is string => typeof x === "string").slice(0, 20).map((x) => x.slice(0, 200)) : undefined,
     }));
-  return freshenCart(lines, await getProducts(shop.id), shop.maxPieces);
+  const [products, menu] = await Promise.all([getProducts(shop.id), getStoreMenu(shop.id)]);
+  return freshenCart(lines, products, shop.maxPieces, menu, requestNow());
+}
+
+/** "Now" for this request. */
+function requestNow(): number {
+  return Date.now();
 }

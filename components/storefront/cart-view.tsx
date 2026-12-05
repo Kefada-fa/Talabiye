@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCart } from "@/lib/cart/cart";
+import { keyOf, useCart } from "@/lib/cart/cart";
 import { formatPrice, sumMoney } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { checkoutBlock } from "@/lib/storefront/ordering";
@@ -10,6 +10,7 @@ import { ProductImage } from "./product-image";
 import { QuantityPicker } from "./quantity-picker";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { CartChanges, useFreshCart } from "./fresh-cart";
+import { ChoiceLines } from "./choice-lines";
 
 /**
  * The cart page: items, quantities and subtotal. The delivery fee depends
@@ -46,13 +47,14 @@ export function CartView({ slug, shop }: { slug: string; shop: StoreShop }) {
       <CartChanges changes={fresh.changes} onDismiss={fresh.dismiss} />
       <ul className="divide-y divide-sf-border rounded-2xl border border-sf-border bg-sf-surface">
         {items.map((item) => (
-          <li key={`${item.productId}:${item.variantId ?? ""}`} className="flex gap-3 p-3">
+          <li key={keyOf(item)} className="flex gap-3 p-3">
             <ProductImage src={item.imageUrl} alt={item.name} className="h-20 w-20 shrink-0 rounded-xl" />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-sf-text">{item.name}</p>
                   {item.optionText && <p className="text-sm text-sf-muted">{item.optionText}</p>}
+                  <ChoiceLines lines={item.choiceLines} />
                 </div>
                 <div className="shrink-0 text-end">
                   <p className="font-medium tabular-nums">{formatPrice(item.unitPrice * item.quantity)}</p>
@@ -68,11 +70,11 @@ export function CartView({ slug, shop }: { slug: string; shop: StoreShop }) {
                   size="sm"
                   value={item.quantity}
                   max={item.maxQuantity}
-                  onChange={(n) => setQuantity(item.productId, item.variantId, n)}
+                  onChange={(n) => setQuantity(keyOf(item), n)}
                 />
                 <button
                   type="button"
-                  onClick={() => remove(item.productId, item.variantId)}
+                  onClick={() => remove(keyOf(item))}
                   className="text-sm text-sf-muted underline underline-offset-4 hover:text-sf-text"
                 >
                   {t.cart.remove}

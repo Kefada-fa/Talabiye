@@ -6,6 +6,9 @@
  */
 import { listPrice, maxQuantity, optionText, unitPrice } from "../storefront/pricing";
 import type { StoreProduct } from "../storefront/types";
+import { choiceProblems, choicesTotal, groupsFor, hasChoices, missingDealSteps, type LineChoices, type StoreMenu } from "../restaurant/choices";
+import { canPickInDeal } from "../restaurant/dish";
+import { soldOutNow } from "../restaurant/menu";
 
 export type CartLine = {
   productId: string;
@@ -17,6 +20,8 @@ export type CartLine = {
   quantity: number;
   maxQuantity: number;
   imageUrl: string | null;
+  choices?: LineChoices | null;
+  choiceLines?: string[];
 };
 
 export type CartChange =
@@ -25,7 +30,13 @@ export type CartChange =
   | { kind: "gone"; productId: string; variantId: string | null; name: string };
 
 /** The refreshed lines + what changed (for the notice). */
-export function freshenCart(lines: CartLine[], products: StoreProduct[], maxPieces?: number | null): { lines: CartLine[]; changes: CartChange[] } {
+export function freshenCart(
+  lines: CartLine[],
+  products: StoreProduct[],
+  maxPieces?: number | null,
+  menu: StoreMenu | null = null,
+  now: number = Date.now(),
+): { lines: CartLine[]; changes: CartChange[] } {
   const byId = new Map(products.map((p) => [p.id, p]));
   const out: CartLine[] = [];
   const changes: CartChange[] = [];
@@ -37,12 +48,20 @@ export function freshenCart(lines: CartLine[], products: StoreProduct[], maxPiec
       changes.push({ kind: "gone", productId: line.productId, variantId: line.variantId, name: line.name });
       continue;
     }
+    // Restaurant: sold out today, a choice that's gone / sold out, a meal deal that changed.
+    const groups = groupsFor(p.id, menu);
+    const steps = p.kind === "deal" ? (menu?.settings.dealsOn ? (menu.deals[p.id] ?? []) : []) : [];
+    const c = hasChoices(line.choices) ? line.choices : null;
+    const choicesBroken =
+      (c ? choiceProblems(groups, c, now).length > 0 : groups.some((g) => g.required)) ||
+      (p.kind === "deal" && (steps.length < 2 || missingDealSteps(steps, c?.deal ?? [], (id) => canPickInDeal(byId.get(id), now)).length > 0));
     const max = maxQuantity(p, variant, maxPieces);
-    if (max <= 0) {
+    if (max <= 0 || soldOutNow(p.soldOutUntil, now) || choicesBroken) {
       changes.push({ kind: "gone", productId: line.productId, variantId: line.variantId, name: line.name });
       continue;
     }
-    const price = unitPrice(p, variant);
+    const extra = choicesTotal(groups, steps, c);
+    const price = Math.round((unitPrice(p, variant) + extra) * 100) / 100;
     if (Math.round(price * 100) !== Math.round(line.unitPrice * 100)) {
       changes.push({ kind: "price", productId: line.productId, variantId: line.variantId, name: line.name, oldPrice: line.unitPrice, newPrice: price });
     }
@@ -56,7 +75,7 @@ export function freshenCart(lines: CartLine[], products: StoreProduct[], maxPiec
       name: p.name,
       optionText: optionText(p, variant) ?? line.optionText,
       unitPrice: price,
-      listPrice: listPrice(p, variant),
+      listPrice: Math.round((listPrice(p, variant) + extra) * 100) / 100,
       quantity,
       maxQuantity: max,
       imageUrl: p.photos[0] ?? line.imageUrl,

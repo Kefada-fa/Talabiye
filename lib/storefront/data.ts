@@ -16,6 +16,7 @@ import { mediaUrl, photoUrl, shopAssetUrl } from "./photos";
 import { readFocus } from "./section-types";
 import { readSizeGuide, type SizeGuide } from "./size-guide";
 import { readLinkBio } from "./link-bio";
+import { isDishBadge } from "@/lib/restaurant/menu";
 import type {
   DeliveryArea,
   StoreOptionType,
@@ -134,6 +135,7 @@ const PRODUCT_COLUMNS =
   "id, name, description, price, sale_price, sale_ends_at, image_url, option_label, stock, code, brand, weight, " +
   "expiry_date, created_at, new_mode, collection, categories, translations, details, in_the_box, badge_type, badge_text, " +
   "related_mode, related_ids, size_guide, video_kind, video_path, video_url, video_poster, video_position, " +
+  "kind, sort_order, leave_out, kitchen_note_on, dish_badges, spicy, calories, serves, sold_out_until, avail_from, avail_to, avail_mode, goes_with, " +
   "product_option_types (id, name, position, product_option_values (id, value, position, created_at, swatch, photo_id)), " +
   "product_variants (id, label, stock, price_override, sort_order, created_at, value1_id, value2_id), " +
   "product_photos (id, storage_path, position, created_at, focus_x, focus_y, zoom)";
@@ -169,6 +171,19 @@ type ProductRow = {
   video_url: string | null;
   video_poster: string | null;
   video_position: number | null;
+  kind: string | null;
+  sort_order: number | null;
+  leave_out: unknown;
+  kitchen_note_on: boolean | null;
+  dish_badges: string[] | null;
+  spicy: number | null;
+  calories: number | null;
+  serves: number | null;
+  sold_out_until: string | null;
+  avail_from: string | null;
+  avail_to: string | null;
+  avail_mode: string | null;
+  goes_with: string[] | null;
   product_option_types: {
     id: string;
     name: string;
@@ -296,6 +311,20 @@ function toProduct(row: ProductRow): StoreProduct {
     },
     video: readVideo(row),
     sizeGuide: readSizeGuide(row.size_guide),
+    kind: row.kind === "deal" ? "deal" : "item",
+    sortOrder: Number(row.sort_order ?? 0),
+    leaveOut: Array.isArray(row.leave_out) ? (row.leave_out as Localized[]).filter((x) => x && typeof x === "object") : [],
+    kitchenNoteOn: row.kitchen_note_on === true,
+    dishBadges: (row.dish_badges ?? []).filter(isDishBadge),
+    spicy: Math.max(0, Math.min(3, Number(row.spicy ?? 0))),
+    calories: row.calories ?? null,
+    serves: row.serves ?? null,
+    soldOutUntil: row.sold_out_until ?? null,
+    avail:
+      row.avail_from && row.avail_to
+        ? { from: row.avail_from.slice(0, 5), to: row.avail_to.slice(0, 5), mode: row.avail_mode === "show" ? "show" : "hide" }
+        : null,
+    goesWith: row.goes_with ?? [],
   };
 }
 

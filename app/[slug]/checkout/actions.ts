@@ -59,6 +59,8 @@ function parseCart(raw: FormDataEntryValue | null): OrderItemInput[] | null {
       const variantId = e?.variantId ?? null;
       const quantity = e?.quantity;
       if (typeof productId !== "string" || !UUID_RE.test(productId)) return null;
+      // Lines with restaurant picks can't be ordered yet (place_order learns them in Part C).
+      if (e?.choices) return null;
       if (variantId !== null && (typeof variantId !== "string" || !UUID_RE.test(variantId))) return null;
       if (!Number.isInteger(quantity) || (quantity as number) < 1 || (quantity as number) > MAX_QTY_PER_ITEM) return null;
       const price = e?.unitPrice;

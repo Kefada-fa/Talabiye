@@ -8,6 +8,7 @@ import type { ShopTypeId } from "@/lib/storefront/shopTypes";
 import type { FilterDef } from "@/lib/storefront/filters";
 import type { Hours } from "@/lib/storefront/hours";
 import type { ThemeSettings } from "@/lib/storefront/theme-settings";
+import type { AvailHours, DishBadge } from "@/lib/restaurant/menu";
 
 // Shapes of the public catalog data used by the storefront.
 // Safe to import from both server and client code.
@@ -132,6 +133,18 @@ export type StoreProduct = {
   related: { mode: "none" | "collection" | "picked"; ids: string[] };
   sizeGuide: SizeGuide | null; // the item's own (else its collection's: getCollectionGuides)
   video: StoreVideo | null;
+  // Restaurant mode (10b): empty / defaults on other shops
+  kind: "item" | "deal"; // a meal deal: steps in StoreMenu.deals
+  sortOrder: number; // the Menu page order
+  leaveOut: Localized[]; // free removals ("No onions")
+  kitchenNoteOn: boolean;
+  dishBadges: DishBadge[];
+  spicy: number; // 0–3
+  calories: number | null;
+  serves: number | null;
+  soldOutUntil: string | null; // "sold out today" (back at the next opening)
+  avail: AvailHours; // e.g. breakfast 07:00–11:00
+  goesWith: string[]; // "Goes well with" item ids
 };
 
 /** An item video: an uploaded file, or an Instagram / TikTok / YouTube link. */

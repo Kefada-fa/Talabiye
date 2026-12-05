@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { visibleDishes } from "@/lib/restaurant/dish";
+import { cardDish } from "@/lib/restaurant/dish-view";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -26,11 +29,19 @@ export default function ItemsPage({ params }: PageProps<"/[slug]/items">) {
   );
 }
 
+/** "Now" for this request (sold out today, available hours). */
+function requestNow(): number {
+  return Date.now();
+}
+
 async function Items({ params }: { params: PageProps<"/[slug]/items">["params"] }) {
   const view = await getShopView((await params).slug);
   if (!view) notFound();
   const { shop, theme, reader } = view;
-  const [products, reviews] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id)]);
+  const [allProducts, reviews, menu] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id), getStoreMenu(shop.id)]);
+  const now = requestNow();
+  const products = visibleDishes(allProducts, menu, now);
+  const byId = new Map(allProducts.map((p) => [p.id, p]));
   // Title and "items per load" come from the "All items" card in Page sections.
   const section = readSections(shop.sections, themeOf(theme).defaultSections).find((s) => s.type === "all_items");
   const content = section?.type === "all_items" ? section.content : null;
@@ -44,6 +55,7 @@ async function Items({ params }: { params: PageProps<"/[slug]/items">["params"] 
     maxPieces: shop.maxPieces,
     lbpRate: shop.lbpRate,
     rating: rating.get(id),
+    dish: cardDish(byId.get(id)!, allProducts, menu, now),
   });
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 pb-24 pt-4">

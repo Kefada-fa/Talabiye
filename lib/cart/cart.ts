@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { sumMoney } from "@/lib/format";
 import { MAX_CART_LINES, MAX_QTY_PER_ITEM } from "@/lib/storefront/types";
+import { lineKey, readChoices, type LineChoices } from "@/lib/restaurant/choices";
 
 /**
  * Shopping cart, saved in the browser (localStorage), one cart per shop.
@@ -25,7 +26,14 @@ export type CartItem = {
   quantity: number;
   maxQuantity: number; // 1–20, lower if stock was low when added
   imageUrl: string | null;
+  /** Restaurant picks (add-ons, removals, note, meal deal); unitPrice includes them. */
+  choices?: LineChoices | null;
+  /** How the picks read ("Bread: Saj", "No onions"), in the customer's language. */
+  choiceLines?: string[];
 };
+
+/** A line's identity (the same dish with other choices is another line). */
+export const keyOf = (i: Pick<CartItem, "productId" | "variantId" | "choices">) => lineKey(i.productId, i.variantId, i.choices);
 
 const STORAGE_PREFIX = "cart:v1:";
 const EMPTY: CartItem[] = [];
@@ -88,6 +96,10 @@ function parse(raw: string | null): CartItem[] {
         unitPrice: item.unitPrice,
         listPrice: typeof item.listPrice === "number" ? item.listPrice : item.unitPrice,
         imageUrl: item.imageUrl ?? null,
+        choices: readChoices(item.choices),
+        choiceLines: Array.isArray(item.choiceLines)
+          ? item.choiceLines.filter((x): x is string => typeof x === "string").slice(0, 20).map((x) => x.slice(0, 200))
+          : undefined,
         maxQuantity: Math.max(1, Math.min(MAX_QTY_PER_ITEM, item.maxQuantity)),
         quantity: Math.max(1, Math.min(MAX_QTY_PER_ITEM, item.maxQuantity, item.quantity)),
       };
@@ -125,8 +137,9 @@ function subscribe(listener: () => void) {
   };
 }
 
-const sameLine = (a: CartItem, productId: string, variantId: string | null) =>
-  a.productId === productId && a.variantId === variantId;
+/** A line WITHOUT choices for this item + option (what place_order reports on). */
+const plainLine = (a: CartItem, productId: string, variantId: string | null) =>
+  !a.choices && a.productId === productId && a.variantId === variantId;
 
 /** Cart for one shop. `hydrated` is false during the first server render. */
 export function useCart(slug: string) {
@@ -145,16 +158,13 @@ export function useCart(slug: string) {
   const add = useCallback(
     (item: Omit<CartItem, "quantity">, quantity: number): boolean => {
       const current = getItems(slug);
-      const existing = current.find((i) => sameLine(i, item.productId, item.variantId));
+      const key = keyOf(item);
+      const existing = current.find((i) => keyOf(i) === key);
       if (existing) {
         const newQty = Math.min(existing.quantity + quantity, item.maxQuantity, MAX_QTY_PER_ITEM);
         setItems(
           slug,
-          current.map((i) =>
-            sameLine(i, item.productId, item.variantId)
-              ? { ...item, quantity: Math.max(1, newQty) }
-              : i,
-          ),
+          current.map((i) => (keyOf(i) === key ? { ...item, quantity: Math.max(1, newQty) } : i)),
         );
         return true;
       }
@@ -167,13 +177,11 @@ export function useCart(slug: string) {
   );
 
   const setQuantity = useCallback(
-    (productId: string, variantId: string | null, quantity: number) => {
+    (key: string, quantity: number) => {
       setItems(
         slug,
         getItems(slug).map((i) =>
-          sameLine(i, productId, variantId)
-            ? { ...i, quantity: Math.max(1, Math.min(quantity, i.maxQuantity, MAX_QTY_PER_ITEM)) }
-            : i,
+          keyOf(i) === key ? { ...i, quantity: Math.max(1, Math.min(quantity, i.maxQuantity, MAX_QTY_PER_ITEM)) } : i,
         ),
       );
     },
@@ -181,10 +189,10 @@ export function useCart(slug: string) {
   );
 
   const remove = useCallback(
-    (productId: string, variantId: string | null) => {
+    (key: string) => {
       setItems(
         slug,
-        getItems(slug).filter((i) => !sameLine(i, productId, variantId)),
+        getItems(slug).filter((i) => keyOf(i) !== key),
       );
     },
     [slug],
@@ -200,7 +208,7 @@ export function useCart(slug: string) {
     (problems: { productId: string; variantId: string | null; available: number }[]) => {
       const next: CartItem[] = [];
       for (const item of getItems(slug)) {
-        const p = problems.find((x) => sameLine(item, x.productId, x.variantId));
+        const p = problems.find((x) => plainLine(item, x.productId, x.variantId));
         if (!p) {
           next.push(item);
         } else if (p.available > 0) {
@@ -227,7 +235,7 @@ export function useCart(slug: string) {
       setItems(
         slug,
         getItems(slug).map((item) => {
-          const c = changes.find((x) => sameLine(item, x.productId, x.variantId));
+          const c = changes.find((x) => plainLine(item, x.productId, x.variantId));
           return c ? { ...item, unitPrice: c.newPrice, listPrice: c.listPrice } : item;
         }),
       );

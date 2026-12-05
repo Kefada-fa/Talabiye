@@ -16,6 +16,14 @@ import { ProductView } from "@/components/storefront/product-view";
 import { SaleEndsNotice } from "@/components/storefront/sale-ends";
 import { shopHref, shopUrl } from "@/lib/storefront/shop-url";
 import { formatPrice } from "@/lib/format";
+import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { cardDish, dishData } from "@/lib/restaurant/dish-view";
+import { visibleDishes } from "@/lib/restaurant/dish";
+
+/** "Now" for this request (sold out today, available hours). */
+function requestNow(): number {
+  return Date.now();
+}
 
 type Props = PageProps<"/[slug]/p/[productId]">;
 
@@ -66,7 +74,11 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
   const { shop, theme, reader } = view;
   const product = await getProduct(shop.id, productId);
   if (!product) notFound();
-  const [all, reviews, guides] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id), getCollectionGuides(shop.id)]);
+  const [all, reviews, guides, menu] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id), getCollectionGuides(shop.id), getStoreMenu(shop.id)]);
+  const now = requestNow();
+  const dish = dishData(product, all, menu, reader, now, shop.maxPieces);
+  // A meal deal that isn't complete (or deals are off) / an item outside its hidden hours: not shown.
+  if (dish?.state === "hidden") notFound();
   // Size guide: the item's own, else its collection's — next to the option it names.
   const guide = guideFor(product.sizeGuide, product.collection, guides);
   const sizeGuide = guide
@@ -81,8 +93,8 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
   const name = productText(product, "name", reader);
   const rating = ratings(reviews);
   const mine = reviews.filter((r) => r.productId === product.id);
-  const related = relatedProducts(product, all);
-  const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, maxPieces: shop.maxPieces, lbpRate: shop.lbpRate, rating: rating.get(p.id) });
+  const related = relatedProducts(product, visibleDishes(all, menu, now));
+  const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, maxPieces: shop.maxPieces, lbpRate: shop.lbpRate, rating: rating.get(p.id), dish: cardDish(p, all, menu, now) });
   const skin = SKINS[theme];
 
   return (
@@ -103,6 +115,8 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
         lbpRate={shop.lbpRate}
         currency={view.currency}
         rating={rating.get(product.id) ?? null}
+        reader={reader}
+        dish={dish}
       >
         {product.salePrice !== null && product.saleEndsAt && <SaleEndsNotice endsAt={product.saleEndsAt} />}
         <ProductInfo product={product} reader={reader} theme={theme} showDescription={shop.descriptionOn} />

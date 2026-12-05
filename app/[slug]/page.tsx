@@ -17,6 +17,9 @@ import { SectionTitle, WaveDivider, type CardData } from "@/components/storefron
 import { ContactButtons, RenderSection, type PageCtx } from "@/components/storefront/sections";
 import { SectionHighlighter } from "@/components/storefront/section-highlighter";
 import { shopUrl } from "@/lib/storefront/shop-url";
+import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { visibleDishes } from "@/lib/restaurant/dish";
+import { cardDish } from "@/lib/restaurant/dish-view";
 
 export async function generateMetadata({ params }: PageProps<"/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -85,15 +88,19 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
   const { shop, theme, reader } = view;
   const skin = SKINS[theme];
 
-  const [products, reviews, bestIds, areas] = await Promise.all([
+  const [allProducts, reviews, bestIds, areas, menu] = await Promise.all([
     getProducts(shop.id),
     getShopReviews(shop.id),
     getBestSellerIds(shop.id),
     getDeliveryAreas(shop),
+    getStoreMenu(shop.id),
   ]);
+  const now = requestNow();
+  // Restaurant: dishes outside their hidden hours / incomplete meal deals don't show.
+  const products = visibleDishes(allProducts, menu, now);
 
   // Only COMPLETE sections show — the same rules as the editor's chips.
-  const status = storeStatusContext(shop, products, reviews, areas, requestNow());
+  const status = storeStatusContext(shop, products, reviews, areas, now);
   // About / Contact / Footer links are never drawn here: About and Contact
   // are their own pages, linked from the footer (always last).
   const sections = readSections(shop.sections, themeOf(theme).defaultSections).filter(
@@ -112,6 +119,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
     maxPieces: shop.maxPieces,
     lbpRate: shop.lbpRate,
     rating: rating.get(p.id),
+    dish: cardDish(p, allProducts, menu, now),
   });
   const ctx: PageCtx = { shop, theme, reader, products, bestIds, reviews, areas, card };
   const delivery = deliverySummary(shop, areas);

@@ -83,7 +83,7 @@ export function CheckoutForm({
   // Ids + quantities + the price the customer SEES. The database looks up
   // the real prices and refuses the order if one of them changed.
   const cartPayload = JSON.stringify(
-    items.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity, unitPrice: i.unitPrice })),
+    items.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity, unitPrice: i.unitPrice, ...(i.choices ? { choices: true } : {}) })),
   );
 
   function validate(e: React.FormEvent<HTMLFormElement>) {
@@ -113,7 +113,8 @@ export function CheckoutForm({
   const stockProblems = state.stockProblems ?? [];
   const priceChanges = state.priceChanges ?? [];
   // Closed shop or below the minimum: no "Place order" (the database checks too).
-  const blocked = checkoutBlock(shop, subtotal);
+  // Restaurant picks are ordered from Part C on (place_order checks them).
+  const blocked = items.some((i) => i.choices) ? t.checkout.choicesSoon : checkoutBlock(shop, subtotal);
   const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
   const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
 
