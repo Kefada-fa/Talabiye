@@ -5,13 +5,23 @@ import { useState } from "react";
 import { fill, t } from "@/lib/i18n";
 import { saveRestaurantSettingsAction } from "@/app/dashboard/restaurant-actions";
 import {
-  applyPreset, CART_UPSELL_MAX, FOOD_TYPES, isFoodType, PLUS_FEATURES, PREP_MAX, restaurantProblems, SLOT_MAX_ORDERS, SLOT_MINUTES,
-  type FoodType, type RestaurantForm,
+  applyPreset,
+  CART_UPSELL_MAX,
+  FOOD_TYPES,
+  isFoodType,
+  PLUS_FEATURES,
+  PREP_MAX,
+  restaurantProblems,
+  SLOT_MAX_ORDERS,
+  SLOT_MINUTES,
+  type FoodType,
+  type RestaurantForm,
 } from "@/lib/restaurant/settings";
 import type { RestaurantData } from "@/lib/restaurant/data";
 import { SHOP_TYPES } from "@/lib/storefront/shopTypes";
 import { Choice, inputClass, Note, SectionCard, secondaryButton, Toggle, useReadOnly, useSection } from "@/components/backoffice/settings/kit";
 import { SETTINGS_BASE } from "@/lib/settings/sections";
+import { TabBar, TabPanel, useTabState } from "@/components/backoffice/tabs";
 
 const r = t.backoffice.restaurant;
 const sw = r.sw;
@@ -38,10 +48,11 @@ function Plus({ ids }: { ids: readonly (keyof typeof r.plus)[] }) {
   );
 }
 
+/** A small heading inside a tab that holds two groups. */
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="flex flex-col gap-4 rounded-xl border border-bo-border p-4">
-      <legend className="px-1 font-bo-heading text-lg font-semibold">{title}</legend>
+    <fieldset className="flex flex-col gap-4">
+      <legend className="mb-1 font-bo-heading text-lg font-semibold">{title}</legend>
       {children}
     </fieldset>
   );
@@ -68,6 +79,13 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
     return out;
   };
 
+  const tabs = [
+    { id: "menu", label: r.groups.menu },
+    { id: "ordering", label: r.groups.ordering, error: !!(sec.errors.prep || sec.errors.slotMaxOrders) },
+    { id: "dine", label: r.groups.dineInKitchen },
+    { id: "marketing", label: r.groups.marketing, error: !!sec.errors.cartUpsell },
+  ];
+  const [tab, setTab] = useTabState(tabs);
   return (
     <SectionCard
       id="restaurant"
@@ -78,52 +96,65 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
       error={sec.error}
       savedAt={sec.savedAt}
       onSave={() => sec.save(saveRestaurantSettingsAction, errorsFor)}
+      tabBar={<TabBar idBase="rest" label={r.groups.tabsLabel} tabs={tabs} active={tab} onChange={setTab} />}
+      head={
+        <>
+          <Toggle label={r.master} hint={r.masterHint} checked={v.restaurantOn} onChange={(x) => sec.update("restaurantOn", x)} />
+
+          {/* Preset for food shops */}
+          {!readOnly && (
+            <div className="flex flex-col gap-2 rounded-xl bg-bo-page p-4">
+              <p className="text-sm font-semibold">{r.preset}</p>
+              <p className="text-sm text-bo-muted">{r.presetHint}</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1 text-sm font-semibold">
+                  {r.presetPick}
+                  <select value={presetType} onChange={(e) => setPresetType(e.target.value as FoodType)} className={`${inputClass} w-auto`}>
+                    {FOOD_TYPES.map((x) => (
+                      <option key={x} value={x}>
+                        {SHOP_TYPES[x].label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => {
+                    sec.setValue(applyPreset(v, presetType));
+                    setPresetDone(true);
+                  }}
+                >
+                  {fill(r.presetApply, { type: SHOP_TYPES[presetType].label })}
+                </button>
+              </div>
+              {presetDone && (
+                <p role="status" className="text-sm font-semibold text-bo-accent">
+                  {r.presetDone}
+                </p>
+              )}
+            </div>
+          )}
+        </>
+      }
     >
-      <Toggle label={r.master} hint={r.masterHint} checked={v.restaurantOn} onChange={(x) => sec.update("restaurantOn", x)} />
-
-      {/* Preset for food shops */}
-      {!readOnly && (
-        <div className="flex flex-col gap-2 rounded-xl bg-bo-page p-4">
-          <p className="text-sm font-semibold">{r.preset}</p>
-          <p className="text-sm text-bo-muted">{r.presetHint}</p>
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-sm font-semibold">
-              {r.presetPick}
-              <select value={presetType} onChange={(e) => setPresetType(e.target.value as FoodType)} className={`${inputClass} w-auto`}>
-                {FOOD_TYPES.map((x) => (
-                  <option key={x} value={x}>{SHOP_TYPES[x].label}</option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => {
-                sec.setValue(applyPreset(v, presetType));
-                setPresetDone(true);
-              }}
-            >
-              {fill(r.presetApply, { type: SHOP_TYPES[presetType].label })}
-            </button>
-          </div>
-          {presetDone && <p role="status" className="text-sm font-semibold text-bo-accent">{r.presetDone}</p>}
-        </div>
-      )}
-
-      <Group title={r.groups.menu}>
+      <TabPanel idBase="rest" active={tab} id="menu">
         <Toggle label={sw.addons} hint={sw.addonsHint} checked={v.addonsOn} onChange={(x) => sec.update("addonsOn", x)} />
         <Toggle label={sw.badges} hint={sw.badgesHint} checked={v.badgesOn} onChange={(x) => sec.update("badgesOn", x)} />
         <Toggle label={sw.deals} hint={sw.dealsHint} checked={v.dealsOn} onChange={(x) => sec.update("dealsOn", x)} />
         <Plus ids={PLUS_FEATURES.menu} />
-      </Group>
+      </TabPanel>
 
-      <Group title={r.groups.ordering}>
+      <TabPanel idBase="rest" active={tab} id="ordering">
         <Toggle label={sw.hoursOrdering} hint={sw.hoursOrderingHint} checked={v.hoursOrderingOn} onChange={(x) => sec.update("hoursOrderingOn", x)} />
         {v.hoursOrderingOn && (
           <Choice
             label={sw.closedMode}
             value={v.closedMode}
-            options={[{ value: "later", label: sw.closedLater }, { value: "none", label: sw.closedNone }]}
+            options={[
+              { value: "later", label: sw.closedLater },
+              { value: "none", label: sw.closedNone },
+            ]}
             onChange={(x) => sec.update("closedMode", x)}
           />
         )}
@@ -132,9 +163,15 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
           <div className="flex flex-col gap-3 ps-1">
             <label className="flex flex-col gap-1 text-sm font-semibold">
               {sw.slotMinutes}
-              <select value={v.slotMinutes} onChange={(e) => sec.update("slotMinutes", Number(e.target.value) as RestaurantForm["slotMinutes"])} className={`${inputClass} w-auto`}>
+              <select
+                value={v.slotMinutes}
+                onChange={(e) => sec.update("slotMinutes", Number(e.target.value) as RestaurantForm["slotMinutes"])}
+                className={`${inputClass} w-auto`}
+              >
                 {SLOT_MINUTES.map((n) => (
-                  <option key={n} value={n}>{fill(sw.slotOption, { n })}</option>
+                  <option key={n} value={n}>
+                    {fill(sw.slotOption, { n })}
+                  </option>
                 ))}
               </select>
             </label>
@@ -150,7 +187,9 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
                 aria-describedby="slot-max-hint"
                 className={`${inputClass} w-32`}
               />
-              <span id="slot-max-hint" className="text-sm font-normal text-bo-muted">{sw.slotMaxHint}</span>
+              <span id="slot-max-hint" className="text-sm font-normal text-bo-muted">
+                {sw.slotMaxHint}
+              </span>
               {sec.errors.slotMaxOrders && <span className="text-sm font-medium text-status-refused-fg">{sec.errors.slotMaxOrders}</span>}
             </label>
             <Note>{fill(sw.daysAhead, { n: data.shop.dayMaxAhead })}</Note>
@@ -162,33 +201,55 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-sm font-semibold">
               {sw.prepMin}
-              <input type="number" inputMode="numeric" min={1} max={PREP_MAX} value={numText(v.prepMin)} onChange={(e) => sec.update("prepMin", numOrNull(e.target.value))} className={`${inputClass} w-24`} />
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={PREP_MAX}
+                value={numText(v.prepMin)}
+                onChange={(e) => sec.update("prepMin", numOrNull(e.target.value))}
+                className={`${inputClass} w-24`}
+              />
             </label>
-            <span aria-hidden className="pb-3">–</span>
+            <span aria-hidden className="pb-3">
+              –
+            </span>
             <label className="flex flex-col gap-1 text-sm font-semibold">
               {sw.prepMax}
-              <input type="number" inputMode="numeric" min={1} max={PREP_MAX} value={numText(v.prepMax)} onChange={(e) => sec.update("prepMax", numOrNull(e.target.value))} className={`${inputClass} w-24`} />
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={PREP_MAX}
+                value={numText(v.prepMax)}
+                onChange={(e) => sec.update("prepMax", numOrNull(e.target.value))}
+                className={`${inputClass} w-24`}
+              />
             </label>
           </div>
           {sec.errors.prep && <p className="text-sm font-medium text-status-refused-fg">{sec.errors.prep}</p>}
         </fieldset>
         <Note>
           {sw.orderTypes}{" "}
-          <Link href={`${SETTINGS_BASE}/delivery`} className="font-semibold text-bo-accent underline">{sw.orderTypesLink}</Link>
+          <Link href={`${SETTINGS_BASE}/delivery`} className="font-semibold text-bo-accent underline">
+            {sw.orderTypesLink}
+          </Link>
         </Note>
         <Plus ids={PLUS_FEATURES.ordering} />
-      </Group>
+      </TabPanel>
 
-      <Group title={r.groups.dineIn}>
-        <Toggle label={sw.dineIn} hint={sw.dineInHint} checked={v.dineInOn} onChange={(x) => sec.update("dineInOn", x)} />
-        <Plus ids={PLUS_FEATURES.dineIn} />
-      </Group>
+      <TabPanel idBase="rest" active={tab} id="dine">
+        <Group title={r.groups.dineIn}>
+          <Toggle label={sw.dineIn} hint={sw.dineInHint} checked={v.dineInOn} onChange={(x) => sec.update("dineInOn", x)} />
+          <Plus ids={PLUS_FEATURES.dineIn} />
+        </Group>
 
-      <Group title={r.groups.kitchen}>
-        <Toggle label={sw.kitchenSound} hint={sw.kitchenSoundHint} checked={v.kitchenSoundOn} onChange={(x) => sec.update("kitchenSoundOn", x)} />
-      </Group>
+        <Group title={r.groups.kitchen}>
+          <Toggle label={sw.kitchenSound} hint={sw.kitchenSoundHint} checked={v.kitchenSoundOn} onChange={(x) => sec.update("kitchenSoundOn", x)} />
+        </Group>
+      </TabPanel>
 
-      <Group title={r.groups.marketing}>
+      <TabPanel idBase="rest" active={tab} id="marketing">
         <Toggle label={sw.upsells} hint={sw.upsellsHint} checked={v.upsellsOn} onChange={(x) => sec.update("upsellsOn", x)} />
         {v.upsellsOn && (
           <div className="flex flex-col gap-2">
@@ -202,7 +263,12 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
                     type="button"
                     aria-label={fill(sw.remove, { name: nameOf(id) })}
                     className="flex h-11 w-11 items-center justify-center rounded-full text-bo-muted hover:bg-bo-page"
-                    onClick={() => sec.update("cartUpsell", v.cartUpsell.filter((x) => x !== id))}
+                    onClick={() =>
+                      sec.update(
+                        "cartUpsell",
+                        v.cartUpsell.filter((x) => x !== id),
+                      )
+                    }
                   >
                     ✕
                   </button>
@@ -217,9 +283,13 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
                 className={`${inputClass} w-auto max-w-full`}
               >
                 <option value="">{sw.cartUpsellAdd}</option>
-                {items.filter((p) => !v.cartUpsell.includes(p.id)).map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
+                {items
+                  .filter((p) => !v.cartUpsell.includes(p.id))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
               </select>
             ) : (
               <p className="text-sm text-bo-muted">{sw.cartUpsellFull}</p>
@@ -228,7 +298,7 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
         )}
         <Note>{sw.specials}</Note>
         <Plus ids={PLUS_FEATURES.marketing} />
-      </Group>
+      </TabPanel>
     </SectionCard>
   );
 }

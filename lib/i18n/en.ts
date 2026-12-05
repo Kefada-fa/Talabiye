@@ -461,6 +461,8 @@ export const en = {
         dineIn: "Dine-in",
         kitchen: "Kitchen",
         marketing: "Trust & marketing",
+        dineInKitchen: "Dine-in & kitchen",
+        tabsLabel: "Restaurant settings",
       },
       sw: {
         addons: "Add-on groups",
@@ -835,6 +837,14 @@ export const en = {
         noOptions: "Stock",
         saved: "Saved ✓",
         hint: "Changes are saved right away.",
+      },
+
+      tabs: {
+        label: "Item sections",
+        item: "Item",
+        menu: "Menu",
+        deal: "Meal deal",
+        history: "History",
       },
 
       form: {
@@ -1574,6 +1584,12 @@ export const en = {
       },
 
       shopInfo: {
+        tabs: {
+          label: "Shop info sections",
+          about: "About",
+          contact: "Contact & hours",
+          display: "Prices & languages",
+        },
         title: "Shop info",
         intro: "About and Contact texts, the floating WhatsApp button, prices in LBP and languages.",
         about: "About your shop",

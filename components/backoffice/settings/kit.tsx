@@ -139,11 +139,17 @@ export function SectionCard({
   savedAt = 0,
   onSave,
   saveLabel,
+  head,
+  tabBar,
   children,
 }: {
   id: string;
   title: string;
   intro?: string;
+  /** Fields shown above the tabs (e.g. a master switch). */
+  head?: React.ReactNode;
+  /** A `<TabBar>`: drawn OUTSIDE the read-only fieldset so staff can switch tabs. */
+  tabBar?: React.ReactNode;
   dirty?: boolean;
   pending?: boolean;
   error?: string | null;
@@ -177,6 +183,13 @@ export function SectionCard({
           </span>
         )}
       </div>
+
+      {head && (
+        <fieldset disabled={readOnly} className="mb-5 flex min-w-0 flex-col gap-5">
+          {head}
+        </fieldset>
+      )}
+      {tabBar && <div className="mb-5">{tabBar}</div>}
 
       {/* Staff: every input inside is disabled at once. */}
       <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-5">

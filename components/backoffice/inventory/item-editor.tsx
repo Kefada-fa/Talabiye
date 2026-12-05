@@ -73,6 +73,7 @@ export function ItemEditor({
   duplicated,
   flash,
   warning,
+  bare = false,
 }: {
   data: InventoryData;
   item: InvItem | null; // null = new item
@@ -82,6 +83,8 @@ export function ItemEditor({
   duplicated: boolean;
   flash: string | null;
   warning: string | null;
+  /** Inside the item page's tabs: the page draws the back link + title. */
+  bare?: boolean;
 }) {
   const router = useRouter();
   const [form, setFormState] = useState(initial);
@@ -301,11 +304,13 @@ export function ItemEditor({
 
   return (
     <div className="flex flex-col gap-5 pb-24 md:pb-0">
-      <Link href="/dashboard/inventory" className="inline-flex min-h-11 w-fit items-center font-semibold text-bo-accent">
-        ← {f.back}
-      </Link>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-bo-heading text-2xl font-semibold md:text-3xl">{isNew ? f.newTitle : f.editTitle}</h1>
+      {!bare && (
+        <Link href="/dashboard/inventory" className="inline-flex min-h-11 w-fit items-center font-semibold text-bo-accent">
+          ← {f.back}
+        </Link>
+      )}
+      <div className={`flex flex-wrap items-center gap-3 ${bare && !dirty && !flash ? "hidden" : ""}`}>
+        {!bare && <h1 className="font-bo-heading text-2xl font-semibold md:text-3xl">{isNew ? f.newTitle : f.editTitle}</h1>}
         {dirty && <span className="rounded-full bg-bo-attention-bg px-2.5 py-1 text-xs font-semibold text-bo-attention-text">{f.unsaved}</span>}
         {flash && <span role="status" className="rounded-full bg-status-paid-bg px-2.5 py-1 text-xs font-semibold text-status-paid-fg">{flash}</span>}
       </div>

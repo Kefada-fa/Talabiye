@@ -456,6 +456,13 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   PLATFORM's look; shop branding (storefront) stays separate. Reuse
   `StatusChip`, `Card`, `PageTitle`, `ComingSoonCard` (`components/backoffice/`).
   Buttons/links ≥ 44px tall (`min-h-11`), real `<button>`/`<a>`, labels on inputs.
+- **Tabs** for long pages: `components/backoffice/tabs.tsx` (`Tabs`, or
+  `useTabState` + `TabBar` + `TabPanel`; pills that wrap, panels stay mounted
+  so unsaved changes survive, a tab with an error gets a dot and opens by
+  itself). Inside a settings card pass the bar as `SectionCard tabBar=` (outside
+  the read-only fieldset) and the fields above it as `head=`. Used by the item
+  page (Item / Menu or Meal deal / History, `?tab=`), Settings → Restaurant and
+  Shop info.
 - **Auth**: Supabase email + password. `/login`, `/forgot-password`,
   `/reset-password`, `/auth/confirm` (email links), actions in
   `lib/auth/actions.ts`. `proxy.ts` refreshes the session and sends

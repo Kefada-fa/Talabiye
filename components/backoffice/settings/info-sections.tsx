@@ -7,12 +7,13 @@ import { formatPrice } from "@/lib/format";
 import type { ShopSettings } from "@/lib/settings/types";
 import { validateCheckoutOptions, validateShopInfo } from "@/lib/settings/validate";
 import { inputClass, moneyText, Note, SectionCard, TextField, Toggle, useReadOnly, useSection } from "./kit";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatLebanesePhone } from "@/lib/phone";
 import { isDirectionsLink } from "@/lib/storefront/directions";
 import { DAYS, type Day, type Hours } from "@/lib/storefront/hours";
 import { SHOP_TYPE_LIST } from "@/lib/storefront/shopTypes";
 import { ImagePicker, saveImageChoice, type ImageChoice } from "./image-picker";
+import { TabBar, TabPanel, useTabState } from "@/components/backoffice/tabs";
 
 const s = t.backoffice.settings;
 const en = (l: Localized | null | undefined) => l?.en ?? "";
@@ -117,6 +118,20 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
     sec.setValue({ ...v, languages: next, defaultLanguage: next.includes(v.defaultLanguage) ? v.defaultLanguage : (next[0] ?? "en") });
   }
 
+  const has = (...keys: string[]) => Object.keys(e).some((k) => keys.some((x) => k === x || k.startsWith(x + ".")));
+  const tabs = [
+    { id: "about", label: i.tabs.about, error: has("shopType", "aboutText") },
+    { id: "contact", label: i.tabs.contact, error: has("contactText", "addressText", "callNumber", "mapsUrl", "instagram", "facebook", "tiktok", "xHandle", "hours") },
+    { id: "display", label: i.tabs.display, error: has("lbpRate", "languages", "defaultLanguage") },
+  ];
+  // The Profile page links to "#social": open the Contact tab there.
+  const [tab, setTab] = useTabState(tabs);
+  useEffect(() => {
+    if (window.location.hash !== "#social") return;
+    setTab("contact");
+    requestAnimationFrame(() => document.getElementById("social")?.scrollIntoView());
+  }, [setTab]);
+
   return (
     <SectionCard
       id="shop-info"
@@ -126,6 +141,7 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
       error={sec.error}
       savedAt={sec.savedAt}
       dirty={sec.dirty || aboutPhoto.kind !== "keep" || aboutFocusChanged}
+      tabBar={<TabBar idBase="info" label={i.tabs.label} tabs={tabs} active={tab} onChange={setTab} />}
       onSave={() =>
         sec.save(
           async (value) => {
@@ -139,6 +155,7 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
         )
       }
     >
+      <TabPanel idBase="info" active={tab} id="about">
       <div className="flex flex-col gap-1.5">
         <label htmlFor="shop-type" className="text-sm font-semibold">{i.shopType}</label>
         <select id="shop-type" value={v.shopType} onChange={(x) => sec.update("shopType", x.target.value)} className={`${inputClass} max-w-sm`}>
@@ -151,29 +168,6 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
 
       <TextField label={i.about} hint={i.aboutHint} value={en(v.aboutText)} max={2000} multiline rows={5}
         onChange={(x) => sec.update("aboutText", withText(v.aboutText, "en", x))} error={e.aboutText} />
-      <TextField label={i.contact} hint={i.contactHint} value={en(v.contactText)} max={1000} multiline rows={3}
-        onChange={(x) => sec.update("contactText", withText(v.contactText, "en", x))} error={e.contactText} />
-      <TextField label={i.address} hint={i.addressHint} value={en(v.addressText)} max={300} multiline rows={2}
-        onChange={(x) => sec.update("addressText", withText(v.addressText, "en", x))} error={e.addressText} />
-
-      <div className="grid gap-5 md:grid-cols-2">
-        <TextField label={i.callNumber} hint={i.callNumberHint} value={v.callNumber} onChange={(x) => sec.update("callNumber", x)}
-          error={e.callNumber} type="tel" inputMode="tel" placeholder="01 123 456" />
-      </div>
-
-      <fieldset id="social" className="flex scroll-mt-24 flex-col gap-4">
-        <legend className="mb-1 text-base font-semibold">{i.socialTitle}</legend>
-        <p className="text-sm text-bo-muted">{i.socialHint}</p>
-        <div className="grid gap-5 md:grid-cols-2">
-          <TextField label={s.profile.instagram} hint={s.profile.instagramHint} value={v.instagram} onChange={(x) => sec.update("instagram", x)} error={e.instagram} prefix="@" />
-          <TextField label={s.profile.facebook} hint={s.profile.facebookHint} value={v.facebook} onChange={(x) => sec.update("facebook", x)} error={e.facebook} type="url" inputMode="url" placeholder="https://facebook.com/…" />
-          <TextField label={i.tiktok} hint={i.tiktokHint} value={v.tiktok} onChange={(x) => sec.update("tiktok", x)} error={e.tiktok} prefix="@" />
-          <TextField label={i.x} hint={i.xHint} value={v.xHandle} onChange={(x) => sec.update("xHandle", x)} error={e.xHandle} prefix="@" />
-        </div>
-      </fieldset>
-
-      <HoursEditor hours={v.hours} errors={e} onChange={(h) => sec.update("hours", h)} />
-
       <ImagePicker
         kind="about"
         label={i.aboutPhoto}
@@ -189,10 +183,39 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
         readOnly={readOnly}
       />
 
+      </TabPanel>
+
+      <TabPanel idBase="info" active={tab} id="contact">
+      <TextField label={i.contact} hint={i.contactHint} value={en(v.contactText)} max={1000} multiline rows={3}
+        onChange={(x) => sec.update("contactText", withText(v.contactText, "en", x))} error={e.contactText} />
+      <TextField label={i.address} hint={i.addressHint} value={en(v.addressText)} max={300} multiline rows={2}
+        onChange={(x) => sec.update("addressText", withText(v.addressText, "en", x))} error={e.addressText} />
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <TextField label={i.callNumber} hint={i.callNumberHint} value={v.callNumber} onChange={(x) => sec.update("callNumber", x)}
+          error={e.callNumber} type="tel" inputMode="tel" placeholder="01 123 456" />
+      </div>
+
       <TextField label={i.maps} hint={i.mapsHint} value={v.mapsUrl} onChange={(x) => sec.update("mapsUrl", x.trim())} error={e.mapsUrl}
         type="url" inputMode="url" placeholder="https://maps.app.goo.gl/…" />
       {oldMapLink && <Note tone="warning">{i.mapsOld}</Note>}
 
+      <fieldset id="social" className="flex min-w-0 scroll-mt-24 flex-col gap-4">
+        <legend className="mb-1 text-base font-semibold">{i.socialTitle}</legend>
+        <p className="text-sm text-bo-muted">{i.socialHint}</p>
+        <div className="grid gap-5 md:grid-cols-2">
+          <TextField label={s.profile.instagram} hint={s.profile.instagramHint} value={v.instagram} onChange={(x) => sec.update("instagram", x)} error={e.instagram} prefix="@" />
+          <TextField label={s.profile.facebook} hint={s.profile.facebookHint} value={v.facebook} onChange={(x) => sec.update("facebook", x)} error={e.facebook} type="url" inputMode="url" placeholder="https://facebook.com/…" />
+          <TextField label={i.tiktok} hint={i.tiktokHint} value={v.tiktok} onChange={(x) => sec.update("tiktok", x)} error={e.tiktok} prefix="@" />
+          <TextField label={i.x} hint={i.xHint} value={v.xHandle} onChange={(x) => sec.update("xHandle", x)} error={e.xHandle} prefix="@" />
+        </div>
+      </fieldset>
+
+      <HoursEditor hours={v.hours} errors={e} onChange={(h) => sec.update("hours", h)} />
+
+      </TabPanel>
+
+      <TabPanel idBase="info" active={tab} id="display">
       <Toggle label={i.whatsappFloat} hint={i.whatsappFloatHint} checked={v.whatsappFloatOn} onChange={(x) => sec.update("whatsappFloatOn", x)} />
 
       <Toggle label={i.lbpOn} hint={i.lbpHint} checked={v.lbpOn} onChange={(x) => sec.update("lbpOn", x)} />
@@ -208,7 +231,7 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
         </div>
       )}
 
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-sm font-semibold">{i.languages}</legend>
         <div className="flex flex-wrap gap-2">
           {(["en", "ar", "fr"] as const).map((lang) => (
@@ -233,6 +256,7 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
           {e.defaultLanguage && <p className="text-sm font-medium text-status-refused-fg">{e.defaultLanguage}</p>}
         </div>
       )}
+      </TabPanel>
     </SectionCard>
   );
 }
@@ -248,7 +272,7 @@ function HoursEditor({ hours, errors, onChange }: { hours: Hours; errors: Record
     onChange(next);
   };
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-1 text-sm font-semibold">{i.hours}</legend>
       <p className="text-sm text-bo-muted">{i.hoursHint}</p>
       <ul className="flex flex-col divide-y divide-bo-border rounded-xl border border-bo-border">

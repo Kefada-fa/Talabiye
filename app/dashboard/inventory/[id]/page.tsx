@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Tabs } from "@/components/backoffice/tabs";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { t } from "@/lib/i18n";
@@ -15,6 +17,7 @@ import { getItemMenu, getRestaurantData, requestNow } from "@/lib/restaurant/dat
 import { DealCard, ItemMenuCard } from "@/components/backoffice/restaurant/item-menu";
 
 const f = t.backoffice.inventory.form;
+const tb = t.backoffice.inventory.tabs;
 
 /** The browser tab shows the item's name (read with the member's own login: RLS). */
 export async function generateMetadata({ params }: PageProps<"/dashboard/inventory/[id]">): Promise<Metadata> {
@@ -71,40 +74,82 @@ async function ItemLoader({
   const now = requestNow();
   const orderCount = new Set(buyers.map((b) => b.orderId)).size;
 
+  const showMenu = !!menu && menuOn;
+  const showDeal = !!menu && (rs.dealsOn || menu.kind === "deal");
+  const tab = typeof sp.tab === "string" ? sp.tab : undefined;
+
+  const tabs = [
+    {
+      id: "item",
+      label: tb.item,
+      content: (
+        <>
+          <ItemEditor
+            key={version(item)}
+            bare
+            data={data}
+            item={item}
+            initial={formFromItem(item)}
+            orderedValueIds={orderedValueIds}
+            orderCount={orderCount}
+            duplicated={false}
+            flash={typeof sp.saved === "string" ? f.saved : null}
+            warning={sp.photos === "failed" ? f.photosUploadFailed : null}
+          />
+          <ItemSizeGuide
+            shopId={ctx.current.id}
+            productId={item.id}
+            initial={readSizeGuide((guideRow.data as { size_guide?: unknown } | null)?.size_guide)}
+            options={item.types.map((x) => x.name).filter(Boolean)}
+          />
+        </>
+      ),
+    },
+    ...(menu && (showMenu || showDeal)
+      ? [
+          {
+            id: "menu",
+            // A meal deal's page: its steps are the main thing here.
+            label: menu.kind === "deal" ? tb.deal : tb.menu,
+            content: (
+              <>
+                {menu.kind === "deal" && showDeal && (
+                  <DealCard productId={item.id} initial={rest.deals[item.id] ?? []} isDeal hasOptions={item.types.length > 0} products={products} isOwner={isOwner} />
+                )}
+                {showMenu && (
+                  <ItemMenuCard productId={item.id} initial={menu} groups={rest.groups} products={products} settings={rs} now={now} />
+                )}
+                {menu.kind !== "deal" && showDeal && (
+                  <DealCard productId={item.id} initial={rest.deals[item.id] ?? []} isDeal={false} hasOptions={item.types.length > 0} products={products} isOwner={isOwner} />
+                )}
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: "history",
+      label: tb.history,
+      count: orderCount,
+      content: (
+        <>
+          <WhoBought buyers={buyers} />
+          <StockHistory changes={history} />
+        </>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-5">
-      <ItemEditor
-        key={version(item)}
-        data={data}
-        item={item}
-        initial={formFromItem(item)}
-        orderedValueIds={orderedValueIds}
-        orderCount={orderCount}
-        duplicated={false}
-        flash={typeof sp.saved === "string" ? f.saved : null}
-        warning={sp.photos === "failed" ? f.photosUploadFailed : null}
-      />
-      {menu && menuOn && (
-        <ItemMenuCard productId={item.id} initial={menu} groups={rest.groups} products={products} settings={rs} now={now} />
-      )}
-      {menu && (rs.dealsOn || menu.kind === "deal") && (
-        <DealCard
-          productId={item.id}
-          initial={rest.deals[item.id] ?? []}
-          isDeal={menu.kind === "deal"}
-          hasOptions={item.types.length > 0}
-          products={products}
-          isOwner={isOwner}
-        />
-      )}
-      <ItemSizeGuide
-        shopId={ctx.current.id}
-        productId={item.id}
-        initial={readSizeGuide((guideRow.data as { size_guide?: unknown } | null)?.size_guide)}
-        options={item.types.map((x) => x.name).filter(Boolean)}
-      />
-      <WhoBought buyers={buyers} />
-      <StockHistory changes={history} />
+    <div className="flex flex-col gap-4">
+      <Link href="/dashboard/inventory" className="inline-flex min-h-11 w-fit items-center font-semibold text-bo-accent">
+        ← {f.back}
+      </Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="min-w-0 font-bo-heading text-2xl font-semibold [overflow-wrap:anywhere] md:text-3xl">{item.name}</h1>
+        {!item.isActive && <span className="rounded-full bg-bo-page px-2.5 py-1 text-xs font-semibold text-bo-muted">{t.backoffice.inventory.hidden}</span>}
+      </div>
+      <Tabs idBase="item" label={tb.label} tabs={tabs} initial={tab} urlKey="tab" />
     </div>
   );
 }
