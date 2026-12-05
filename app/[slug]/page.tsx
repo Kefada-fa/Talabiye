@@ -20,6 +20,24 @@ import { shopUrl } from "@/lib/storefront/shop-url";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { visibleDishes } from "@/lib/restaurant/dish";
 import { cardDish } from "@/lib/restaurant/dish-view";
+import { shopOrderTypes } from "@/lib/restaurant/order-type";
+import { MenuInfo } from "@/components/storefront/menu/menu-info";
+import { MenuList } from "@/components/storefront/menu/menu-list";
+import type { StoreReview } from "@/lib/storefront/types";
+
+/** The shop's average rating (all approved reviews), or null. */
+function shopRating(reviews: StoreReview[]): { avg: number; count: number } | null {
+  if (reviews.length === 0) return null;
+  return { avg: Math.round((reviews.reduce((n, r) => n + r.rating, 0) / reviews.length) * 10) / 10, count: reviews.length };
+}
+
+/** "Delivery $3" / "Delivery from $2" (Menu info card), or null. */
+function menuDeliveryText(shop: StoreShop, areas: DeliveryArea[]): string | null {
+  if (!shop.deliveryOn) return null;
+  if (shop.deliveryMode === "fixed") return fill(t.dish.deliveryFee, { fee: shop.deliveryFixed === 0 ? t.cart.free : formatPrice(shop.deliveryFixed) });
+  const fees = areas.map((a) => a.fee).filter((f): f is number => f !== null);
+  return fees.length ? fill(t.dish.deliveryFrom, { fee: formatPrice(Math.min(...fees)) }) : null;
+}
 
 export async function generateMetadata({ params }: PageProps<"/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -125,6 +143,26 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
   const delivery = deliverySummary(shop, areas);
   const name = shopText(shop, "name", reader);
 
+  // Menu theme + Restaurant mode: the info card under the hero, and the dish list.
+  const menuMode = theme === "menu" && !!menu?.settings.restaurantOn;
+  const heroId = rest.find((s) => s.type === "hero")?.id ?? null;
+  const info = menuMode && menu ? (
+    <div className="mx-auto w-full max-w-[1200px] px-4">
+      <MenuInfo
+        slug={shop.slug}
+        hours={shop.hours}
+        settings={menu.settings}
+        deliveryText={menuDeliveryText(shop, areas)}
+        freeAbove={shop.freeDeliveryOn ? shop.freeDeliveryAbove : null}
+        minOrder={shop.minOrder}
+        rating={shop.reviewsOn ? shopRating(reviews) : null}
+        types={shopOrderTypes(shop, menu.settings.dineInOn)}
+        pausedText={shop.acceptingOrders ? null : closedMessage(shop)}
+        serverNow={now}
+      />
+    </div>
+  ) : null;
+
   return (
     <div className="flex flex-col pb-20">
       {lead && (
@@ -134,7 +172,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
       )}
 
       <div className={`flex flex-col pt-6 ${skin.sectionGap}`}>
-        {!shop.acceptingOrders && (
+        {!shop.acceptingOrders && !menuMode && (
           <div className="mx-auto w-full max-w-[1200px] px-4">
             <div role="status" className="sf-notice">
               <p className="font-semibold">{t.shop.closedTitle}</p>
@@ -150,6 +188,8 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
           </div>
         )}
 
+        {info && !heroId && info}
+
         {rest.map((s, i) => (
           <Fragment key={s.id}>
             {skin.divider === "wave" && i > 0 && <WaveDivider />}
@@ -159,6 +199,20 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
                 <SectionTitle theme={theme} title={txt(s.content.title, reader) || t.shop.allItems} />
                 {products.length === 0 ? (
                   <p className="py-16 text-center text-sf-muted">{t.shop.noProducts}</p>
+                ) : menuMode && menu ? (
+                  <MenuList
+                    slug={shop.slug}
+                    base={shop.base}
+                    products={products}
+                    all={allProducts}
+                    menu={menu}
+                    reader={reader}
+                    maxPieces={shop.maxPieces}
+                    lbpRate={shop.lbpRate}
+                    now={now}
+                    showDescription={shop.descriptionOn}
+                    shopName={name}
+                  />
                 ) : (
                   <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} perLoad={s.content.per_load} />
                 )}
@@ -169,9 +223,12 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
                 </div>
               </section>
             ) : (
-              <section id={`sec-${s.id}`} className="sf-rise scroll-mt-24">
-                <RenderSection section={s} ctx={ctx} />
-              </section>
+              <>
+                <section id={`sec-${s.id}`} className="sf-rise scroll-mt-24">
+                  <RenderSection section={s} ctx={ctx} />
+                </section>
+                {s.id === heroId && info}
+              </>
             )}
           </Fragment>
         ))}

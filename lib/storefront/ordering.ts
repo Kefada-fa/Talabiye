@@ -3,7 +3,9 @@ import { fill, t } from "@/lib/i18n";
 import type { StoreShop } from "./types";
 
 /** The shop's "closed" text (its own message, or the default one). */
-export function closedMessage(shop: StoreShop): string {
+export function closedMessage(shop: Pick<StoreShop, "closedMessage" | "name" | "ordersPausedAt">): string {
+  // A restaurant's short pause (busy kitchen) has its own words.
+  if (shop.ordersPausedAt) return t.dish.paused;
   return shop.closedMessage?.trim() || fill(t.shop.closedDefault, { shop: shop.name });
 }
 

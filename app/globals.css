@@ -222,6 +222,10 @@ body {
 .sf-drawer { animation: sf-drawer-in 0.28s cubic-bezier(.3,.7,.2,1) both; }
 [dir="rtl"] .sf-drawer, .sf-drawer[dir="rtl"] { animation-name: sf-drawer-in-rtl; }
 .sf-fade { animation: sf-fade-in 0.25s ease-out; }
+/* Dish sheet: slides up on phones, fades in as a centred window on computers. */
+@keyframes sf-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+.sf-sheet { animation: sf-sheet-in 0.3s cubic-bezier(.3,.7,.2,1) both; }
+@media (min-width: 768px) { .sf-sheet { animation: sf-fade-in 0.2s ease-out both; } }
 .sf-bounce { animation: sf-bounce 0.5s ease-out 1; }
 
 /* Owner-typed text can be one very long word or link: it always wraps,
@@ -229,7 +233,7 @@ body {
 .sf-root { overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sf-anim, .sf-marquee, .sf-blob, .sf-rise, .sf-highlight, .sf-pulse-dot, .sf-drawer, .sf-fade, .sf-bounce { animation: none !important; }
+  .sf-anim, .sf-marquee, .sf-blob, .sf-rise, .sf-highlight, .sf-pulse-dot, .sf-drawer, .sf-fade, .sf-bounce, .sf-sheet { animation: none !important; }
   .sf-highlight { outline: 4px solid var(--sf-accent); outline-offset: 4px; }
   html { scroll-behavior: auto !important; }
 }

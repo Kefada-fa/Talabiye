@@ -38,6 +38,7 @@ export type StoreShop = {
   tagline: string | null;
   pickupNote: string | null;
   acceptingOrders: boolean; // owner's open/closed switch (holidays)
+  ordersPausedAt: string | null; // restaurant "Pause orders" (then acceptingOrders is false)
   closedMessage: string | null;
   minOrder: number | null; // subtotal before delivery
   maxPieces: number;

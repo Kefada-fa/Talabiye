@@ -56,7 +56,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "theme, theme_settings, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
         "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations, " +
-        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus, link_bio",
+        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, orders_paused_at",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -90,6 +90,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     tagline: (s.tagline as string | null) ?? null,
     pickupNote: (s.pickup_note as string | null) ?? null,
     acceptingOrders: s.accepting_orders !== false,
+    ordersPausedAt: (s.orders_paused_at as string | null) ?? null,
     closedMessage: (s.closed_message as string | null) ?? null,
     minOrder: num(s.min_order_amount as number | string | null),
     maxPieces: Number(s.max_pieces ?? 20),

@@ -147,7 +147,7 @@ export function DishChoices({
                     <span className="flex flex-col gap-0.5 p-2 text-sm">
                       <span className="font-semibold leading-snug [overflow-wrap:anywhere]">{info.name}</span>
                       <span className="text-xs text-sf-muted">
-                        {!info.canPick ? d.optionSoldOut : it.upgrade > 0 ? fill(d.plus, { price: formatPrice(it.upgrade) }) : ""}
+                        {!info.canPick ? d.notNow : it.upgrade > 0 ? fill(d.plus, { price: formatPrice(it.upgrade) }) : ""}
                       </span>
                     </span>
                     {on && (
