@@ -31,7 +31,8 @@ test("the approved mockup colours are the default palettes", () => {
   assert.deepEqual([first.atelier.bg, first.atelier.text, first.atelier.accent], ["#F7F3EE", "#1B1A17", "#B4532A"]);
   assert.deepEqual([first.glow.bg, first.glow.text, first.glow.accent], ["#FBF6F8", "#2A1E2C", "#B03A6E"]);
   assert.deepEqual([first.pulse.bg, first.pulse.accent, first.pulse.accent2], ["#0B0D12", "#C6FF3D", "#3DE0FF"]);
-  assert.deepEqual([first.menu.bg, first.menu.accent, first.menu.text], ["#FFF8EF", "#E8442E", "#1E140D"]);
+  // D3 (restaurant design): tomato #C4321E with white text, saffron second colour.
+  assert.deepEqual([first.menu.bg, first.menu.accent, first.menu.onAccent, first.menu.text, first.menu.accent2], ["#FFF8EF", "#C4321E", "#FFFFFF", "#1E140D", "#F5B83D"]);
   assert.deepEqual([first.bloom.bg, first.bloom.text, first.bloom.accent, first.bloom.accent2], ["#FFF5E6", "#2B2340", "#FF7A59", "#3FA37C"]);
 });
 

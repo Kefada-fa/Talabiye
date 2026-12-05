@@ -11,6 +11,24 @@ import { QuantityPicker } from "./quantity-picker";
 import { CartChanges, useFreshCart } from "./fresh-cart";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { ChoiceLines } from "./choice-lines";
+import { GoesWith, type GoesWithItem } from "./goes-with";
+import { sumMoney } from "@/lib/format";
+
+/** "Add $6.00 more for free delivery" with a progress bar, or "Free delivery unlocked". */
+function FreeDeliveryBar({ subtotal, freeAbove }: { subtotal: number; freeAbove: number }) {
+  const done = subtotal >= freeAbove;
+  const pct = Math.min(100, Math.round((subtotal / Math.max(freeAbove, 0.01)) * 100));
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-sf-border bg-sf-surface p-3">
+      <p className="text-sm font-semibold" aria-live="polite">
+        {done ? t.dish.freeDeliveryYes : fill(t.dish.freeDeliveryLeft, { amount: formatPrice(sumMoney([freeAbove, -subtotal])) })}
+      </p>
+      <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t.dish.freeDeliveryProgress} className="h-2 overflow-hidden rounded-full bg-sf-border">
+        <div className="h-full rounded-full bg-sf-accent" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
 
 const d = () => t.shop.cartDrawer;
 
@@ -28,6 +46,9 @@ export function CartDrawer({
   closedMessage,
   minOrder,
   button,
+  restaurant = false,
+  freeAbove = null,
+  upsell = [],
 }: {
   slug: string;
   base: string;
@@ -35,6 +56,10 @@ export function CartDrawer({
   closedMessage: string | null; // shop not taking orders → its message
   minOrder: number | null;
   button: string; // theme's main button classes
+  /** Restaurant mode: free-delivery bar, "Complete your meal", the (coming soon) discount code. */
+  restaurant?: boolean;
+  freeAbove?: number | null;
+  upsell?: GoesWithItem[];
 }) {
   const { items, hydrated, subtotal, setQuantity, remove } = useCart(slug);
   const [open, setOpen] = useState(false);
@@ -156,6 +181,20 @@ export function CartDrawer({
                 </li>
               ))}
             </ul>
+          )}
+          {hydrated && items.length > 0 && restaurant && (
+            <div className="mt-4 flex flex-col gap-5">
+              {freeAbove !== null && <FreeDeliveryBar subtotal={subtotal} freeAbove={freeAbove} />}
+              <GoesWith slug={slug} base={base} title={t.dish.completeMeal} items={upsell.filter((u) => !items.some((i) => i.productId === u.id))} />
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="cart-discount" className="text-sm font-semibold">{t.dish.discount}</label>
+                <div className="flex gap-2">
+                  <input id="cart-discount" disabled aria-describedby="cart-discount-soon" className="min-h-11 min-w-0 flex-1 rounded-full border border-sf-border bg-sf-surface px-4 text-sf-text opacity-60" />
+                  <button type="button" disabled className="min-h-11 rounded-full border border-sf-border px-4 text-sm font-semibold opacity-50">{t.dish.discountApply}</button>
+                </div>
+                <p id="cart-discount-soon" className="text-xs text-sf-muted">{t.dish.discountSoon}</p>
+              </div>
+            </div>
           )}
         </div>
 

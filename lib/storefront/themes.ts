@@ -115,7 +115,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       arabic: null,
     },
     palettes: [
-      { id: "tomato", name: th.palettes.tomato, mode: "light", tokens: { bg: "#FFF8EF", surface: "#FFFFFF", text: "#1E140D", muted: "#6A5A4D", accent: "#E8442E", onAccent: "#1E140D", accent2: "#F2B134", onAccent2: "#1E140D", border: "#F0E2D0" } },
+      { id: "tomato", name: th.palettes.tomato, mode: "light", tokens: { bg: "#FFF8EF", surface: "#FFFFFF", text: "#1E140D", muted: "#6A5A4D", accent: "#C4321E", onAccent: "#FFFFFF", accent2: "#F5B83D", onAccent2: "#1E140D", border: "#F0E2D0" } },
       { id: "olive-cream", name: th.palettes.oliveCream, mode: "light", tokens: { bg: "#FBF7EC", surface: "#FFFFFF", text: "#22241A", muted: "#5F624B", accent: "#5F6B2D", onAccent: "#FFFFFF", accent2: "#C9772F", onAccent2: "#22241A", border: "#E8E2CC" } },
       { id: "charcoal-mustard", name: th.palettes.charcoalMustard, mode: "dark", tokens: { bg: "#1C1B19", surface: "#262522", text: "#F6F1E7", muted: "#B5AE9F", accent: "#E8B023", onAccent: "#1C1B19", accent2: "#F06A4F", onAccent2: "#1C1B19", border: "#3A3833" } },
       { id: "ocean", name: th.palettes.ocean, mode: "light", tokens: { bg: "#F3F8FA", surface: "#FFFFFF", text: "#0F2230", muted: "#4C6270", accent: "#0F6E8C", onAccent: "#FFFFFF", accent2: "#F28C38", onAccent2: "#0F2230", border: "#D9E6EC" } },

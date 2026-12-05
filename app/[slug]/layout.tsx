@@ -9,7 +9,14 @@ import { ShopHeader, ShopHeaderSkeleton } from "@/components/storefront/shop-hea
 import { FloatingWhatsApp } from "@/components/storefront/floating-whatsapp";
 import { ShopFooter } from "@/components/storefront/shop-footer";
 import { CartDrawer } from "@/components/storefront/cart-drawer";
-import { getDeliveryAreas, getShopBySlug } from "@/lib/storefront/data";
+import { getDeliveryAreas, getProducts, getShopBySlug } from "@/lib/storefront/data";
+import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { suggestionItems } from "@/lib/restaurant/dish-view";
+
+/** "Now" for this request (sold out today, available hours). */
+function requestNow(): number {
+  return Date.now();
+}
 import { shopDescription } from "@/lib/storefront/view";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { readSections, type Section } from "@/lib/storefront/section-types";
@@ -52,7 +59,13 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
   // Unknown shop: the page itself shows the friendly 404.
   if (!view) return <div className="flex min-h-full flex-1 flex-col bg-sf-bg text-sf-text">{children}</div>;
   const { shop, theme, reader, dir } = view;
-  const areas = await getDeliveryAreas(shop);
+  const [areas, menu] = await Promise.all([getDeliveryAreas(shop), getStoreMenu(shop.id)]);
+  // Restaurant mode: "Complete your meal" in the cart drawer (the owner's picks that can be ordered now).
+  const restaurant = !!menu?.settings.restaurantOn;
+  const upsell =
+    menu && restaurant && menu.settings.upsellsOn && menu.settings.cartUpsell.length > 0
+      ? suggestionItems(menu.settings.cartUpsell, await getProducts(shop.id), menu, reader, requestNow(), shop.maxPieces)
+      : [];
   // The owner's own footer links (Page sections → Footer links), if shown.
   const footer = readSections(shop.sections, themeOf(theme).defaultSections).find(
     (s): s is Section<"footer_links"> => s.type === "footer_links" && s.visible,
@@ -83,6 +96,9 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
         closedMessage={shop.acceptingOrders ? null : closedMessage(shop)}
         minOrder={shop.minOrder}
         button={SKINS[theme].button}
+        restaurant={restaurant}
+        freeAbove={restaurant && shop.deliveryOn && shop.freeDeliveryOn ? shop.freeDeliveryAbove : null}
+        upsell={upsell}
       />
     </div>
   );

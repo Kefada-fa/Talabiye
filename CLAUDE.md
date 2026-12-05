@@ -385,7 +385,29 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - Scheduled orders: ONE moment = existing `fulfil_date` + new
     `fulfil_time` (slot start). Dine-in: `method = 'dine_in'`, table number
     required (A–Z, 0–9, 1–20), no fee, no address (DB checks).
-  - Part B = Menu theme shop page, Part C = place_order + kitchen board.
+  - Part B (shop page) = done; Part C = place_order + kitchen board.
+  - **Public data:** `getStoreMenu(shop)` (`lib/restaurant/store-data.ts`, public
+    client, null when no restaurant switch is on) = settings, add-on groups +
+    options, item → groups, deal steps, category order. Products carry the
+    restaurant fields (`kind`, `leaveOut`, `dishBadges`, `soldOutUntil`,
+    `avail`, `goesWith`…). `dishState()` / `visibleDishes()` (`lib/restaurant/
+    dish.ts`): hidden (outside "hide" hours, incomplete deal, deals off) /
+    soldOut / later / ok — home, items and item pages use it.
+  - **Picks** (`lib/restaurant/choices.ts`, unit-tested): `LineChoices` =
+    add-ons, removals (the leave-out entry's ENGLISH text = its key), note,
+    deal picks. Cart lines keep `choices` + `choiceLines` (display) and are
+    keyed by `keyOf()` / `lineKey()` (same dish + other picks = another line;
+    no picks = the old key). unitPrice includes add-ons + upgrades;
+    `freshenCart` re-prices and drops broken / sold-out lines.
+  - **UI:** `DishChoices` (item page, all themes, + the Menu dish sheet),
+    `DishBadges`, `GoesWith`; Menu home (`components/storefront/menu/`:
+    `MenuInfo` under the hero, `MenuList` with tabs / dietary chips /
+    specials / rows / `DishSheet` / View order bar) when theme = menu AND
+    restaurant_on. Order type remembered in `sf:otype:<slug>`
+    (`lib/restaurant/order-type.ts`). Cart drawer: free-delivery bar,
+    Complete your meal (`cart_upsell`), greyed discount code (12b).
+  - **Until Part C:** checkout refuses lines with picks (form + server
+    `parseCart`); place_order doesn't know them yet.
 - **Language switcher:** `components/storefront/language-switcher.tsx` —
   round globe button + code (EN / ع / FR) with a menu, on every shop page
   (header: logo + name | language · share · cart) plus a small one in the
