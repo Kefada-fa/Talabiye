@@ -8,7 +8,13 @@ export type OrderType = (typeof ORDER_TYPES)[number];
 
 const key = (slug: string) => `sf:otype:${slug}`;
 
-/** The shop's order types, in order. */
+/**
+ * The shop's order types, in order. dineIn = whether Dine-in may be offered
+ * HERE: never on the normal shop page's switch (dine-in comes from a table
+ * QR link, 10b+); at checkout only with "Allow dine-in without a table QR".
+ */
+export const dineInAllowed = (s: { restaurantOn: boolean; dineInOn: boolean; dineInNoQr: boolean }, fromTableLink = false) =>
+  s.restaurantOn && s.dineInOn && (s.dineInNoQr || fromTableLink);
 export function shopOrderTypes(shop: { deliveryOn: boolean; pickupOn: boolean }, dineInOn: boolean): OrderType[] {
   const out: OrderType[] = [];
   if (shop.deliveryOn) out.push("delivery");

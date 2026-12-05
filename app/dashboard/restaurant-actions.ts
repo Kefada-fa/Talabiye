@@ -80,6 +80,7 @@ export async function saveRestaurantSettingsAction(input: unknown): Promise<Rest
     prepMin,
     prepMax,
     dineInOn: bool(i.dineInOn),
+    dineInNoQr: bool(i.dineInNoQr),
     kitchenSoundOn: i.kitchenSoundOn !== false,
     cartUpsell: Array.isArray(i.cartUpsell) ? i.cartUpsell.filter(isUuid) : [],
   };

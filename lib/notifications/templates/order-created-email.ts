@@ -1,4 +1,5 @@
 import { brand } from "@/config/brand";
+import { paymentText } from "@/lib/checkout/payment";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import type { OrderDetails } from "../types";
@@ -30,11 +31,12 @@ export function buildOrderCreatedEmail(order: OrderDetails): {
   const e = t.emails.orderCreated;
   const total = formatPrice(order.total);
   const link = orderBackOfficeUrl(order.orderId);
-  const payment = t.paymentMethods[order.paymentMethod];
+  const payment = paymentText(order.method, order.paymentMethod);
 
-  const method = order.method === "pickup" ? e.pickup : e.deliveryMethod;
+  const method =
+    order.method === "pickup" ? e.pickup : order.method === "dine_in" ? fill(e.dineInMethod, { table: order.table ?? "" }) : e.deliveryMethod;
   const deliveryText =
-    order.method === "pickup" ? null : order.deliveryFee === 0 ? e.free : formatPrice(order.deliveryFee);
+    order.method !== "delivery" ? null : order.deliveryFee === 0 ? e.free : formatPrice(order.deliveryFee);
   const itemLabel = (i: OrderDetails["items"][number]) => (i.option ? `${i.name} (${i.option})` : i.name);
 
   const subject = fill(e.subject, {

@@ -24,6 +24,7 @@ export type OrderDetails = {
   customerName: string;
   customerPhone: string;
   method: "pickup" | "delivery" | "dine_in";
+  table?: string | null; // dine-in
   address: string | null; // "Street, Neighbourhood, City, District, Governorate — details"
   notes: string | null;
   /** Step 10.1: gift wrap (+ price), gift message, delivery / pickup day, landmark. */

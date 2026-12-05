@@ -241,6 +241,9 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
       <TabPanel idBase="rest" active={tab} id="dine">
         <Group title={r.groups.dineIn}>
           <Toggle label={sw.dineIn} hint={sw.dineInHint} checked={v.dineInOn} onChange={(x) => sec.update("dineInOn", x)} />
+          {v.dineInOn && (
+            <Toggle label={sw.dineInNoQr} hint={sw.dineInNoQrHint} checked={v.dineInNoQr} onChange={(x) => sec.update("dineInNoQr", x)} />
+          )}
           <Plus ids={PLUS_FEATURES.dineIn} />
         </Group>
 

@@ -30,6 +30,8 @@ export type RestaurantSettings = {
   busyMinutes: number;
   busyUntil: string | null;
   dineInOn: boolean;
+  /** Dine-in from the normal shop page with a typed table number (off = only from table QR links, 10b+). */
+  dineInNoQr: boolean;
   kitchenSoundOn: boolean;
   cartUpsell: string[];
 };
@@ -50,6 +52,7 @@ export const DEFAULT_RESTAURANT: RestaurantSettings = {
   busyMinutes: 0,
   busyUntil: null,
   dineInOn: false,
+  dineInNoQr: false,
   kitchenSoundOn: true,
   cartUpsell: [],
 };
@@ -57,7 +60,7 @@ export const DEFAULT_RESTAURANT: RestaurantSettings = {
 /** The columns, for selects. */
 export const RESTAURANT_COLUMNS =
   "restaurant_on, addons_on, badges_on, upsells_on, deals_on, hours_ordering_on, closed_mode, later_on, slot_minutes, " +
-  "slot_max_orders, prep_min, prep_max, busy_minutes, busy_until, dine_in_on, kitchen_sound_on, cart_upsell";
+  "slot_max_orders, prep_min, prep_max, busy_minutes, busy_until, dine_in_on, dine_in_no_qr, kitchen_sound_on, cart_upsell";
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
 
@@ -81,6 +84,7 @@ export function readRestaurantSettings(row: Record<string, unknown> | null | und
     busyMinutes: num(row.busy_minutes) ?? 0,
     busyUntil: typeof row.busy_until === "string" ? row.busy_until : null,
     dineInOn: row.dine_in_on === true,
+    dineInNoQr: row.dine_in_no_qr === true,
     kitchenSoundOn: row.kitchen_sound_on !== false,
     cartUpsell: Array.isArray(row.cart_upsell) ? row.cart_upsell.filter((x): x is string => typeof x === "string") : [],
   };
@@ -124,6 +128,7 @@ export function restaurantRow(f: RestaurantForm): Record<string, unknown> {
     prep_min: f.prepMin,
     prep_max: f.prepMax,
     dine_in_on: f.dineInOn,
+    dine_in_no_qr: f.dineInNoQr,
     kitchen_sound_on: f.kitchenSoundOn,
     cart_upsell: [...new Set(f.cartUpsell)].slice(0, CART_UPSELL_MAX),
   };

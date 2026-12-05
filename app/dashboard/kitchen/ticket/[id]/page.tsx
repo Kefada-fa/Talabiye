@@ -65,6 +65,7 @@ async function Ticket({ params }: { params: PageProps<"/dashboard/kitchen/ticket
         )}
         <hr className="my-2 border-dashed border-black" />
         <p className="text-center">{fill(k.ticket.items, { n: o.lines.reduce((a, l) => a + l.quantity, 0) })}</p>
+        <p className="text-center font-bold">{fill(k.ticket.payment, { method: o.payment })}</p>
       </article>
     </div>
   );

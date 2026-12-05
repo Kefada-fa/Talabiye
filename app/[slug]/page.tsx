@@ -158,7 +158,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
         freeAbove={shop.freeDeliveryOn ? shop.freeDeliveryAbove : null}
         minOrder={shop.minOrder}
         rating={shop.reviewsOn ? shopRating(reviews) : null}
-        types={shopOrderTypes(shop, menu.settings.dineInOn)}
+        types={shopOrderTypes(shop, false) /* the normal page: Delivery + Pickup (dine-in comes from table QR links) */}
         pausedText={shop.acceptingOrders ? null : closedMessage(shop)}
         serverNow={now}
       />

@@ -16,7 +16,7 @@ import { ownerText, type Lang } from "@/lib/i18n/owner-text";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { requestNow } from "@/lib/restaurant/data";
 import { orderTiming, prepText, slotGrid, type SlotDay } from "@/lib/restaurant/slots";
-import { shopOrderTypes } from "@/lib/restaurant/order-type";
+import { dineInAllowed, shopOrderTypes } from "@/lib/restaurant/order-type";
 import { nextOpening } from "@/lib/storefront/hours";
 import { isDirectionsLink } from "@/lib/storefront/directions";
 import { orderErrorText } from "@/lib/checkout/order-errors";
@@ -84,7 +84,8 @@ async function checkoutRestaurant(shop: StoreShop, language: Lang): Promise<Chec
       ? orderErrorText("closed_now", JSON.stringify({ opens: new Date(nextOpening(shop.hours, now)).toISOString(), later: false }))
       : null;
   return {
-    types: shopOrderTypes(shop, s.dineInOn),
+    // Dine-in on the normal checkout only with "Allow dine-in without a table QR".
+    types: shopOrderTypes(shop, dineInAllowed(s)),
     timing: timing.timing,
     asap: timing.asap,
     slots,

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { paymentText } from "@/lib/checkout/payment";
 import { googleMapsLink } from "@/lib/maps/config";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -135,7 +136,7 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           </a>
         )}
         <p className="text-sm text-sf-muted">
-          {fill(t.order.payment, { method: t.paymentMethods[receipt.paymentMethod] })}
+          {fill(t.order.payment, { method: paymentText(receipt.method, receipt.paymentMethod) })}
         </p>
       </section>
 

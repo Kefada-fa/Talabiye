@@ -20,7 +20,7 @@ export async function loadOrderDetails(
       "id, order_number, display_number, shop_id, customer_id, subtotal, discount, delivery_fee, total, " +
         "method, governorate, district, city, neighbourhood, street, details, " +
         "delivery_area, delivery_address, notes, payment_method, extra_fees, gift_wrap, gift_message, fulfil_date, landmark, " +
-        "area_name, building, floor, apartment, lat, lng",
+        "area_name, building, floor, apartment, lat, lng, table_number",
     )
     .eq("id", orderId)
     .single();
@@ -39,6 +39,7 @@ export async function loadOrderDetails(
     method: "pickup" | "delivery" | "dine_in";
     governorate: string | null;
     area_name: string | null;
+    table_number: string | null;
     building: string | null;
     floor: string | null;
     apartment: string | null;
@@ -93,6 +94,7 @@ export async function loadOrderDetails(
     customerName: customerRes.data.name,
     customerPhone: customerRes.data.phone,
     method: o.method,
+    table: o.table_number,
     address,
     notes: o.notes,
     extras: [

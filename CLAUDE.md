@@ -434,6 +434,45 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - **Page section "specials"** (Today's specials, Menu theme only, one at
     most): deals + items on sale (`specialItems`), opens the dish sheet via
     the `sf:open-dish` event.
+  - **Fix round (migration 20261208100000):**
+    - **Delivery areas:** `shops.delivery_mode` = fixed | governorate |
+      **areas** (the shop's own list; food shop types start with it).
+      `shop_delivery_areas` (name {en,ar,fr}, fee, optional min_order /
+      free_over / extra_minutes, position, visible; public reads shown
+      areas of active shops; written ONLY by `save_delivery_settings` v2,
+      owners). Rules (place_order = `lib/storefront/areas.ts`, unit-tested):
+      minimum = the HIGHER of the shop's and the area's; free delivery = the
+      area's free_over, else the shop's setting. Orders keep area_id +
+      area_name + area_extra_minutes, building / floor / apartment. No
+      area_id = an old governorate order. The cart drawer's free-delivery
+      bar uses the area chosen last (`sf:area:<slug>`).
+      `getDeliveryAreas` returns own areas in the same shape (footer,
+      "Delivery from $2"); the checkout uses `getShopAreas`.
+    - **Map pin** (optional, every shop type, delivery only):
+      `components/storefront/map-pin.tsx` (Leaflet, loaded on tap;
+      attribution always shown). Tiles in ONE place `lib/maps/config.ts`
+      (env `NEXT_PUBLIC_MAP_TILE_URL` / `_ATTRIBUTION`; OSM's free tiles
+      are for testing — switch to a keyed provider before going live,
+      Step 19). "Use my location" only in a secure context (https /
+      localhost), otherwise "Drop the pin by hand". `orders.lat/lng` inside
+      Lebanon's box (DB check); "Open in Google Maps" on the order page,
+      WhatsApp text, email, kitchen card + ticket.
+    - **Payment words by order type:** `paymentText(method, payment)`
+      (`lib/checkout/payment.ts`): Cash on delivery / Cash on pickup /
+      "Pay at your table when you ask for the bill" (never "cash on
+      delivery" for dine-in); Whish texts ready (no Whish switch yet).
+    - **Dine-in only from a table link:** the normal order-type switch is
+      Delivery + Pickup. `shop_restaurant_settings.dine_in_no_qr` ("Allow
+      dine-in without a table QR", off by default) brings back the typed
+      table number at checkout; otherwise place_order refuses
+      (`dine_in_qr`). `dineInAllowed()` in `lib/restaurant/order-type.ts`.
+    - **Planned for 10b+ (table QR, not built):** a QR link per table
+      (`table_token`, the owner can regenerate it) opens the shop with
+      Dine-in + the table locked; at a table name and phone are OPTIONAL
+      (phone offered for stamps + a WhatsApp receipt); the first order of a
+      new table bill waits for a staff OK before the kitchen (owner can turn
+      this off), later rounds go straight; limit rounds per table per 10
+      minutes.
   - **Palette token `positive`** (+ worked-out `onPositive`, checked like
     the others): Open chip, Vegetarian / Vegan badges.
 - **Language switcher:** `components/storefront/language-switcher.tsx` —

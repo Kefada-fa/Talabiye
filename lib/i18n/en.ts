@@ -386,8 +386,6 @@ export const en = {
     policyTitle: "Shop policy",
     policyAgree: "I have read and agree to the shop policy.",
     payment: "Payment",
-    cod: "Cash on delivery",
-    codHint: "Pay in cash when you receive your order.",
     summary: "Order summary",
     freeDeliveryHint: "Free delivery on orders of {amount} or more.",
     placeOrder: "Place order",
@@ -664,7 +662,9 @@ export const en = {
         orderTypes: "Delivery and pickup are set in Settings → Delivery.",
         orderTypesLink: "Open Delivery settings",
         dineIn: "Dine-in",
-        dineInHint: "Customers type their table number. No delivery fee, no address.",
+        dineInHint: "Orders from the table: no delivery fee, no address. Table QR codes come in a later step.",
+        dineInNoQr: "Allow dine-in without a table QR",
+        dineInNoQrHint: "Off (recommended): dine-in only from a table's QR code (coming soon). On: customers can choose Dine-in on your normal shop page and type their table number.",
         kitchenSound: "New-order sound on the kitchen screen",
         kitchenSoundHint: "Plays a beep on the kitchen screen when a new order comes in.",
         cartUpsell: "Complete your meal (cart)",
@@ -867,6 +867,7 @@ export const en = {
           placed: "Placed {time}",
           customer: "Customer: {name}",
           pin: "Map: {lat}, {lng}",
+          payment: "Payment: {method}",
           items: "{n} items",
         },
       },
@@ -2140,6 +2141,7 @@ export const en = {
       method: "Method",
       pickup: "Pickup",
       deliveryMethod: "Delivery",
+      dineInMethod: "Dine-in (table {table})",
       address: "Address",
       notes: "Notes",
       payment: "Payment",
@@ -2204,6 +2206,18 @@ export const en = {
   paymentMethods: {
     cod: "Cash on delivery",
     whish: "Whish",
+  },
+
+  // How to pay, by order type (lib/checkout/payment.ts). Dine-in never says "cash on delivery".
+  payment: {
+    delivery: { cod: "Cash on delivery", whish: "Whish (or cash on delivery)" },
+    pickup: { cod: "Cash on pickup", whish: "Whish (or cash on pickup)" },
+    dine_in: { cod: "Pay at your table when you ask for the bill", whish: "Pay at your table when you ask for the bill (Whish or cash)" },
+    hints: {
+      delivery: "Pay in cash when you receive your order.",
+      pickup: "Pay in cash when you pick up your order.",
+      dine_in: "Nothing to pay now. You pay at your table when you ask for the bill.",
+    },
   },
 
   notFound: {

@@ -9,6 +9,7 @@ import type { SlotDay } from "@/lib/restaurant/slots";
 import { areaDelivery, freeOverFor, orderMinimum, readArea, saveArea, type ShopArea } from "@/lib/storefront/areas";
 import type { Pin } from "@/lib/maps/config";
 import { MapPin } from "./map-pin";
+import { paymentHint, paymentText } from "@/lib/checkout/payment";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
@@ -458,8 +459,8 @@ export function CheckoutForm({
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t.checkout.payment}</h2>
         <div className="rounded-xl border-2 border-sf-accent bg-sf-surface p-4">
-          <span className="block font-medium">{t.checkout.cod}</span>
-          <span className="block text-sm text-sf-muted">{t.checkout.codHint}</span>
+          <span className="block font-medium">{paymentText(method)}</span>
+          <span className="block text-sm text-sf-muted">{paymentHint(method)}</span>
         </div>
       </section>
 
