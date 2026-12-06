@@ -10,7 +10,7 @@ import { SETTINGS_BASE } from "@/lib/settings/sections";
 import { SettingsMenu } from "./settings/settings-menu";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
-  InvoiceIcon, LogoutIcon, KitchenIcon, MenuIcon, PlusIcon, PulseIcon, UsersIcon,
+  InvoiceIcon, LogoutIcon, KitchenIcon, MenuIcon, TableIcon, PlusIcon, PulseIcon, UsersIcon,
 } from "./icons";
 
 type ShopInfo = { id: string; name: string; slug: string; logoUrl: string | null };
@@ -32,6 +32,7 @@ const MORE_ITEMS = NAV.slice(4); // Reports, Traffic, Settings
 /** Restaurant mode (10b): the Menu page, after Inventory (phone: in More). */
 const MENU_ITEM = { href: "/dashboard/menu", label: nav.menuPage, Icon: MenuIcon };
 const KITCHEN_ITEM = { href: "/dashboard/kitchen", label: nav.kitchen, Icon: KitchenIcon };
+const TABLES_ITEM = { href: "/dashboard/tables", label: nav.tables, Icon: TableIcon };
 type NavItem = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode; exact?: boolean; badge?: boolean };
 
 function isActive(pathname: string, href: string, exact?: boolean) {
@@ -40,7 +41,7 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 
 /** Page title for the phone top bar. */
 function titleFor(pathname: string): string {
-  const match = [...NAV, MENU_ITEM as NavItem, KITCHEN_ITEM as NavItem].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
+  const match = [...NAV, MENU_ITEM as NavItem, KITCHEN_ITEM as NavItem, TABLES_ITEM as NavItem].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
   return match?.label ?? nav.home;
 }
 
@@ -54,6 +55,7 @@ export function AppShell({
   shops,
   initialUnconfirmed,
   restaurantOn = false,
+  tablesOn = false,
   children,
 }: {
   shop: ShopInfo;
@@ -61,11 +63,14 @@ export function AppShell({
   initialUnconfirmed: number;
   /** Restaurant mode on → the Menu page in the menu. */
   restaurantOn?: boolean;
+  /** Restaurant + Dine-in on → the Tables board in the menu. */
+  tablesOn?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const navItems: readonly NavItem[] = restaurantOn ? [...NAV.slice(0, 3), KITCHEN_ITEM, MENU_ITEM, ...NAV.slice(3)] : NAV;
-  const moreItems: readonly NavItem[] = restaurantOn ? [KITCHEN_ITEM, MENU_ITEM, ...MORE_ITEMS] : MORE_ITEMS;
+  const rest: NavItem[] = restaurantOn ? [KITCHEN_ITEM, ...(tablesOn ? [TABLES_ITEM] : []), MENU_ITEM] : [];
+  const navItems: readonly NavItem[] = restaurantOn ? [...NAV.slice(0, 3), ...rest, ...NAV.slice(3)] : NAV;
+  const moreItems: readonly NavItem[] = restaurantOn ? [...rest, ...MORE_ITEMS] : MORE_ITEMS;
   // (The layout gives AppShell a new `key` per shop, so this starts fresh
   // after a shop switch.)
   const [unconfirmed, setUnconfirmed] = useState(initialUnconfirmed);

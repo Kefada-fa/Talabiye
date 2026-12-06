@@ -25,6 +25,8 @@ import { MenuInfo } from "@/components/storefront/menu/menu-info";
 import { MenuList } from "@/components/storefront/menu/menu-list";
 import { MenuSpecials } from "@/components/storefront/menu/menu-specials";
 import type { StoreReview } from "@/lib/storefront/types";
+import { getTableMode } from "@/lib/restaurant/table-session";
+import { TableCard } from "@/components/storefront/table/table-ui";
 
 /** The shop's average rating (all approved reviews), or null. */
 function shopRating(reviews: StoreReview[]): { avg: number; count: number } | null {
@@ -107,14 +109,22 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
   const { shop, theme, reader } = view;
   const skin = SKINS[theme];
 
-  const [allProducts, reviews, bestIds, areas, menu, ownAreas] = await Promise.all([
+  const [allProducts, reviews, bestIds, areas, menu, ownAreas, tableMode] = await Promise.all([
     getProducts(shop.id),
     getShopReviews(shop.id),
     getBestSellerIds(shop.id),
     getDeliveryAreas(shop),
     getStoreMenu(shop.id),
     getShopAreas(shop),
+    getTableMode(shop),
   ]);
+  // Table mode (a table's QR link): Dine-in, locked to that table.
+  const table = tableMode?.state === "on" ? tableMode : null;
+  const tableCard = table ? (
+    <div className="mx-auto w-full max-w-[1200px] px-4">
+      <TableCard slug={shop.slug} base={shop.base} table={table.table} zone={table.zone} paused={table.paused} hasBill={!!table.billId} />
+    </div>
+  ) : null;
   const now = requestNow();
   // Restaurant: dishes outside their hidden hours / incomplete meal deals don't show.
   const products = visibleDishes(allProducts, menu, now);
@@ -150,7 +160,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
   const menuMode = theme === "menu" && !!menu?.settings.restaurantOn;
   const heroId = rest.find((s) => s.type === "hero")?.id ?? null;
   const specials = menuMode ? specialItems(products, allProducts, menu, now) : [];
-  const info = menuMode && menu ? (
+  const info = tableCard ?? (menuMode && menu ? (
     <div className="mx-auto w-full max-w-[1200px] px-4">
       <MenuInfo
         slug={shop.slug}
@@ -166,7 +176,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
         areaMinutes={ownAreas.map((a) => ({ id: a.id, extraMinutes: a.extraMinutes }))}
       />
     </div>
-  ) : null;
+  ) : null);
 
   return (
     <div className="flex flex-col pb-20">
@@ -193,7 +203,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
           </div>
         )}
 
-        {info && !heroId && info}
+        {info && (!heroId || (table && !menuMode)) && info}
 
         {rest.map((s, i) => (
           <Fragment key={s.id}>
@@ -223,7 +233,8 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
                     now={now}
                     showDescription={shop.descriptionOn}
                     shopName={name}
-                    types={shopOrderTypes(shop, false)}
+                    types={table ? ["dine_in"] : shopOrderTypes(shop, false)}
+                    table={table ? table.table : null}
                   />
                 ) : (
                   <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} perLoad={s.content.per_load} />
@@ -239,7 +250,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
                 <section id={`sec-${s.id}`} className="sf-rise scroll-mt-24">
                   <RenderSection section={s} ctx={ctx} />
                 </section>
-                {s.id === heroId && info}
+                {s.id === heroId && (menuMode || !table) && info}
               </>
             )}
           </Fragment>

@@ -60,7 +60,7 @@ FEATURES only, never for product rules.**
   `YYYYMMDDHHMMSS_description.sql`). Never edit a migration that has
   already been run — add a new one instead. The user runs them in the
   Supabase SQL Editor.
-- `supabase/seed.sql` creates the 5 DEMO shops (re-runnable): `kefada-demo`
+- `supabase/seed.sql` creates the 5 DEMO shops (re-runnable; menu-demo also has tables T1–T8, an open bill on T5 and a round waiting for an OK on T3 — it expires 15 min after seeding): `kefada-demo`
   (Atelier), `glow-demo`, `pulse-demo`, `menu-demo`, `bloom-demo` — one per
   theme, mixed items, filled sections. It deletes/changes ONLY those exact
   slugs (a fingerprint check at the end aborts if any other shop or item
@@ -516,13 +516,57 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
       set by MenuList); the floating button only elsewhere.
     - **Step 21 (plan order limits): a closed table bill counts as ONE order**,
       not one per round.
-    - **Planned for 10b+ (table QR, not built):** a QR link per table
-      (`table_token`, the owner can regenerate it) opens the shop with
-      Dine-in + the table locked; at a table name and phone are OPTIONAL
-      (phone offered for stamps + a WhatsApp receipt); the first order of a
-      new table bill waits for a staff OK before the kitchen (owner can turn
-      this off), later rounds go straight; limit rounds per table per 10
-      minutes.
+  - **Restaurant PLUS part B = tables + open table bills (migration
+    20261210100000, place_order v6, same signature):**
+    - **Tables:** `shop_tables` (name A–Z/0–9, seats, zone, position,
+      visible, `code` = 32 hex, MEMBERS only, never public;
+      `waiter_called_at`). Saved ONLY via `save_tables` / `new_table_code`
+      (owners; New code = the old QR stops working + its sessions end). QR
+      SVGs drawn on the server (`qrcode`, `getTableQrs`), "Print all (A4)"
+      `/dashboard/tables/qr`. Settings → Restaurant → "Table ordering"
+      (table_ok_first, table_rounds_max per 10 min, table_idle_hours,
+      table_hold_minutes 5–60, service_pct 0–25, table_ordering_paused) +
+      `TablesEditor`.
+    - **Customer:** `<shop>/t/<code>` (route) → signed httpOnly cookie
+      `sf_table` (`lib/restaurant/table-token.ts`: shop, code, random
+      device id, bill, table; HMAC like preview-token; 12 h) → table mode:
+      Dine-in locked, name/phone optional, no min order / delivery.
+      Checkout = `TableRoundForm` → `sendRoundAction` → place_order with
+      `p_extras.table_code / device / bill_id`. The DB stores ONLY
+      `private.device_hash(device)` (sha256) — never returned, never in a
+      public view. Server-only (admin client): `table_session`,
+      `table_bill_view` (`<shop>/table` bill page, `readBillView`),
+      `table_call` (Ask for the bill / Call waiter — the waiter call lives
+      on the TABLE, works before a first round). "Leave table mode" =
+      `<shop>/table/leave`.
+    - **Bills:** `table_bills` (open/closed/cancelled, check_number,
+      service, paid_with cash|card|whish, bill_asked_at, merged_into) +
+      `table_bill_devices` (one bill per device, status
+      waiting/approved/blocked) + `table_bill_history`. Each round = an
+      order (`table_bill_id`, `round_no`, `guest_name`, customer_id may be
+      null). Totals: trigger → `private.recalc_bill` (service % taxed when
+      TVA is on). A round from a NOT-yet-approved phone (first from each
+      phone when table_ok_first) = `kitchen_state 'held'` + unconfirmed;
+      held rounds expire after table_hold_minutes (`expire_held_rounds`,
+      cancelled, stock back). Limits: 1 waiting round per device, 2 per
+      table, table_rounds_max per 10 min. Bill ends when closed, idle
+      table_idle_hours, or New code. Table rounds send no e-mail and never
+      count as delivery outcomes.
+    - **Staff (`/dashboard/tables`, members; nav when restaurant + dine-in):**
+      board tiles Free / Needs OK / Open bill / Bill asked / Waiter!
+      (`tableState`), 8 s poll + sound. Functions (members): table_round_
+      confirm/reject, table_add_items, table_edit_line, table_cancel_line,
+      table_move_round, table_move_bill (move or merge), table_set_table,
+      table_close_bill, table_clear_call, table_expire_held, block_device,
+      set_table_ordering_paused; OWNERS: table_price_line, table_reopen_bill
+      (same Beirut day), unblock_device. Every edit adjusts stock (reason
+      `order_edit`), recomputes totals, writes history and marks the round
+      "Changed" in the kitchen (`kitchen_changed_at/_note`, Reprint).
+      Staff adds go through place_order with `app.staff_round` set by
+      `private.staff_add` (never from the browser). Check page
+      `/dashboard/tables/check/<bill>`.
+    - Note: held/unconfirmed table rounds count in the invoices badge until
+      accepted.
   - **Palette token `positive`** (+ worked-out `onPositive`, checked like
     the others): Open chip, Vegetarian / Vegan badges.
 - **Language switcher:** `components/storefront/language-switcher.tsx` —

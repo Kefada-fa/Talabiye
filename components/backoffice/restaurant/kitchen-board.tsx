@@ -14,7 +14,7 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" });
 
 /** Two short beeps (Web Audio, only after the "Start kitchen screen" tap). */
-function beep(ctx: AudioContext) {
+export function beep(ctx: AudioContext) {
   for (const at of [0, 0.3]) {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -187,7 +187,7 @@ function OrderCard({
   const ago = Math.max(0, Math.floor((now - Date.parse(o.createdAt)) / 60_000));
   const left = o.readyAt ? Math.round((Date.parse(o.readyAt) - now) / 60_000) : null;
   const today = dayKey.format(now);
-  const type = o.method === "dine_in" && o.table ? fill(k.table, { table: o.table }) : k.types[o.method];
+  const type = o.method === "dine_in" && o.table ? (o.round ? fill(k.tableRound, { table: o.table, n: o.round }) : fill(k.table, { table: o.table })) : k.types[o.method];
   return (
     <article className={`flex flex-col gap-3 rounded-bo-card border-2 bg-bo-card p-4 shadow-sm ${o.state === "new" ? "border-bo-accent" : "border-bo-border"}`}>
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -197,6 +197,13 @@ function OrderCard({
         </div>
         <span className="rounded-full bg-bo-ink px-3 py-1 text-sm font-bold text-white">{type}</span>
       </header>
+
+      {o.changed !== null && (
+        <p role="status" className="rounded-xl bg-bo-attention-bg p-2 text-sm font-semibold text-bo-attention-text">
+          {k.changed}{o.changed ? ` — ${o.changed}` : ""}{" "}
+          <a href={`/dashboard/kitchen/ticket/${o.id}`} target="_blank" rel="noopener" className="underline">{k.reprint}</a>
+        </p>
+      )}
 
       {o.address && (
         <p className="text-sm">

@@ -22,6 +22,8 @@ import { closedMessage } from "@/lib/storefront/ordering";
 import { readSections, type Section } from "@/lib/storefront/section-types";
 import { SKINS } from "@/lib/storefront/skins";
 import { shopHref } from "@/lib/storefront/shop-url";
+import { getTableMode } from "@/lib/restaurant/table-session";
+import { TableBillBar, TableNotice } from "@/components/storefront/table/table-ui";
 
 /** Every shop page (About, Contact, items…) describes the shop the same way: the tagline by default. */
 export async function generateMetadata({ params }: LayoutProps<"/[slug]">): Promise<Metadata> {
@@ -59,7 +61,9 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
   // Unknown shop: the page itself shows the friendly 404.
   if (!view) return <div className="flex min-h-full flex-1 flex-col bg-sf-bg text-sf-text">{children}</div>;
   const { shop, theme, reader, dir } = view;
-  const [areas, menu, ownAreas] = await Promise.all([getDeliveryAreas(shop), getStoreMenu(shop.id), getShopAreas(shop)]);
+  const [areas, menu, ownAreas, tableMode] = await Promise.all([getDeliveryAreas(shop), getStoreMenu(shop.id), getShopAreas(shop), getTableMode(shop)]);
+  // Table mode (a table's QR link): Dine-in at that table, no delivery bits.
+  const table = tableMode?.state === "on" ? tableMode.table : null;
   // Restaurant mode: "Complete your meal" in the cart drawer (the owner's picks that can be ordered now).
   const restaurant = !!menu?.settings.restaurantOn;
   const upsell =
@@ -86,7 +90,20 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
       {theme === "glow" && <GlowBlobs />}
       {view.preview && <PreviewBanner base={shop.base} themeName={themeOf(view.preview.theme).name} />}
       <ShopHeader shop={shop} theme={theme} reader={reader} />
+      <Suspense fallback={null}>
+        <div className="mx-auto w-full max-w-[1200px] px-4 empty:hidden [&:has(>*)]:pt-4">
+          <TableNotice base={shop.base} ended={tableMode?.state === "ended"} />
+        </div>
+      </Suspense>
       <main className="flex w-full min-w-0 flex-1 flex-col">{children}</main>
+      {table && (
+        <>
+          <TableBillBar slug={shop.slug} base={shop.base} table={table} />
+          <p className="py-4 text-center">
+            <a href={shopHref(shop.base, "/table/leave")} className="text-sm text-sf-muted underline underline-offset-4">{t.table.leave}</a>
+          </p>
+        </>
+      )}
       <ShopFooter shop={shop} reader={reader} currency={view.currency} areas={areas} links={footer?.content.links ?? []} sectionId={footer?.id} />
       {shop.whatsappFloatOn && shop.whatsappNumber && <FloatingWhatsApp number={shop.whatsappNumber} />}
       <CartDrawer
@@ -94,11 +111,12 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
         base={shop.base}
         dir={dir}
         closedMessage={shop.acceptingOrders ? null : closedMessage(shop)}
-        minOrder={shop.minOrder}
+        minOrder={table ? null : shop.minOrder}
         button={SKINS[theme].button}
         restaurant={restaurant}
-        freeAbove={restaurant && shop.deliveryOn && shop.freeDeliveryOn ? shop.freeDeliveryAbove : null}
-        areaFree={shop.deliveryOn && shop.deliveryMode === "areas" ? ownAreas.map((a) => ({ id: a.id, freeOver: a.freeOver })) : null}
+        freeAbove={!table && restaurant && shop.deliveryOn && shop.freeDeliveryOn ? shop.freeDeliveryAbove : null}
+        areaFree={!table && shop.deliveryOn && shop.deliveryMode === "areas" ? ownAreas.map((a) => ({ id: a.id, freeOver: a.freeOver })) : null}
+        table={table}
         upsell={upsell}
         tva={shop.tva}
       />

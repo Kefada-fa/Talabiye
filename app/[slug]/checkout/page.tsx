@@ -15,19 +15,20 @@ import type { StoreShop } from "@/lib/storefront/types";
 import { ownerText, type Lang } from "@/lib/i18n/owner-text";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { requestNow } from "@/lib/restaurant/data";
-import { orderTiming, prepRange, slotGrid, type SlotDay } from "@/lib/restaurant/slots";
+import { etaText, orderTiming, prepRange, slotGrid, type SlotDay } from "@/lib/restaurant/slots";
 import { dineInAllowed, shopOrderTypes } from "@/lib/restaurant/order-type";
 import { nextOpening } from "@/lib/storefront/hours";
 import { isDirectionsLink } from "@/lib/storefront/directions";
 import { orderErrorText } from "@/lib/checkout/order-errors";
 import { createPublicClient } from "@/lib/supabase/public";
+import { getTableMode } from "@/lib/restaurant/table-session";
+import { TableRoundForm } from "@/components/storefront/table/table-round-form";
 
 export const metadata: Metadata = { title: t.checkout.title };
 
 export default function CheckoutPage({ params }: PageProps<"/[slug]/checkout">) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
-      <h1 className="font-sf-heading text-3xl font-semibold">{t.checkout.title}</h1>
       <Suspense fallback={<p className="py-10 text-center text-sf-muted">{t.common.loading}</p>}>
         <CheckoutLoader params={params} />
       </Suspense>
@@ -39,10 +40,13 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   const { slug } = await params;
   const shop = await getShopBySlug(slug);
   if (!shop) notFound();
+  const title = <h1 className="font-sf-heading text-3xl font-semibold">{t.checkout.title}</h1>;
 
   // Closed by the owner (holiday): no form at all.
   if (!shop.acceptingOrders) {
     return (
+      <>
+      {title}
       <div className="flex flex-col items-start gap-4 rounded-2xl border border-sf-accent bg-sf-surface p-5 text-sf-text">
         <h2 className="text-lg font-semibold">{t.shop.closedTitle}</h2>
         <p>{closedMessage(shop)}</p>
@@ -50,6 +54,29 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
           {t.common.backToShop}
         </Link>
       </div>
+      </>
+    );
+  }
+
+  // Table mode (a table's QR link): "Send this round" instead of the checkout.
+  const table = await getTableMode(shop);
+  if (table?.state === "on") {
+    await connection();
+    const menu = await getStoreMenu(shop.id);
+    return (
+      <>
+        <h1 className="font-sf-heading text-3xl font-semibold">{t.table.sendTitle}</h1>
+        <TableRoundForm
+          slug={shop.slug}
+          base={shop.base}
+          table={table.table}
+          firstRound={!table.billId}
+          paused={table.paused}
+          formToken={createFormToken() ?? ""}
+          language={await getShopLanguage(shop)}
+          eta={menu ? etaText(prepRange(menu.settings, requestNow()), "dine_in") : null}
+        />
+      </>
     );
   }
 
@@ -63,7 +90,7 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   const language = await getShopLanguage(shop);
   const [restaurant, shopAreas, products] = await Promise.all([checkoutRestaurant(shop, language), getShopAreas(shop), shop.tva ? getProducts(shop.id) : []]);
   const exemptIds = products.filter((p) => p.tvaExempt).map((p) => p.id);
-  return <CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} />;
+  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} /></>;
 }
 
 /** Restaurant mode at checkout: order types (+ dine-in), ASAP / time slots, pickup card. Null for other shops. */

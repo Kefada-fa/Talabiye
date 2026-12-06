@@ -31,6 +31,10 @@ export const PulseIcon = (p: IconProps) => (
 export const MenuIcon = (p: IconProps) => (
   <Svg {...p}><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3V3Z" /><path d="M9 8h6M9 12h6M9 16h4" /></Svg>
 );
+/** A small table with two chairs (restaurant Tables board). */
+export const TableIcon = (p: IconProps) => (
+  <Svg {...p}><path d="M4 9h16M7 9v10M17 9v10M2 13h4M18 13h4M2 13v6M22 13v6" /></Svg>
+);
 /** A chef's hat (restaurant kitchen screen). */
 export const KitchenIcon = (p: IconProps) => (
   <Svg {...p}><path d="M7 18h10v3H7zM7 18v-5.5A4 4 0 0 1 6 5a4 4 0 0 1 6-2 4 4 0 0 1 6 2 4 4 0 0 1-1 7.5V18" /></Svg>

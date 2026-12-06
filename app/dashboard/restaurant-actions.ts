@@ -84,6 +84,11 @@ export async function saveRestaurantSettingsAction(input: unknown): Promise<Rest
     dineInNoQr: bool(i.dineInNoQr),
     kitchenSoundOn: i.kitchenSoundOn !== false,
     cartUpsell: Array.isArray(i.cartUpsell) ? i.cartUpsell.filter(isUuid) : [],
+    tableOkFirst: i.tableOkFirst !== false,
+    tableRoundsMax: Number(i.tableRoundsMax),
+    tableIdleHours: Number(i.tableIdleHours),
+    tableHoldMinutes: Number(i.tableHoldMinutes),
+    servicePct: Number(String(i.servicePct ?? "").replace(",", ".")),
   };
   const problems = restaurantProblems(form);
   const first = Object.values(problems)[0];

@@ -47,6 +47,7 @@ export function MenuList({
   showDescription,
   shopName,
   types = [],
+  table = null,
 }: {
   slug: string;
   base: string;
@@ -60,6 +61,7 @@ export function MenuList({
   showDescription: boolean;
   shopName: string;
   types?: OrderType[]; // the shop's order types (dishes not "Available for" the chosen one are hidden)
+  table?: string | null; // table mode: "Review this round"
 }) {
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -286,7 +288,7 @@ export function MenuList({
         )}
       </div>
 
-      <ViewOrderBar slug={slug} />
+      <ViewOrderBar slug={slug} table={table} />
       {open && (
         <DishSheet slug={slug} base={base} product={open} all={all} menu={menu} reader={reader} maxPieces={maxPieces} now={now} showDescription={showDescription} onClose={close} />
       )}
@@ -398,7 +400,7 @@ function DishRow({
 }
 
 /** "View order · 3 items · $24.50" at the bottom while the order has items. */
-function ViewOrderBar({ slug }: { slug: string }) {
+function ViewOrderBar({ slug, table = null }: { slug: string; table?: string | null }) {
   const { count, subtotal, hydrated } = useCart(slug);
   const show = hydrated && count > 0;
   useEffect(() => {
@@ -416,7 +418,7 @@ function ViewOrderBar({ slug }: { slug: string }) {
         onClick={openCart}
         className="mx-auto flex min-h-14 w-full max-w-xl items-center justify-between gap-3 rounded-full bg-sf-accent px-6 text-sf-on-accent shadow-xl"
       >
-        <span className="text-base font-bold">{d.viewOrder}</span>
+        <span className="text-base font-bold">{table ? t.table.reviewRound : d.viewOrder}</span>
         <span className="text-sm font-semibold tabular-nums">{count === 1 ? fill(d.viewOrderOne, { total: formatPrice(subtotal) }) : fill(d.viewOrderCount, { count, total: formatPrice(subtotal) })}</span>
       </button>
     </div>

@@ -55,6 +55,7 @@ export function CartDrawer({
   areaFree = null,
   upsell = [],
   tva = null,
+  table = null,
 }: {
   slug: string;
   base: string;
@@ -70,6 +71,8 @@ export function CartDrawer({
   upsell?: GoesWithItem[];
   /** The shop's TVA (null = off): a TVA line under the subtotal (items only). */
   tva?: ShopTva | null;
+  /** Table mode: the button reads "Review this round" (the checkout = send a round). */
+  table?: string | null;
 }) {
   const { items, hydrated, subtotal, setQuantity, remove } = useCart(slug);
   const [open, setOpen] = useState(false);
@@ -228,7 +231,7 @@ export function CartDrawer({
             )}
             <p className="text-xs text-sf-muted">{d().deliveryNote}</p>
             {canCheckout ? (
-              <Link href={shopHref(base, "/checkout")} className={`${button} min-h-12 w-full text-base`}>{d().checkout}</Link>
+              <Link href={shopHref(base, "/checkout")} className={`${button} min-h-12 w-full text-base`}>{table ? t.table.reviewRound : d().checkout}</Link>
             ) : (
               <span aria-disabled="true" className={`${button} min-h-12 w-full text-base opacity-45`}>{d().checkout}</span>
             )}

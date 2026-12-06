@@ -14,6 +14,7 @@ import {
   restaurantProblems,
   SLOT_MAX_ORDERS,
   SLOT_MINUTES,
+  TABLE_LIMITS,
   type FoodType,
   type RestaurantForm,
 } from "@/lib/restaurant/settings";
@@ -25,11 +26,13 @@ import { TabBar, TabPanel, useTabState } from "@/components/backoffice/tabs";
 
 const r = t.backoffice.restaurant;
 const sw = r.sw;
+const tset = t.backoffice.tables.settings;
 
 function formFrom(d: RestaurantData): RestaurantForm {
-  const { busyMinutes: _b, busyUntil: _u, ...rest } = d.settings;
+  const { busyMinutes: _b, busyUntil: _u, tableOrderingPaused: _p, ...rest } = d.settings;
   void _b;
   void _u;
+  void _p;
   return rest;
 }
 
@@ -246,6 +249,37 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
           )}
           <Plus ids={PLUS_FEATURES.dineIn} />
         </Group>
+
+        {v.dineInOn && (
+          <Group title={tset.rules}>
+            <Toggle label={tset.okFirst} hint={tset.okFirstHint} checked={v.tableOkFirst} onChange={(x) => sec.update("tableOkFirst", x)} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              {([
+                ["tableRoundsMax", tset.roundsMax, TABLE_LIMITS.roundsMax, "1"],
+                ["tableIdleHours", tset.idle, TABLE_LIMITS.idleHours, "1"],
+                ["tableHoldMinutes", tset.hold, TABLE_LIMITS.holdMinutes, "1"],
+                ["servicePct", tset.service, TABLE_LIMITS.servicePct, "0.5"],
+              ] as const).map(([key, label, [min, max], step]) => (
+                <label key={key} className="flex flex-col gap-1 text-sm font-semibold">
+                  {label}
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={Number.isFinite(v[key]) ? v[key] : ""}
+                    onChange={(e) => sec.update(key, e.target.value === "" ? Number.NaN : Number(e.target.value))}
+                    className={`${inputClass} w-32`}
+                  />
+                  {key === "servicePct" && <span className="text-sm font-normal text-bo-muted">{tset.serviceHint}</span>}
+                </label>
+              ))}
+            </div>
+            {sec.errors.tables && <p className="text-sm font-medium text-status-refused-fg">{sec.errors.tables}</p>}
+            <Link href="/dashboard/tables" className="text-sm font-semibold text-bo-accent underline">{tset.open}</Link>
+          </Group>
+        )}
 
         <Group title={r.groups.kitchen}>
           <Toggle label={sw.kitchenSound} hint={sw.kitchenSoundHint} checked={v.kitchenSoundOn} onChange={(x) => sec.update("kitchenSoundOn", x)} />

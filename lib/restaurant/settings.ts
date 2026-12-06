@@ -34,7 +34,16 @@ export type RestaurantSettings = {
   dineInNoQr: boolean;
   kitchenSoundOn: boolean;
   cartUpsell: string[];
+  // Table ordering (QR links, Part B)
+  tableOkFirst: boolean; // the first round from each phone waits for a staff OK
+  tableRoundsMax: number; // rounds per table per 10 minutes (1–20)
+  tableIdleHours: number; // a table session ends after this many hours without activity (1–12)
+  tableHoldMinutes: number; // unconfirmed first rounds are cancelled after (5–60)
+  servicePct: number; // service charge 0–25 %
+  tableOrderingPaused: boolean; // "Pause table ordering" (a quick control, not part of the form)
 };
+
+export const TABLE_LIMITS = { roundsMax: [1, 20], idleHours: [1, 12], holdMinutes: [5, 60], servicePct: [0, 25] } as const;
 
 export const DEFAULT_RESTAURANT: RestaurantSettings = {
   restaurantOn: false,
@@ -55,12 +64,19 @@ export const DEFAULT_RESTAURANT: RestaurantSettings = {
   dineInNoQr: false,
   kitchenSoundOn: true,
   cartUpsell: [],
+  tableOkFirst: true,
+  tableRoundsMax: 3,
+  tableIdleHours: 3,
+  tableHoldMinutes: 15,
+  servicePct: 0,
+  tableOrderingPaused: false,
 };
 
 /** The columns, for selects. */
 export const RESTAURANT_COLUMNS =
   "restaurant_on, addons_on, badges_on, upsells_on, deals_on, hours_ordering_on, closed_mode, later_on, slot_minutes, " +
-  "slot_max_orders, prep_min, prep_max, busy_minutes, busy_until, dine_in_on, dine_in_no_qr, kitchen_sound_on, cart_upsell";
+  "slot_max_orders, prep_min, prep_max, busy_minutes, busy_until, dine_in_on, dine_in_no_qr, kitchen_sound_on, cart_upsell, " +
+  "table_ok_first, table_rounds_max, table_idle_hours, table_hold_minutes, service_pct, table_ordering_paused";
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
 
@@ -87,6 +103,12 @@ export function readRestaurantSettings(row: Record<string, unknown> | null | und
     dineInNoQr: row.dine_in_no_qr === true,
     kitchenSoundOn: row.kitchen_sound_on !== false,
     cartUpsell: Array.isArray(row.cart_upsell) ? row.cart_upsell.filter((x): x is string => typeof x === "string") : [],
+    tableOkFirst: row.table_ok_first !== false,
+    tableRoundsMax: num(row.table_rounds_max) ?? 3,
+    tableIdleHours: num(row.table_idle_hours) ?? 3,
+    tableHoldMinutes: num(row.table_hold_minutes) ?? 15,
+    servicePct: num(row.service_pct) ?? 0,
+    tableOrderingPaused: row.table_ordering_paused === true,
   };
 }
 
@@ -97,9 +119,9 @@ export function busyNow(s: Pick<RestaurantSettings, "busyMinutes" | "busyUntil">
 }
 
 /** The settings the owner edits (everything except busy, which is a quick control). */
-export type RestaurantForm = Omit<RestaurantSettings, "busyMinutes" | "busyUntil">;
+export type RestaurantForm = Omit<RestaurantSettings, "busyMinutes" | "busyUntil" | "tableOrderingPaused">;
 
-export type RestaurantFormErrors = Partial<Record<"prep" | "slotMaxOrders" | "cartUpsell", "prep" | "prepOrder" | "slotMax" | "upsellMax">>;
+export type RestaurantFormErrors = Partial<Record<"prep" | "slotMaxOrders" | "cartUpsell" | "tables", "prep" | "prepOrder" | "slotMax" | "upsellMax" | "tableRules">>;
 
 /** Problems with the form (same rules as the database). */
 export function restaurantProblems(f: RestaurantForm): RestaurantFormErrors {
@@ -109,6 +131,10 @@ export function restaurantProblems(f: RestaurantForm): RestaurantFormErrors {
   else if (f.prepMin !== null && f.prepMax !== null && f.prepMin > f.prepMax) e.prep = "prepOrder";
   if (f.slotMaxOrders !== null && !(Number.isInteger(f.slotMaxOrders) && f.slotMaxOrders >= 1 && f.slotMaxOrders <= SLOT_MAX_ORDERS)) e.slotMaxOrders = "slotMax";
   if (f.cartUpsell.length > CART_UPSELL_MAX) e.cartUpsell = "upsellMax";
+  const within = (x: number, [a, b]: readonly [number, number], int = true) => Number.isFinite(x) && (!int || Number.isInteger(x)) && x >= a && x <= b;
+  if (!within(f.tableRoundsMax, TABLE_LIMITS.roundsMax) || !within(f.tableIdleHours, TABLE_LIMITS.idleHours)
+      || !within(f.tableHoldMinutes, TABLE_LIMITS.holdMinutes) || !within(f.servicePct, TABLE_LIMITS.servicePct, false)
+      || Math.round(f.servicePct * 100) !== f.servicePct * 100) e.tables = "tableRules";
   return e;
 }
 
@@ -131,6 +157,11 @@ export function restaurantRow(f: RestaurantForm): Record<string, unknown> {
     dine_in_no_qr: f.dineInNoQr,
     kitchen_sound_on: f.kitchenSoundOn,
     cart_upsell: [...new Set(f.cartUpsell)].slice(0, CART_UPSELL_MAX),
+    table_ok_first: f.tableOkFirst,
+    table_rounds_max: f.tableRoundsMax,
+    table_idle_hours: f.tableIdleHours,
+    table_hold_minutes: f.tableHoldMinutes,
+    service_pct: f.servicePct,
   };
 }
 
@@ -182,7 +213,7 @@ export function applyPreset(f: RestaurantForm, type: FoodType): RestaurantForm {
 export const PLUS_FEATURES = {
   menu: ["scheduledMenus", "reels"],
   ordering: ["catering", "tracking"],
-  dineIn: ["tableQr", "callWaiter", "bill"],
+  dineIn: [],
   kitchen: [],
   marketing: ["loyalty", "spinWheel", "myOrders"],
 } as const;

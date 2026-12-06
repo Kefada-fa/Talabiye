@@ -56,6 +56,7 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
       shops={ctx.shops.map((s) => ({ id: s.id, name: s.name }))}
       initialUnconfirmed={summary.unconfirmedCount}
       restaurantOn={rest.settings.restaurantOn}
+      tablesOn={rest.settings.restaurantOn && rest.settings.dineInOn}
     >
       {children}
     </AppShell>

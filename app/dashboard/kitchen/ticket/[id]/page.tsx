@@ -29,7 +29,7 @@ async function Ticket({ params }: { params: PageProps<"/dashboard/kitchen/ticket
   // The user's own session: RLS only returns orders of their shops.
   const o = await getKitchenOrder(id);
   if (!o) notFound();
-  const type = o.method === "dine_in" && o.table ? fill(k.table, { table: o.table }) : k.types[o.method];
+  const type = o.method === "dine_in" && o.table ? (o.round ? fill(k.tableRound, { table: o.table, n: o.round }) : fill(k.table, { table: o.table })) : k.types[o.method];
   return (
     <div className="flex flex-col items-start gap-4">
       <div className="flex flex-wrap gap-3 print:hidden">
@@ -43,6 +43,7 @@ async function Ticket({ params }: { params: PageProps<"/dashboard/kitchen/ticket
         {o.time && o.day && <p className="text-center text-base font-bold">{fill(k.forTime, { day: o.day, time: o.time })}</p>}
         <p className="text-center">{fill(k.ticket.placed, { time: clock.format(Date.parse(o.createdAt)) })}</p>
         {o.customer && <p className="text-center">{fill(k.ticket.customer, { name: o.customer })}</p>}
+        {o.changed !== null && <p className="text-center font-bold">*** {k.changed} ***{o.changed ? ` ${o.changed}` : ""}</p>}
         {o.address && <p className="text-center font-bold">{o.address}</p>}
         {o.pin && <p className="text-center text-[11px]">{fill(k.ticket.pin, { lat: o.pin.lat, lng: o.pin.lng })}</p>}
         <hr className="my-2 border-dashed border-black" />

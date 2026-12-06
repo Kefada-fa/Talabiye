@@ -178,6 +178,9 @@ begin
   end if;
 
   delete from public.orders    where shop_id = v_shop;   -- lines, history, outcomes, outbox follow
+  delete from public.table_bills where shop_id = v_shop;
+  delete from public.shop_tables where shop_id = v_shop;
+  delete from public.blocked_devices where shop_id = v_shop;
   delete from public.customers where shop_id = v_shop;
   delete from public.product_reviews where shop_id = v_shop;
 
@@ -3971,6 +3974,502 @@ $q$, 'rows',
                  values (pg_temp.demo_id(), 'category', 'Cat test', pg_temp.demo_id()::text || '/category-abc123.webp') on conflict do nothing$q$));
 
 -- =====================================================================
+-- F6. RESTAURANT PLUS PART B: tables, open table bills, phones (devices)
+-- =====================================================================
+-- Run the next calls as this user (admin rights, their auth.uid()).
+create or replace function pg_temp.as_user(p_uid uuid)
+returns void language sql as $f$
+  select set_config('request.jwt.claim.sub', coalesce(p_uid::text, ''), true);
+  select set_config('request.jwt.claims', case when p_uid is null then '' else json_build_object('sub', p_uid)::text end, true);
+$f$;
+-- Dine-in on in the demo shop, tables T5 (code 555…) and T3 (code 333…).
+create or replace function pg_temp.tables_on()
+returns void language sql as $f$
+  select pg_temp.rest_on();
+  update public.shop_restaurant_settings
+     set dine_in_on = true, table_ok_first = true, table_rounds_max = 3, table_idle_hours = 3,
+         table_hold_minutes = 15, service_pct = 0, table_ordering_paused = false
+   where shop_id = pg_temp.demo_id();
+  insert into public.shop_tables (shop_id, name, seats, code, position) values
+    (pg_temp.demo_id(), 'T5', 4, repeat('5', 32), 1), (pg_temp.demo_id(), 'T3', 2, repeat('3', 32), 2);
+$f$;
+-- A phone's random device id: pg_temp.dev('a') = 'aaaa…' (32).
+create or replace function pg_temp.dev(p text)
+returns text language sql as $f$ select repeat(p, 32) $f$;
+-- A round from a table link (one Building Blocks Set, $25).
+create or replace function pg_temp.round(p_device text, p_bill uuid default null, p_code text default null, p_name text default '')
+returns jsonb language sql as $f$
+  select public.place_order('kefada-demo', p_name, '', 'dine_in', null, null, null, null, null, null, null,
+    pg_temp.blocks(null), false,
+    jsonb_build_object('table_code', coalesce(p_code, repeat('5', 32)), 'device', p_device)
+    || case when p_bill is null then '{}'::jsonb else jsonb_build_object('bill_id', p_bill) end)
+$f$;
+create or replace function pg_temp.last_bill()
+returns uuid language sql security definer as $f$ select table_bill_id from public.orders where id = pg_temp.last_order_id() $f$;
+create or replace function pg_temp.last_line()
+returns uuid language sql security definer as $f$ select id from public.order_items where order_id = pg_temp.last_order_id() limit 1 $f$;
+create or replace function pg_temp.table_id(p_name text)
+returns uuid language sql security definer as $f$ select id from public.shop_tables where name = p_name and shop_id = pg_temp.demo_id() $f$;
+-- The test shop's newest order (the seed's demo table rounds are in menu-demo).
+create or replace function pg_temp.last_demo_order()
+returns uuid language sql security definer as $f$ select id from public.orders where shop_id = pg_temp.demo_id() order by order_number desc limit 1 $f$;
+-- As a waiter would: the last round goes to the kitchen, its phone approved.
+create or replace function pg_temp.approve_last()
+returns void language sql as $f$
+  update public.table_bill_devices d set status = 'approved' from public.orders o
+   where o.id = pg_temp.last_order_id() and d.bill_id = o.table_bill_id and d.device_hash = o.device_hash;
+  update public.orders set kitchen_state = 'new' where id = pg_temp.last_order_id() and kitchen_state = 'held';
+$f$;
+-- A first round from phone A, approved (an open bill on T5).
+create or replace function pg_temp.open_t5()
+returns void language sql as $f$
+  select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.approve_last();
+$f$;
+
+insert into sec_results (who, test, result) values
+-- rounds from the table link
+('place_order', 'table: the first round from a phone waits for an OK (held), no name / phone needed',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.round(pg_temp.dev('a'));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state = 'held' and o.method = 'dine_in'
+         and o.table_number = 'T5' and o.customer_id is null and o.round_no = 1 and o.delivery_fee = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on()$q$)),
+('place_order', 'table: the receipt says "held" and never carries the device fingerprint',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from (select pg_temp.round(pg_temp.dev('a')) r) x
+        where (x.r -> 'table' ->> 'held')::boolean and x.r -> 'table' ->> 'table' = 'T5'
+          and x.r::text not like '%' || private.device_hash(pg_temp.dev('a')) || '%' and x.r::text not like '%' || pg_temp.dev('a') || '%'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on()$q$)),
+('database', 'table: only the HASH of the device id is stored',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.table_bill_devices d where d.device_hash = pg_temp.dev('a')
+       union all select 1 from public.orders o where o.device_hash = pg_temp.dev('a')$q$, 'empty',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('place_order', 'table: an unapproved phone on an OPEN bill is held too',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.round(pg_temp.dev('b'));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state = 'held' and o.round_no = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.open_t5()$q$)),
+('place_order', 'table: an approved phone goes straight to the kitchen (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill());
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state = 'new' and o.round_no = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.open_t5()$q$)),
+('place_order', 'table: with "first round OK" off, rounds go straight through (control)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.round(pg_temp.dev('a'));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state = 'new'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on(); update public.shop_restaurant_settings set table_ok_first = false where shop_id = pg_temp.demo_id()$q$)),
+('place_order', 'table: a closed bill ends the session (old cookie refused)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill())$q$, 'error', 'table_session_ended',
+    p_setup => $q$select pg_temp.open_t5();
+      update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+      update public.orders set status = 'paid' where id = pg_temp.last_order_id();
+      update public.table_bills set status = 'closed', closed_at = now(), paid_with = 'cash' where id = pg_temp.last_bill()$q$)),
+('place_order', 'table: after the bill closes, the saved link starts from zero (held again)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.round(pg_temp.dev('a'));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state = 'held' and o.round_no = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.open_t5();
+      update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+      update public.orders set status = 'paid' where id = pg_temp.last_order_id();
+      update public.table_bills set status = 'closed', closed_at = now(), paid_with = 'cash' where id = pg_temp.last_bill()$q$)),
+('place_order', 'table: 3 hours without activity end the session',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill())$q$, 'error', 'table_session_ended',
+    p_setup => $q$select pg_temp.open_t5(); update public.table_bill_devices set last_seen_at = now() - interval '4 hours'$q$)),
+('place_order', 'table: "New code" — the old code stops working',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill())$q$, 'error', 'table_code_invalid',
+    p_setup => $q$select pg_temp.open_t5(); update public.shop_tables set code = repeat('6', 32) where shop_id = pg_temp.demo_id() and name = 'T5'$q$)),
+('place_order', 'table: a hidden table''s code is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('a'))$q$, 'error', 'table_code_invalid',
+    p_setup => $q$select pg_temp.tables_on(); update public.shop_tables set visible = false where shop_id = pg_temp.demo_id() and name = 'T5'$q$)),
+('place_order', 'table: a blocked phone is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('a'))$q$, 'error', 'device_blocked',
+    p_setup => $q$select pg_temp.tables_on();
+      insert into public.blocked_devices (shop_id, device_hash, reason) values (pg_temp.demo_id(), private.device_hash(pg_temp.dev('a')), 'test')$q$)),
+('place_order', 'table: an unblocked phone can order again (control)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.round(pg_temp.dev('a')) ->> 'ok')::boolean$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on();
+      insert into public.blocked_devices (shop_id, device_hash, reason, unblocked_at) values (pg_temp.demo_id(), private.device_hash(pg_temp.dev('a')), 'test', now())$q$)),
+('place_order', 'table: "Pause table ordering" refuses rounds',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill())$q$, 'error', 'table_paused',
+    p_setup => $q$select pg_temp.open_t5(); update public.shop_restaurant_settings set table_ordering_paused = true where shop_id = pg_temp.demo_id()$q$)),
+('place_order', 'table: a 2nd waiting round from the same phone is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('a'))$q$, 'error', 'table_waiting_limit',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('place_order', 'table: a 3rd waiting round on one table is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('c'))$q$, 'error', 'table_waiting_limit',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.round(pg_temp.dev('b'))$q$)),
+('place_order', 'table: more rounds than allowed in 10 minutes are refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill())$q$, 'error', 'table_rounds_limit',
+    p_setup => $q$select pg_temp.open_t5();
+      select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill()); select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill())$q$)),
+('place_order', 'table: a typed table number is ignored — the link''s table wins',
+  pg_temp.sec_check(null, null,
+    $q$select public.place_order('kefada-demo', 'Sam', '', 'delivery', null, null, null, null, null, null, null, pg_temp.blocks(null), false,
+         jsonb_build_object('table_code', repeat('5', 32), 'device', pg_temp.dev('a'), 'table', 'T9'));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.table_number = 'T5' and o.method = 'dine_in' and o.guest_name = 'Sam'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on()$q$)),
+('place_order', 'table: "staff_table" without the staff function is ignored (held as usual)',
+  pg_temp.sec_check(null, null,
+    $q$select public.place_order('kefada-demo', '', '', 'dine_in', null, null, null, null, null, null, null, pg_temp.blocks(null), false,
+         jsonb_build_object('table_code', repeat('5', 32), 'device', pg_temp.dev('a'), 'staff_table', pg_temp.table_id('T5')));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_state = 'held'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on()$q$)),
+('place_order', 'table: an optional phone saves the customer (control)',
+  pg_temp.sec_check(null, null,
+    $q$select public.place_order('kefada-demo', '', '70 123 456', 'dine_in', null, null, null, null, null, null, null, pg_temp.blocks(null), false,
+         jsonb_build_object('table_code', repeat('5', 32), 'device', pg_temp.dev('a')));
+       select 1 from public.orders o join public.customers c on c.id = o.customer_id where o.id = pg_temp.last_order_id() and c.phone = '+96170123456'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on()$q$)),
+('database', 'table: held rounds expire after the hold minutes (cancelled, stock back)',
+  pg_temp.sec_check(null, null,
+    $q$select private.expire_held_rounds(pg_temp.demo_id());
+       select 1 from public.orders o where o.id = pg_temp.last_demo_order() and o.status = 'cancelled' and o.cancel_reason = 'Not confirmed in time'
+         and (select stock from public.products where id = pg_temp.demo_item('Building Blocks Set')) = 4
+         and (select status from public.table_bills where id = o.table_bill_id) = 'cancelled'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'));
+      update public.orders set created_at = now() - interval '16 minutes' where id = pg_temp.last_demo_order()$q$)),
+('database', 'table: a held round inside the hold minutes stays (control)',
+  pg_temp.sec_check(null, null,
+    $q$select private.expire_held_rounds(pg_temp.demo_id());
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'unconfirmed' and o.kitchen_state = 'held'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('database', 'table: paid dine-in rounds never count as deliveries',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.delivery_outcomes where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.open_t5();
+      update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+      update public.orders set status = 'paid' where id = pg_temp.last_order_id()$q$)),
+('database', 'table: table rounds send no order e-mail',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.notification_outbox where order_id = pg_temp.last_order_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.open_t5()$q$)),
+
+-- who can read what
+('anon', 'tables: the public can''t read the QR codes',
+  pg_temp.sec_check('anon', null, $q$select code from public.shop_tables$q$, 'denied', p_setup => $q$select pg_temp.tables_on()$q$)),
+('other shop', 'tables: another shop can''t read the QR codes',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select code from public.shop_tables where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.tables_on()$q$)),
+('staff', 'tables: members read their tables + codes (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select code from public.shop_tables where shop_id = pg_temp.demo_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tables_on()$q$)),
+('anon', 'tables: the public can''t read bills, phones (devices) or blocks',
+  pg_temp.sec_check('anon', null,
+    $q$select 1 from public.table_bills union all select 1 from public.table_bill_devices union all select 1 from public.blocked_devices$q$, 'denied',
+    p_setup => $q$select pg_temp.open_t5()$q$)),
+('other shop', 'tables: another shop sees none of our bills or phones',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 from public.table_bills union all select 1 from public.table_bill_devices union all select 1 from public.table_bill_history$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.open_t5()$q$)),
+('staff', 'tables: staff can''t write bills or tables directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.table_bills set status = 'closed'$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('anon', 'tables: the bill page function is server-only',
+  pg_temp.sec_check('anon', null, $q$select public.table_bill_view('kefada-demo', gen_random_uuid(), repeat('a', 32))$q$, 'denied')),
+('authenticated', 'tables: the bill page function is server-only (logged in too)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_call('kefada-demo', repeat('5', 32), gen_random_uuid(), repeat('a', 32), 'waiter')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('server', 'tables: the bill page never shows the fingerprint, names or phones',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from (select public.table_bill_view('kefada-demo', pg_temp.last_bill(), pg_temp.dev('a')) v) x
+        where (x.v ->> 'ok')::boolean and jsonb_array_length(x.v -> 'rounds') = 1
+          and x.v::text not like '%' || private.device_hash(pg_temp.dev('a')) || '%'
+          and x.v::text not like '%Sam%' and x.v::text not like '%+961%' and x.v::text not like '%70123456%'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on();
+      select public.place_order('kefada-demo', 'Sam', '70123456', 'dine_in', null, null, null, null, null, null, null, pg_temp.blocks(null), false,
+        jsonb_build_object('table_code', repeat('5', 32), 'device', pg_temp.dev('a')))$q$)),
+('server', 'tables: "Call waiter" works before the first round (by the table code)',
+  pg_temp.sec_check(null, null,
+    $q$select public.table_call('kefada-demo', repeat('5', 32), null, pg_temp.dev('a'), 'waiter');
+       select 1 from public.shop_tables where shop_id = pg_temp.demo_id() and name = 'T5' and waiter_called_at is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on()$q$)),
+('server', 'tables: a blocked phone can''t call the waiter',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (public.table_call('kefada-demo', repeat('5', 32), null, pg_temp.dev('a'), 'waiter') ->> 'ok')::boolean$q$, 'empty',
+    p_setup => $q$select pg_temp.tables_on();
+      insert into public.blocked_devices (shop_id, device_hash, reason) values (pg_temp.demo_id(), private.device_hash(pg_temp.dev('a')), 'test')$q$)),
+('server', 'tables: "Ask for the bill" needs this phone''s open bill',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (public.table_call('kefada-demo', repeat('5', 32), pg_temp.last_bill(), pg_temp.dev('b'), 'bill') ->> 'ok')::boolean$q$, 'empty',
+    p_setup => $q$select pg_temp.open_t5()$q$)),
+('server', 'tables: "Ask for the bill" with an optional phone (control)',
+  pg_temp.sec_check(null, null,
+    $q$select public.table_call('kefada-demo', repeat('5', 32), pg_temp.last_bill(), pg_temp.dev('a'), 'bill', '70 123 456');
+       select 1 from public.table_bills where id = pg_temp.last_bill() and bill_asked_at is not null and receipt_phone = '+96170123456'$q$, 'rows',
+    p_setup => $q$select pg_temp.open_t5()$q$)),
+('server', 'tables: another phone can''t open this bill''s page',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (public.table_bill_view('kefada-demo', pg_temp.last_bill(), pg_temp.dev('b')) ->> 'ok')::boolean$q$, 'empty',
+    p_setup => $q$select pg_temp.open_t5()$q$)),
+
+-- staff: confirm, reject, block
+('other shop', 'tables: another shop''s staff can''t confirm a round',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.table_round_confirm(pg_temp.last_order_id())$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('other shop', 'tables: another shop''s staff can''t block a phone',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.block_device(pg_temp.last_order_id(), 'spam')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('anon', 'tables: the public can''t confirm rounds',
+  pg_temp.sec_check('anon', null, $q$select public.table_round_confirm(gen_random_uuid())$q$, 'denied')),
+('staff', 'tables: "Confirm → kitchen" sends the round and approves the phone (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_round_confirm(pg_temp.last_order_id());
+       select 1 from public.orders o join public.table_bill_devices d on d.bill_id = o.table_bill_id and d.device_hash = o.device_hash
+        where o.id = pg_temp.last_order_id() and o.kitchen_state = 'new' and d.status = 'approved'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('staff', 'tables: an expired round can''t be confirmed',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_round_confirm(pg_temp.last_demo_order())$q$, 'error', 'This round',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'));
+      update public.orders set created_at = now() - interval '20 minutes' where id = pg_temp.last_demo_order()$q$)),
+('staff', 'tables: "Reject" cancels the held round, stock back',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_round_reject(pg_temp.last_order_id(), 'Not at this table');
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'cancelled'
+         and (select stock from public.products where id = pg_temp.demo_item('Building Blocks Set')) = 4$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('staff', 'tables: "Block this phone" — logged with reason + who, its held rounds cancelled',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.block_device(pg_temp.last_order_id(), 'Prank orders');
+       select 1 from public.blocked_devices b join public.orders o on o.id = pg_temp.last_order_id()
+        where b.shop_id = pg_temp.demo_id() and b.reason = 'Prank orders' and b.blocked_by = '00000000-0000-4000-8000-000000000003'
+          and b.unblocked_at is null and o.status = 'cancelled'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('staff', 'tables: staff can''t unblock a phone',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.unblock_device((select id from public.blocked_devices limit 1))$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tables_on();
+      insert into public.blocked_devices (shop_id, device_hash, reason) values (pg_temp.demo_id(), private.device_hash(pg_temp.dev('a')), 'test')$q$)),
+('owner', 'tables: owners unblock a phone (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.unblock_device((select id from public.blocked_devices limit 1));
+       select 1 from public.blocked_devices where unblocked_by = '00000000-0000-4000-8000-000000000002'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.tables_on();
+      insert into public.blocked_devices (shop_id, device_hash, reason) values (pg_temp.demo_id(), private.device_hash(pg_temp.dev('a')), 'test')$q$)),
+('staff', 'tables: staff pause table ordering (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.set_table_ordering_paused(pg_temp.demo_id(), true);
+       select 1 from public.shop_restaurant_settings where shop_id = pg_temp.demo_id() and table_ordering_paused$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tables_on()$q$)),
+('other shop', 'tables: another shop can''t pause our table ordering',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.set_table_ordering_paused(pg_temp.demo_id(), true)$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.tables_on()$q$)),
+
+-- staff edit everything (totals, TVA, service, stock, history)
+('staff', 'edit: quantity 1 → 2 — totals, service 10 % and stock follow',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_edit_line(pg_temp.last_line(), 2, null, 'They want two');
+       select 1 from public.orders o join public.table_bills b on b.id = o.table_bill_id
+        where o.id = pg_temp.last_order_id() and o.subtotal = 50 and o.total = 50 and b.service_amount = 5
+          and (select stock from public.products where id = pg_temp.demo_item('Building Blocks Set')) = 2
+          and exists (select 1 from public.table_bill_history h where h.bill_id = b.id and h.reason = 'They want two'
+                        and h.before_text like '1 × %' and h.after_text like '2 × %' and h.actor_user_id = '00000000-0000-4000-8000-000000000003')
+          and exists (select 1 from public.stock_changes s where s.order_id = o.id and s.reason = 'order_edit')$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5();
+      update public.table_bills set service_pct = 10 where id = pg_temp.last_bill()$q$)),
+('staff', 'edit: more than the stock is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_edit_line(pg_temp.last_line(), 9, null, null)$q$, 'error', 'Not enough stock',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('staff', 'edit: add-ons changed → re-priced like a new order ($25 + Cheese $1)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_edit_line(pg_temp.last_line(), 1, pg_temp.pick('{Cheese}'), null);
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.subtotal = 26
+         and (select count(*) from public.order_items i where i.order_id = o.id) = 1
+         and (select count(*) from public.orders x where x.table_bill_id = o.table_bill_id) = 1
+         and (select stock from public.products where id = pg_temp.demo_item('Building Blocks Set')) = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.extras_on_blocks(); select pg_temp.open_t5()$q$)),
+('staff', 'edit: a round already in the kitchen shows "Changed"',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_edit_line(pg_temp.last_line(), 2, null, null);
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_changed_at is not null and o.kitchen_change_note like 'Changed: 2 ×%'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('staff', 'edit: add items into an existing round (one round, two lines)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_add_items(pg_temp.table_id('T5'), pg_temp.last_order_id(), pg_temp.blocks(null));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.subtotal = 50
+         and (select count(*) from public.order_items i where i.order_id = o.id) = 2
+         and (select count(*) from public.orders x where x.table_bill_id = o.table_bill_id) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('staff', 'edit: add items as a new round (straight to the kitchen)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_add_items(pg_temp.table_id('T5'), null, pg_temp.blocks(null));
+       select 1 from public.orders o where o.table_bill_id = pg_temp.last_bill() and o.round_no = 2 and o.kitchen_state = 'new' and o.device_hash is null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('other shop', 'edit: another shop can''t add items to our table',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.table_add_items(pg_temp.table_id('T5'), null, pg_temp.blocks(null))$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.open_t5()$q$)),
+('other shop', 'edit: another shop can''t change our lines',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.table_edit_line(pg_temp.last_line(), 2, null, null)$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.open_t5()$q$)),
+('staff', 'edit: cancel the last line → round cancelled, stock back, table free',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_cancel_line(pg_temp.last_line(), 'Customer changed mind');
+       select 1 from public.orders o join public.table_bills b on b.id = o.table_bill_id
+        where o.id = pg_temp.last_order_id() and o.status = 'cancelled' and b.status = 'cancelled'
+          and (select stock from public.products where id = pg_temp.demo_item('Building Blocks Set')) = 4$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('staff', 'edit: cancelling a line needs a reason',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_cancel_line(pg_temp.last_line(), ' ')$q$, 'error', 'reason',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('staff', 'edit: staff can''t change a price',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_price_line(pg_temp.last_line(), 20, 'Friend')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('owner', 'edit: owners change a price with a reason (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.table_price_line(pg_temp.last_line(), 20, 'Regular customer');
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.subtotal = 20 and o.total = 20$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.open_t5()$q$)),
+('owner', 'edit: TVA on top 11 % + service 10 %: the round and the service are taxed',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o join public.table_bills b on b.id = o.table_bill_id
+        where o.id = pg_temp.last_order_id() and o.tva_amount = 2.75 and o.total = 27.75
+          and b.service_amount = 2.5 and b.service_tva = 0.28 and private.bill_total(b.id) = 30.53$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.tva_on(false);
+      update public.shop_restaurant_settings set service_pct = 10 where shop_id = pg_temp.demo_id();
+      select pg_temp.round(pg_temp.dev('a'))$q$)),
+
+-- staff: move a round / a bill / merge
+('staff', 'move: one round to a free table opens a bill there; the phone follows, still approved',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_move_round(pg_temp.last_order_id(), pg_temp.table_id('T3'));
+       select 1 from public.orders o join public.table_bills b on b.id = o.table_bill_id
+        where o.id = pg_temp.last_order_id() and o.table_number = 'T3' and b.table_id = pg_temp.table_id('T3') and b.status = 'open'
+          and exists (select 1 from public.table_bill_devices d where d.bill_id = b.id and d.device_hash = o.device_hash and d.status = 'approved')$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('server', 'move: the phone''s session follows the moved round (next round on table T3)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.round(pg_temp.dev('a'), (select b.id from public.table_bills b where b.table_id = pg_temp.table_id('T5')));
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.table_number = 'T3' and o.kitchen_state = 'new' and o.round_no = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.open_t5(); select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.as_user('00000000-0000-4000-8000-000000000003');
+      select public.table_move_round(pg_temp.last_order_id(), pg_temp.table_id('T3'));
+      select pg_temp.as_user(null)$q$)),
+('staff', 'move: merge T5''s bill into T3''s — rounds renumbered by time, T3''s service % kept',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_move_bill((select id from public.table_bills where table_id = pg_temp.table_id('T5') and status = 'open'), pg_temp.table_id('T3'));
+       select 1 from public.table_bills t3
+        where t3.table_id = pg_temp.table_id('T3') and t3.status = 'open' and t3.service_pct = 12
+          and (select array_agg(o.round_no order by o.created_at) from public.orders o where o.table_bill_id = t3.id) = '{1,2}'
+          and (select count(*) from public.orders o where o.table_bill_id = t3.id and o.table_number = 'T3') = 2
+          and exists (select 1 from public.table_bills t5 where t5.table_id = pg_temp.table_id('T5') and t5.status = 'cancelled' and t5.merged_into = t3.id)$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5();
+      update public.orders set created_at = now() - interval '30 minutes' where id = pg_temp.last_order_id();
+      select pg_temp.round(pg_temp.dev('b'), null, repeat('3', 32)); select pg_temp.approve_last();
+      update public.table_bills set service_pct = 12 where table_id = pg_temp.table_id('T3')$q$)),
+('staff', 'move: a whole bill to a free table',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_move_bill(pg_temp.last_bill(), pg_temp.table_id('T3'));
+       select 1 from public.table_bills b join public.orders o on o.table_bill_id = b.id
+        where b.id = pg_temp.last_bill() and b.table_id = pg_temp.table_id('T3') and b.status = 'open' and o.table_number = 'T3'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
+('other shop', 'move: another shop can''t move our bill',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.table_move_bill(pg_temp.last_bill(), pg_temp.table_id('T3'))$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.open_t5()$q$)),
+('staff', 'move: change the table of an old typed-table dine-in order',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_set_table(pg_temp.last_order_id(), 't7');
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.table_number = 'T7'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.rest_on();
+      update public.shop_restaurant_settings set dine_in_on = true, dine_in_no_qr = true where shop_id = pg_temp.demo_id();
+      select pg_temp.order_ex(pg_temp.blocks(null), 'dine_in', '{"table": "5"}')$q$)),
+
+-- staff: close / reopen the bill
+('staff', 'close: Cash → every round paid, kitchen done, bill closed (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_close_bill(pg_temp.last_bill(), 'cash');
+       select 1 from public.table_bills b where b.id = pg_temp.last_bill() and b.status = 'closed' and b.paid_with = 'cash'
+         and not exists (select 1 from public.orders o where o.table_bill_id = b.id and (o.status <> 'paid' or o.kitchen_state <> 'done'))$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5();
+      select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill())$q$)),
+('staff', 'close: refused while a round waits for an OK',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_close_bill(pg_temp.last_bill(), 'card')$q$, 'error', 'waiting for your OK',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5();
+      select pg_temp.round(pg_temp.dev('b'))$q$)),
+('other shop', 'close: another shop can''t close our bill',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.table_close_bill(pg_temp.last_bill(), 'cash')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.open_t5()$q$)),
+('staff', 'reopen: staff can''t reopen a closed bill',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_reopen_bill(pg_temp.last_bill(), 'Wrong table')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5();
+      update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+      update public.orders set status = 'paid' where id = pg_temp.last_order_id();
+      update public.table_bills set status = 'closed', closed_at = now(), paid_with = 'cash' where id = pg_temp.last_bill()$q$)),
+('owner', 'reopen: owners reopen today''s bill — rounds unpaid, check number kept (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.table_reopen_bill(pg_temp.last_bill(), 'Forgot a dessert');
+       select 1 from public.table_bills b join public.orders o on o.table_bill_id = b.id
+        where b.id = pg_temp.last_bill() and b.status = 'open' and b.reopen_reason = 'Forgot a dessert' and b.check_number = 1 and o.status = 'pending'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.open_t5();
+      update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+      update public.orders set status = 'paid' where id = pg_temp.last_order_id();
+      update public.table_bills set status = 'closed', closed_at = now(), paid_with = 'cash' where id = pg_temp.last_bill()$q$)),
+('owner', 'reopen: only bills closed today',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.table_reopen_bill(pg_temp.last_bill(), 'Late')$q$, 'error', 'closed today',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.open_t5();
+      update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+      update public.orders set status = 'paid' where id = pg_temp.last_order_id();
+      update public.table_bills set status = 'closed', closed_at = now() - interval '2 days', paid_with = 'cash' where id = pg_temp.last_bill()$q$)),
+
+-- owners: tables list + codes
+('staff', 'tables list: staff can''t change it',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.save_tables(pg_temp.demo_id(), '[{"name": "T1"}]')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'tables list: owners save, rename (swap) and order tables (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_tables(pg_temp.demo_id(), jsonb_build_array(
+         jsonb_build_object('id', pg_temp.table_id('T5'), 'name', 'T3', 'seats', 4),
+         jsonb_build_object('id', pg_temp.table_id('T3'), 'name', 't5', 'zone', 'Terrace'),
+         jsonb_build_object('name', 'B1', 'visible', false)));
+       select 1 from public.shop_tables where shop_id = pg_temp.demo_id() having count(*) = 3
+         and bool_or(name = 'T5' and zone = 'Terrace' and code = repeat('3', 32)) and bool_or(name = 'B1' and not visible)$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.tables_on()$q$)),
+('owner', 'tables list: a table with bills can''t be removed (hide it)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_tables(pg_temp.demo_id(), jsonb_build_array(jsonb_build_object('id', pg_temp.table_id('T3'), 'name', 'T3')))$q$, 'error', 'hide it',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.open_t5()$q$)),
+('owner', 'tables list: bad names are refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_tables(pg_temp.demo_id(), '[{"name": "T 5!"}]')$q$, 'error', 'letters and numbers',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'QR: staff can''t make a new code',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.new_table_code(pg_temp.table_id('T5'))$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tables_on()$q$)),
+('owner', 'QR: owners make a new code (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.new_table_code(pg_temp.table_id('T5'));
+       select 1 from public.shop_tables where id = pg_temp.table_id('T5') and code <> repeat('5', 32) and code ~ '^[0-9a-f]{32}$'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.tables_on()$q$)),
+('staff', 'settings: staff can''t change the table rules',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shop_restaurant_settings set service_pct = 10 where shop_id = pg_temp.demo_id() returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'settings: owners can''t un-pause by a direct update (function only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_restaurant_settings set table_ordering_paused = false where shop_id = pg_temp.demo_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$));
+
+-- =====================================================================
 -- G. CONFIGURATION checks (run as admin; each must find 0 problems)
 -- =====================================================================
 insert into sec_results (who, test, result) values
@@ -4004,7 +4503,12 @@ insert into sec_results (who, test, result) values
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
                              'set_sold_out_today', 'set_busy', 'set_orders_paused', 'reorder_menu',
-                             'kitchen_accept', 'kitchen_set_state', 'full_slots')$q$, 'empty')),
+                             'kitchen_accept', 'kitchen_set_state', 'full_slots',
+                             'table_round_confirm', 'table_round_reject', 'table_add_items', 'table_edit_line',
+                             'table_cancel_line', 'table_price_line', 'table_move_round', 'table_move_bill',
+                             'table_set_table', 'table_close_bill', 'table_reopen_bill', 'table_clear_call',
+                             'table_expire_held', 'block_device', 'unblock_device', 'set_table_ordering_paused',
+                             'save_tables', 'new_table_code')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),

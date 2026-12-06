@@ -27,6 +27,8 @@ export type KitchenOrder = {
   status: string;
   method: "delivery" | "pickup" | "dine_in";
   table: string | null;
+  round: number | null; // a table bill's round (Part B)
+  changed: string | null; // staff changed it after it reached the kitchen: what changed
   day: string | null; // scheduled day (YYYY-MM-DD)
   time: string | null; // scheduled slot "18:30"
   createdAt: string;
@@ -70,13 +72,15 @@ export function readKitchenOrder(o: Record<string, unknown>): KitchenOrder {
     status: String(o.status ?? ""),
     method: (o.method as KitchenOrder["method"]) ?? "delivery",
     table: typeof o.table_number === "string" ? o.table_number : null,
+    round: typeof o.round_no === "number" ? o.round_no : null,
+    changed: typeof o.kitchen_changed_at === "string" ? (typeof o.kitchen_change_note === "string" ? o.kitchen_change_note : "") : null,
     day: typeof o.fulfil_date === "string" ? o.fulfil_date : null,
     time: typeof o.fulfil_time === "string" ? o.fulfil_time.slice(0, 5) : null,
     createdAt: String(o.created_at),
     readyAt: typeof o.ready_at === "string" ? o.ready_at : null,
     prep: typeof o.prep_minutes === "number" ? o.prep_minutes : null,
     notes: typeof o.notes === "string" ? o.notes : null,
-    customer: customer?.name ?? null,
+    customer: customer?.name ?? (typeof o.guest_name === "string" ? o.guest_name : null),
     address:
       o.method === "delivery"
         ? [o.area_name ?? o.city, [o.street, o.building, o.floor && `${t.backoffice.restaurant.kitchen.floor} ${o.floor}`, o.apartment].filter(Boolean).join(", ")]
@@ -91,7 +95,7 @@ export function readKitchenOrder(o: Record<string, unknown>): KitchenOrder {
 }
 
 export const KITCHEN_SELECT =
-  "id, display_number, kitchen_state, status, method, table_number, fulfil_date, fulfil_time, created_at, ready_at, prep_minutes, notes, " +
+  "id, display_number, kitchen_state, status, method, table_number, round_no, guest_name, kitchen_changed_at, kitchen_change_note, fulfil_date, fulfil_time, created_at, ready_at, prep_minutes, notes, " +
   "payment_method, area_name, area_extra_minutes, city, street, building, floor, apartment, lat, lng, " +
   "customers (name), order_items (name, option_label, quantity, addons, removals, kitchen_note, deal_choices, created_at)";
 

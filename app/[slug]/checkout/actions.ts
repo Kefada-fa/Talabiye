@@ -7,7 +7,6 @@ import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getShopBySlug, isValidSlug } from "@/lib/storefront/data";
-import { MAX_CART_LINES, MAX_QTY_PER_ITEM } from "@/lib/storefront/types";
 import { checkFormToken } from "@/lib/checkout/form-token";
 import {
   RECEIPT_COOKIE,
@@ -18,7 +17,7 @@ import {
 } from "@/lib/checkout/receipt";
 import { processOutbox } from "@/lib/notifications/outbox";
 import { ORDER_ERROR_STATE, orderErrorText } from "@/lib/checkout/order-errors";
-import { readChoices } from "@/lib/restaurant/choices";
+import { parseCart } from "@/lib/checkout/cart-input";
 import { cleanPin } from "@/lib/maps/config";
 
 /** A line's picks as short receipt lines: "Drink: Cola", "Cheese", "No onions", "Note: …". */
@@ -54,65 +53,6 @@ export type PriceChange = {
 };
 
 export type CheckoutState = { error: string | null; stockProblems?: StockProblem[]; priceChanges?: PriceChange[] };
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// expected_price = the unit price the customer saw in the cart; place_order
-// refuses (saves nothing) if the real price is different.
-type OrderChoices = {
-  addons: { group_id: string; option_id: string }[];
-  removals: string[];
-  note: string;
-  deal: { step_id: string; product_id: string }[];
-};
-type OrderItemInput = { product_id: string; variant_id: string | null; quantity: number; expected_price?: number; choices?: OrderChoices };
-type ParsedCart = { items: OrderItemInput[]; keys: string[] };
-
-/** Turns the cart sent by the browser into place_order's item list (or null). */
-function parseCart(raw: FormDataEntryValue | null): ParsedCart | null {
-  if (typeof raw !== "string" || raw.length > 60_000) return null;
-  try {
-    const data: unknown = JSON.parse(raw);
-    if (!Array.isArray(data) || data.length === 0 || data.length > MAX_CART_LINES) return null;
-    const items: OrderItemInput[] = [];
-    const keys: string[] = [];
-    for (const entry of data) {
-      const e = entry as Record<string, unknown>;
-      const productId = e?.productId;
-      const variantId = e?.variantId ?? null;
-      const quantity = e?.quantity;
-      if (typeof productId !== "string" || !UUID_RE.test(productId)) return null;
-      // Restaurant picks (place_order checks what they mean).
-      const picks = e?.choices === undefined || e?.choices === null ? null : readChoices(e.choices);
-      if (e?.choices && !picks) return null;
-      const key = typeof e?.key === "string" && e.key.length <= 4000 ? e.key : "";
-      if (variantId !== null && (typeof variantId !== "string" || !UUID_RE.test(variantId))) return null;
-      if (!Number.isInteger(quantity) || (quantity as number) < 1 || (quantity as number) > MAX_QTY_PER_ITEM) return null;
-      const price = e?.unitPrice;
-      if (price !== undefined && (typeof price !== "number" || !Number.isFinite(price) || price < 0 || price > 1000000)) return null;
-      items.push({
-        product_id: productId,
-        variant_id: variantId as string | null,
-        quantity: quantity as number,
-        ...(typeof price === "number" ? { expected_price: Math.round(price * 100) / 100 } : {}),
-        ...(picks
-          ? {
-              choices: {
-                addons: picks.addons.map((a) => ({ group_id: a.groupId, option_id: a.optionId })),
-                removals: picks.removals,
-                note: picks.note.trim(),
-                deal: picks.deal.map((d) => ({ step_id: d.stepId, product_id: d.productId })),
-              },
-            }
-          : {}),
-      });
-      keys.push(key);
-    }
-    return { items, keys };
-  } catch {
-    return null;
-  }
-}
 
 function text(formData: FormData, key: string): string {
   const v = formData.get(key);
@@ -248,7 +188,7 @@ export async function placeOrderAction(
   const apartment = text(formData, "apartment");
   const pin = cleanPin({ lat: Number(text(formData, "lat")) || null, lng: Number(text(formData, "lng")) || null });
   if (building.length > 60 || floor.length > 30 || apartment.length > 30) return { error: t.checkout.errors.tooLong };
-  const slot = /^d{4}-d{2}-d{2}$/.test(slotDay) && /^d{2}:d{2}$/.test(slotTime) ? { day: slotDay, time: slotTime } : null;
+  const slot = /^\d{4}-\d{2}-\d{2}$/.test(slotDay) && /^\d{2}:\d{2}$/.test(slotTime) ? { day: slotDay, time: slotTime } : null;
   if (method === "delivery" && areaId) {
     if (!street) return { error: t.checkout.errors.street };
   } else if (method === "delivery") {

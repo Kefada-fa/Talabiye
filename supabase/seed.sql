@@ -467,6 +467,51 @@ begin
   ));
 end $$;
 
+-- ---- menu-demo: tables T1–T8 + an open bill on T5 + a round waiting for an OK on T3 (Part B) ----
+do $$
+declare
+  v_shop uuid := (select id from public.shops where slug = 'menu-demo');
+  r      jsonb;
+  v_bill uuid;
+  v_r1   uuid;
+  item   text := 'select id from public.products where shop_id = $1 and name = $2';
+  f      uuid; h uuid; c uuid; l uuid;
+begin
+  insert into public.shop_tables (shop_id, name, seats, zone, position)
+  select v_shop, 'T' || g, case when g <= 4 then 2 else 4 end, case when g <= 4 then 'Terrace' else 'Inside' end, g
+  from generate_series(1, 8) g;
+  execute item into f using v_shop, 'Falafel Wrap';
+  execute item into h using v_shop, 'Halloumi Manakeesh';
+  execute item into c using v_shop, 'Cola';
+  execute item into l using v_shop, 'Lemon Mint Juice';
+  -- The demo rounds are placed even when the restaurant is closed right now.
+  update public.shop_restaurant_settings set hours_ordering_on = false where shop_id = v_shop;
+
+  -- T5, phone A (demo device): round 1 (already served), round 2 (in the kitchen).
+  r := public.place_order('menu-demo', 'Rami', '', 'dine_in', null, null, null, null, null, null, null,
+    jsonb_build_array(jsonb_build_object('product_id', f, 'variant_id', null, 'quantity', 2),
+                      jsonb_build_object('product_id', c, 'variant_id', null, 'quantity', 2)), false,
+    jsonb_build_object('table_code', (select code from public.shop_tables where shop_id = v_shop and name = 'T5'), 'device', repeat('a1', 16)));
+  v_bill := (r -> 'table' ->> 'bill_id')::uuid;
+  v_r1 := (r ->> 'order_id')::uuid;
+  update public.table_bill_devices set status = 'approved', approved_at = now() where bill_id = v_bill;
+  update public.orders set status = 'pending' where id = v_r1;
+  update public.orders set kitchen_state = 'done', created_at = now() - interval '35 minutes' where id = v_r1;
+  update public.table_bills set opened_at = now() - interval '35 minutes' where id = v_bill;
+  r := public.place_order('menu-demo', 'Rami', '', 'dine_in', null, null, null, null, null, null, null,
+    jsonb_build_array(jsonb_build_object('product_id', h, 'variant_id', null, 'quantity', 1),
+                      jsonb_build_object('product_id', l, 'variant_id', null, 'quantity', 1)), false,
+    jsonb_build_object('table_code', (select code from public.shop_tables where shop_id = v_shop and name = 'T5'),
+                       'device', repeat('a1', 16), 'bill_id', v_bill));
+
+  -- T3, phone B: a first round waiting for a staff OK (cancelled by itself after 15 min).
+  r := public.place_order('menu-demo', 'Maya', '', 'dine_in', null, null, null, null, null, null, null,
+    jsonb_build_array(jsonb_build_object('product_id', h, 'variant_id', null, 'quantity', 1)), false,
+    jsonb_build_object('table_code', (select code from public.shop_tables where shop_id = v_shop and name = 'T3'), 'device', repeat('b2', 16)));
+
+  update public.shop_restaurant_settings set hours_ordering_on = true where shop_id = v_shop;
+end $$;
+
 -- ===================== bloom-demo · Bloom (gifts) =====================
 do $$
 declare v_shop uuid;

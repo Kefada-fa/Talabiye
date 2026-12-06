@@ -20,6 +20,7 @@ import { QuickControls } from "@/components/backoffice/restaurant/quick-controls
 import { RestaurantSettingsForm } from "@/components/backoffice/restaurant/restaurant-settings";
 import { AddonGroupsManager } from "@/components/backoffice/restaurant/addon-groups";
 import { DealsList } from "@/components/backoffice/restaurant/deals-list";
+import { TablesEditor } from "@/components/backoffice/tables/tables-editor";
 import {
   DeliverySection,
   LinkPreviewSection,
@@ -95,6 +96,9 @@ export function SettingsSectionView({
           )}
           {readOnly && section === "restaurant" && <Note tone="warning">{s.readOnly}</Note>}
           {section === "restaurant" && <RestaurantSettingsForm data={restaurant} />}
+          {section === "restaurant" && restaurant.settings.restaurantOn && restaurant.settings.dineInOn && (
+            <TablesEditor initial={restaurant.tables} isOwner={!readOnly} />
+          )}
           {section === "add-ons" && <AddonGroupsManager groups={restaurant.groups} isOwner={!readOnly} featureOn={restaurant.settings.addonsOn} now={now} />}
           {section === "meal-deals" && <DealsList data={restaurant} now={now} />}
         </div>

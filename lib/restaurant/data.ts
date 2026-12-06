@@ -48,6 +48,8 @@ export type RestaurantData = {
   /** Category names in the owner's order (Settings → Lists). */
   categories: { id: string; name: string }[];
   deals: Record<string, DealStepRow[]>;
+  /** Dine-in tables (Settings → Restaurant → Tables). */
+  tables: { id: string | null; name: string; seats: number | null; zone: string | null; visible: boolean }[];
 };
 
 const n = (x: unknown) => (x === null || x === undefined ? null : Number(x));
@@ -74,7 +76,7 @@ export async function getRestaurantSettings(shopId: string): Promise<{ settings:
 
 export async function getRestaurantData(shopId: string, isOwner: boolean): Promise<RestaurantData> {
   const supabase = await createClient();
-  const [base, groupsRes, optionsRes, linksRes, productsRes, labelsRes, stepsRes, costsRes, dealCostsRes] = await Promise.all([
+  const [base, groupsRes, optionsRes, linksRes, productsRes, labelsRes, stepsRes, costsRes, dealCostsRes, tablesRes] = await Promise.all([
     getRestaurantSettings(shopId),
     supabase.from("addon_groups").select("id, name, required, min_choices, max_choices, position").eq("shop_id", shopId).order("position"),
     supabase.from("addon_options").select("id, group_id, name, price, sold_out_until, position").eq("shop_id", shopId).order("position"),
@@ -89,6 +91,7 @@ export async function getRestaurantData(shopId: string, isOwner: boolean): Promi
     supabase.from("deal_steps").select("id, deal_id, name, position, deal_step_items (id, product_id, upgrade_price, position)").eq("shop_id", shopId).order("position"),
     isOwner ? supabase.from("addon_option_costs").select("option_id, cost").eq("shop_id", shopId) : Promise.resolve({ data: [] as unknown[] }),
     isOwner ? supabase.from("deal_item_costs").select("step_item_id, cost").eq("shop_id", shopId) : Promise.resolve({ data: [] as unknown[] }),
+    supabase.from("shop_tables").select("id, name, seats, zone, visible").eq("shop_id", shopId).order("position"),
   ]);
 
   const costs = new Map(((costsRes.data ?? []) as { option_id: string; cost: number }[]).map((c) => [c.option_id, Number(c.cost)]));
@@ -148,6 +151,13 @@ export async function getRestaurantData(shopId: string, isOwner: boolean): Promi
     products,
     categories: ((labelsRes.data ?? []) as { id: string; name: string }[]).map((l) => ({ id: l.id, name: l.name })),
     deals,
+    tables: ((tablesRes.data ?? []) as { id: string; name: string; seats: number | null; zone: string | null; visible: boolean }[]).map((x) => ({
+      id: x.id,
+      name: x.name,
+      seats: x.seats,
+      zone: x.zone,
+      visible: x.visible,
+    })),
   };
 }
 
