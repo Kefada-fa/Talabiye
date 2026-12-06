@@ -534,6 +534,16 @@ function BlockedList({ board, pending, act }: { board: TablesBoard; pending: boo
 
 function QrTab({ qrs, owner, pending, onNewCode }: { qrs: QrCard[]; owner: boolean; pending: boolean; onNewCode: (id: string) => void }) {
   const [asking, setAsking] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  async function copy(id: string, url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(id);
+      setTimeout(() => setCopied((c) => (c === id ? null : c)), 2000);
+    } catch {
+      /* no clipboard (http on another device): Open link still works */
+    }
+  }
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -550,6 +560,13 @@ function QrTab({ qrs, owner, pending, onNewCode }: { qrs: QrCard[]; owner: boole
               {/* The SVG is made on our server by the qrcode package from the table's link. */}
               <div className="w-full max-w-[180px] [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: q.svg }} role="img" aria-label={fill(tt.qrAlt, { name: q.name })} />
               {q.zone && <p className="text-xs text-bo-muted">{q.zone}</p>}
+              {/* The same link the QR code holds: open it on this computer to test like a customer. */}
+              <div className="flex flex-wrap justify-center gap-1">
+                <a href={q.url} target="_blank" rel="noopener" className={btn}>{tt.openLink}</a>
+                <button type="button" className={btn} onClick={() => copy(q.id, q.url)} aria-live="polite">
+                  {copied === q.id ? tt.copied : tt.copyLink}
+                </button>
+              </div>
               {owner && (asking === q.id ? (
                 <div className="flex flex-col gap-1 text-center text-xs">
                   <p>{tt.newCodeWarn}</p>
