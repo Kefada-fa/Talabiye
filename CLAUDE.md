@@ -480,6 +480,42 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
       (`MENU_CARD` + `MenuCardHeader` in `menu-list.tsx`, also Today's
       specials); categories have no cover photo yet (needs a column on
       `shop_catalog_labels`).
+  - **Restaurant PLUS part A (migration 20261209100000, place_order v5):**
+    - **TVA (every shop type, owners, Settings → Taxes):** `shops.tva_on`
+      (off by default), `tva_rate` (0–30, default 11), `tva_included`
+      (prices include TVA, default) or added on top, `tva_on_delivery`,
+      `tva_number`. Items: `products.tva_exempt` (OWNERS only — trigger
+      `private.guard_product_tax`). Math = `private.tva_part` =
+      `lib/checkout/tva.ts` (`tvaPart`, `orderTva`; unit-tested with the
+      same cases): per line, rounded to the cent half up, then added; delivery
+      fee only if `tva_on_delivery`; extra fees (gift wrap) and the table
+      service charge are taxed. Orders keep `tva_rate / tva_included /
+      tva_on_delivery / tva_amount / tva_items / tva_added / tva_number`,
+      lines `tva_amount / tva_exempt`. Total = subtotal − discount + delivery
+      + extra fees + `tva_added` (0 when included; `check_order_total`).
+      Shown as "TVA 11% (included) $X" / "TVA 11% +$X" (`tvaLabel/tvaValue`)
+      on the cart drawer + page (estimate, items only), checkout, receipt /
+      order page (+ ≈ LBP), WhatsApp text, email. **TVA is never sales or
+      profit:** the dashboard's month sales subtract `tva_items` when
+      included; Step 15/16 reports must do the same.
+    - **Step 12b (discount codes): TVA is worked out AFTER the discount**
+      (on the discounted lines).
+    - **"Available for"** (every item + meal deal, every shop type):
+      `products.order_types` (delivery / pickup / dine_in, default all; item
+      page card `ItemSaleRules`, which also holds TVA exempt). Notes "Delivery
+      only" (`orderTypesNote`, cards + item page); the Menu list hides dishes
+      not for the chosen type (`ORDER_TYPE_EVENT`); switching type removes
+      such cart lines with a notice (`useOrderTypeGuard`); place_order refuses
+      them (`item_not_for_type`).
+    - **Category cover photo:** `shop_catalog_labels.photo_path / photo_focus`
+      (`shop-assets/<shop>/category-…`, owners; Settings → Catalog lists),
+      small round image in the Menu category card header.
+    - Spicy badge: 1–3 chilies + "Spicy" / "Spicy 2" / "Very spicy".
+    - Menu theme WhatsApp: header button (`HeaderWhatsApp`) while the dish
+      list is on screen or the View order bar is up (`html[data-wa=header]`,
+      set by MenuList); the floating button only elsewhere.
+    - **Step 21 (plan order limits): a closed table bill counts as ONE order**,
+      not one per round.
     - **Planned for 10b+ (table QR, not built):** a QR link per table
       (`table_token`, the owner can regenerate it) opens the shop with
       Dine-in + the table locked; at a table name and phone are OPTIONAL

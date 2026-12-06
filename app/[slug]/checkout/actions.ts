@@ -171,6 +171,7 @@ type PlaceOrderReply =
       }[];
       fulfil_time?: string | null;
       table_number?: string | null;
+      tva?: { rate: number; included: boolean; amount: number; added: number; number: string | null } | null;
       subtotal: number;
       delivery_fee: number;
       free_delivery: boolean;
@@ -377,6 +378,10 @@ export async function placeOrderAction(
     fulfilDate: reply.fulfil_date ?? null,
     fulfilTime: reply.fulfil_time ?? null,
     table: reply.table_number ?? null,
+    tva: reply.tva
+      ? { rate: Number(reply.tva.rate), included: Boolean(reply.tva.included), amount: Number(reply.tva.amount), added: Number(reply.tva.added), number: reply.tva.number ?? null }
+      : null,
+    lbpRate: shop.lbpRate,
   };
 
   const path = receiptPath(shop.base, reply.order_number);

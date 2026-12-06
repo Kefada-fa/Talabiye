@@ -1,8 +1,9 @@
 import "server-only";
+import { tvaLabel, tvaValue } from "@/lib/checkout/tva";
 import { googleMapsLink } from "@/lib/maps/config";
 import { formatDay } from "@/lib/checkout/days";
 import { formatPrice } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { fill, t } from "@/lib/i18n";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrderDetails } from "./types";
 
@@ -20,7 +21,7 @@ export async function loadOrderDetails(
       "id, order_number, display_number, shop_id, customer_id, subtotal, discount, delivery_fee, total, " +
         "method, governorate, district, city, neighbourhood, street, details, " +
         "delivery_area, delivery_address, notes, payment_method, extra_fees, gift_wrap, gift_message, fulfil_date, landmark, " +
-        "area_name, building, floor, apartment, lat, lng, table_number",
+        "area_name, building, floor, apartment, lat, lng, table_number, tva_rate, tva_included, tva_amount, tva_number",
     )
     .eq("id", orderId)
     .single();
@@ -40,6 +41,10 @@ export async function loadOrderDetails(
     governorate: string | null;
     area_name: string | null;
     table_number: string | null;
+    tva_rate: number | string | null;
+    tva_included: boolean | null;
+    tva_amount: number | string;
+    tva_number: string | null;
     building: string | null;
     floor: string | null;
     apartment: string | null;
@@ -111,6 +116,10 @@ export async function loadOrderDetails(
         ? [{ label: o.method === "pickup" ? t.emails.orderCreated.pickupDay : t.emails.orderCreated.deliveryDay, value: formatDay(o.fulfil_date) }]
         : []),
       ...(o.landmark ? [{ label: t.emails.orderCreated.landmark, value: o.landmark }] : []),
+      // TVA (own line; never counted as sales)
+      ...(o.tva_rate !== null && Number(o.tva_amount) > 0
+        ? [{ label: tvaLabel(Number(o.tva_rate), o.tva_included !== false), value: tvaValue(Number(o.tva_amount), o.tva_included !== false) + (o.tva_number ? ` · ${fill(t.tva.number, { number: o.tva_number })}` : "") }]
+        : []),
     ],
     paymentMethod: o.payment_method,
     items: (itemsRes.data ?? []).map((i) => ({

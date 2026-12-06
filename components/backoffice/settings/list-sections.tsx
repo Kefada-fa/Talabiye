@@ -1,6 +1,7 @@
 "use client";
 
 import { SizeGuideEditor } from "@/components/backoffice/size-guide-editor";
+import { CategoryPhoto } from "./category-photo";
 import { shopAssetUrl } from "@/lib/storefront/photos";
 import { useState, useTransition } from "react";
 import {
@@ -71,6 +72,7 @@ export function CatalogListsSection({ settings }: { settings: ShopSettings }) {
           labels={settings.labels.filter((x) => x.kind === "category")}
           pending={pending}
           run={run}
+          shopId={settings.shopId}
         />
       </div>
     </SectionCard>
@@ -86,7 +88,7 @@ function LabelList({
   run,
   shopId,
 }: {
-  shopId?: string; // collections: size guides (shop folder)
+  shopId?: string; // shop folder: collection size guides, category photos
   kind: "collection" | "category";
   title: string;
   hint: string;
@@ -173,6 +175,9 @@ function LabelList({
                       {label.products === 0 ? l.unused : label.products === 1 ? l.usedOne : fill(l.used, { count: label.products })}
                     </p>
                   </div>
+                  {kind === "category" && shopId && !readOnly && (
+                    <CategoryPhoto shopId={shopId} labelId={label.id} name={label.name} path={label.photoPath} disabled={pending} run={run} />
+                  )}
                   {!readOnly && (
                     <div className="flex gap-1.5">
                       <button type="button" className={iconButton} aria-label={fill(l.moveUp, { name: label.name })} disabled={pending || i === 0} onClick={() => reorder(i, -1)}>↑</button>

@@ -9,6 +9,8 @@ import type { FilterDef } from "@/lib/storefront/filters";
 import type { Hours } from "@/lib/storefront/hours";
 import type { ThemeSettings } from "@/lib/storefront/theme-settings";
 import type { AvailHours, DishBadge } from "@/lib/restaurant/menu";
+import type { OrderType } from "@/lib/restaurant/order-type";
+import type { ShopTva } from "@/lib/checkout/tva";
 
 // Shapes of the public catalog data used by the storefront.
 // Safe to import from both server and client code.
@@ -57,6 +59,7 @@ export type StoreShop = {
   landmarkOn: boolean;
   whatsappFloatOn: boolean;
   lbpRate: number | null; // null = don't show LBP
+  tva: ShopTva | null; // null = TVA off
   languages: Lang[];
   defaultLanguage: Lang;
   theme: ThemeId; // Step 10.2
@@ -140,6 +143,8 @@ export type StoreProduct = {
   sortOrder: number; // the Menu page order
   leaveOut: Localized[]; // free removals ("No onions")
   kitchenNoteOn: boolean;
+  orderTypes: OrderType[]; // "Available for" (default all)
+  tvaExempt: boolean;
   dishBadges: DishBadge[];
   spicy: number; // 0–3
   calories: number | null;

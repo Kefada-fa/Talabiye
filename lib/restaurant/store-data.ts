@@ -3,6 +3,8 @@ import { cache } from "react";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { Localized } from "@/lib/i18n/owner-text";
 import { readRestaurantSettings, RESTAURANT_COLUMNS } from "./settings";
+import { shopAssetUrl } from "@/lib/storefront/photos";
+import { readFocus } from "@/lib/storefront/section-types";
 import type { StoreAddonGroup, StoreDealStep, StoreMenu } from "./choices";
 
 /**
@@ -26,7 +28,7 @@ export const getStoreMenu = cache(async (shopId: string): Promise<StoreMenu | nu
     supabase.from("addon_options").select("id, group_id, name, price, sold_out_until, position").eq("shop_id", shopId).order("position"),
     supabase.from("product_addon_groups").select("product_id, group_id, position").eq("shop_id", shopId).order("position"),
     supabase.from("deal_steps").select("id, deal_id, name, position, deal_step_items (product_id, upgrade_price, position)").eq("shop_id", shopId).order("position"),
-    supabase.from("shop_catalog_labels").select("name, position").eq("shop_id", shopId).eq("kind", "category").order("position"),
+    supabase.from("shop_catalog_labels").select("name, position, photo_path, photo_focus").eq("shop_id", shopId).eq("kind", "category").order("position"),
   ]);
 
   const byGroup: Record<string, StoreAddonGroup> = {};
@@ -68,5 +70,11 @@ export const getStoreMenu = cache(async (shopId: string): Promise<StoreMenu | nu
     itemGroups,
     deals,
     categories: ((labels.data ?? []) as { name: string }[]).map((l) => l.name),
+    // Small round cover photo per category (Menu cards).
+    categoryPhotos: Object.fromEntries(
+      ((labels.data ?? []) as { name: string; photo_path: string | null; photo_focus: unknown }[])
+        .filter((l) => l.photo_path)
+        .map((l) => [l.name, { url: shopAssetUrl(l.photo_path)!, focus: readFocus(l.photo_focus) }]),
+    ),
   };
 });

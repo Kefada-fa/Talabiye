@@ -20,7 +20,7 @@ import { shopUrl } from "@/lib/storefront/shop-url";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { specialItems, visibleDishes } from "@/lib/restaurant/dish";
 import { cardDish } from "@/lib/restaurant/dish-view";
-import { shopOrderTypes } from "@/lib/restaurant/order-type";
+import { shopOrderTypes, offeredTypes } from "@/lib/restaurant/order-type";
 import { MenuInfo } from "@/components/storefront/menu/menu-info";
 import { MenuList } from "@/components/storefront/menu/menu-list";
 import { MenuSpecials } from "@/components/storefront/menu/menu-specials";
@@ -140,6 +140,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
     lbpRate: shop.lbpRate,
     rating: rating.get(p.id),
     dish: cardDish(p, allProducts, menu, now),
+    offered: offeredTypes(shop, menu),
   });
   const ctx: PageCtx = { shop, theme, reader, products, bestIds, reviews, areas, card };
   const delivery = deliverySummary(shop, areas);
@@ -222,6 +223,7 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
                     now={now}
                     showDescription={shop.descriptionOn}
                     shopName={name}
+                    types={shopOrderTypes(shop, false)}
                   />
                 ) : (
                   <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} perLoad={s.content.per_load} />

@@ -15,12 +15,14 @@ import type { StoreProduct } from "@/lib/storefront/types";
 import { lbpAmount, productText, type Reader } from "@/lib/storefront/view";
 import { DishBadges } from "../dish-badges";
 import { ShopImage } from "../shop-image";
+import { FocusedPhoto, type PhotoFocus } from "@/components/photo/focused-photo";
 import { DishSheet } from "./dish-sheet";
 import { availLabel } from "@/lib/restaurant/dish-view";
+import { ORDER_TYPE_EVENT, readOrderType, type OrderType } from "@/lib/restaurant/order-type";
 
 const d = t.dish;
 
-type Section = { id: string; label: string; items: StoreProduct[] };
+type Section = { id: string; label: string; items: StoreProduct[]; photo: { url: string; focus: PhotoFocus } | null };
 
 /** Event asking the menu to open a dish in its sheet (detail = the item id). */
 export const OPEN_DISH = "sf:open-dish";
@@ -44,6 +46,7 @@ export function MenuList({
   now,
   showDescription,
   shopName,
+  types = [],
 }: {
   slug: string;
   base: string;
@@ -56,6 +59,7 @@ export function MenuList({
   now: number;
   showDescription: boolean;
   shopName: string;
+  types?: OrderType[]; // the shop's order types (dishes not "Available for" the chosen one are hidden)
 }) {
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -63,6 +67,18 @@ export function MenuList({
   const [open, setOpen] = useState<StoreProduct | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const { items, add } = useCart(slug);
+  // The Delivery / Pickup choice (menu switch, checkout) — dishes follow it.
+  const [otype, setOtype] = useState<OrderType | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this browser's storage
+    setOtype(readOrderType(slug, types));
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ slug: string; type: OrderType }>).detail;
+      if (d?.slug === slug) setOtype(d.type);
+    };
+    window.addEventListener(ORDER_TYPE_EVENT, on);
+    return () => window.removeEventListener(ORDER_TYPE_EVENT, on);
+  }, [slug, types]);
 
   const inCart = useMemo(() => {
     const m = new Map<string, number>();
@@ -77,11 +93,12 @@ export function MenuList({
   const shown = useMemo(
     () =>
       ordered.filter((p) => {
+        if (otype && !p.orderTypes.includes(otype)) return false;
         if (diet.length && (p.kind === "deal" || !diet.every((b) => p.dishBadges.includes(b)))) return false;
         if (!query.trim()) return true;
         return matchesSearch(query, productText(p, "name", reader), p.name, productText(p, "description", reader), ...p.categories);
       }),
-    [ordered, diet, query, reader],
+    [ordered, diet, query, reader, otype],
   );
 
   const sections: Section[] = useMemo(() => {
@@ -91,8 +108,9 @@ export function MenuList({
       // Items without a category / meal deals: the customer's words, not the back office's.
       label: g.labelId ? g.label : g.items[0]?.kind === "deal" ? d.deals : d.more,
       items: g.items,
+      photo: g.labelId ? (menu.categoryPhotos?.[g.label] ?? null) : null,
     }));
-  }, [shown, menu.categories]);
+  }, [shown, menu.categories, menu.categoryPhotos]);
 
   // "Today's specials" (its own page section) opens dishes in this sheet.
   useEffect(() => {
@@ -106,6 +124,27 @@ export function MenuList({
     window.addEventListener(OPEN_DISH, onOpen);
     return () => window.removeEventListener(OPEN_DISH, onOpen);
   }, [all]);
+
+  // ---- WhatsApp: in the header (never over the "+" buttons) while the
+  //      dish list is on screen or the View order bar is up.
+  const listRef = useRef<HTMLDivElement>(null);
+  const hasOrder = items.length > 0;
+  const [listSeen, setListSeen] = useState(false);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setListSeen(e.isIntersecting), { rootMargin: "0px 0px -20% 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (hasOrder || listSeen) root.dataset.wa = "header";
+    else delete root.dataset.wa;
+    return () => {
+      delete root.dataset.wa;
+    };
+  }, [hasOrder, listSeen]);
 
   // ---- category tabs follow the scroll
   const strip = useRef<HTMLDivElement>(null);
@@ -158,7 +197,7 @@ export function MenuList({
     `inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 text-sm font-semibold ${on ? "bg-sf-text text-sf-bg" : "bg-sf-surface text-sf-text"}`;
 
   return (
-    <div className="flex flex-col gap-5 md:grid md:grid-cols-[200px_minmax(0,1fr)] md:gap-8">
+    <div ref={listRef} className="flex flex-col gap-5 md:grid md:grid-cols-[200px_minmax(0,1fr)] md:gap-8">
       {/* ---------- categories: a sticky strip on phones, a side column on computers ---------- */}
       <nav aria-label={d.categories} className="sticky top-16 z-10 -mx-4 bg-sf-bg/95 px-4 py-2 backdrop-blur md:top-24 md:mx-0 md:self-start md:bg-transparent md:p-0 md:backdrop-blur-none">
         <div ref={strip} className="sf-scroller flex gap-2 overflow-x-auto md:flex-col md:overflow-visible">
@@ -224,7 +263,7 @@ export function MenuList({
           sections.map((s) => (
             // Each category = its own card, so customers see where it starts (MENU_CARD).
             <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className={`${MENU_CARD} scroll-mt-36 md:scroll-mt-28`}>
-              <MenuCardHeader id={`${s.id}-h`} title={s.label} count={s.items.length} />
+              <MenuCardHeader id={`${s.id}-h`} title={s.label} count={s.items.length} photo={s.photo} />
               <ul className="grid divide-y divide-dashed divide-sf-border lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0">
                 {s.items.map((p) => (
                   <DishRow
@@ -259,11 +298,24 @@ export function MenuList({
 export const MENU_CARD = "flex flex-col rounded-3xl border border-sf-border bg-sf-surface p-4 shadow-sm";
 
 /** Card header: category name (heading font) + "6 dishes" on the end side. */
-export function MenuCardHeader({ id, title, count, level = 3 }: { id: string; title: string; count: number; level?: 2 | 3 }) {
+export function MenuCardHeader({
+  id,
+  title,
+  count,
+  level = 3,
+  photo = null,
+}: {
+  id: string;
+  title: string;
+  count: number;
+  level?: 2 | 3;
+  photo?: { url: string; focus: PhotoFocus } | null; // the category's own small round photo
+}) {
   const H = level === 2 ? "h2" : "h3";
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-sf-border pb-3">
-      <H id={id} className="min-w-0 font-sf-heading text-2xl font-bold leading-tight [overflow-wrap:anywhere]">{title}</H>
+    <div className="flex items-center justify-between gap-3 border-b border-sf-border pb-3">
+      {photo && <FocusedPhoto src={photo.url} focus={photo.focus} alt="" className="h-11 w-11 shrink-0 rounded-full border border-sf-border" />}
+      <H id={id} className="min-w-0 flex-1 font-sf-heading text-2xl font-bold leading-tight [overflow-wrap:anywhere]">{title}</H>
       <span className="shrink-0 text-sm text-sf-muted">{count === 1 ? d.dishCountOne : fill(d.dishCount, { n: count })}</span>
     </div>
   );

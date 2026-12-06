@@ -9,6 +9,7 @@ import {
   CALORIES_MAX, DISH_BADGES, GOES_WITH_MAX, ITEM_ADDON_GROUPS_MAX, LEAVE_OUT_LEN, LEAVE_OUT_MAX, SERVES_MAX, SPICY_MAX,
   addonGroupPayload, addonGroupProblems, dealProblems, isDishBadge, type AddonGroupForm, type DealStepForm,
 } from "@/lib/restaurant/menu";
+import { ORDER_TYPES } from "@/lib/restaurant/order-type";
 import { BUSY_MINUTES, readRestaurantSettings, restaurantProblems, restaurantRow, SLOT_MINUTES, type RestaurantForm } from "@/lib/restaurant/settings";
 
 /*
@@ -301,6 +302,24 @@ export async function reorderMenuAction(ids: string[]): Promise<RestaurantResult
   if (!m || !Array.isArray(ids) || ids.length > 1000 || !ids.every(isUuid)) return fail(r.menu.saveFailed);
   const { error } = await m.supabase.rpc("reorder_menu", { p_shop_id: m.shopId, p_ids: ids });
   if (error) return dbError(error);
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * "Available for" (members) + "TVA exempt" (owners only; the database
+ * refuses staff changes too). Items and meal deals, every shop type.
+ */
+export async function saveItemSaleRulesAction(productId: unknown, orderTypes: unknown, tvaExempt: unknown): Promise<RestaurantResult> {
+  const m = await member();
+  if (!m || !isUuid(productId)) return fail();
+  const types = Array.isArray(orderTypes) ? ORDER_TYPES.filter((x) => orderTypes.includes(x)) : [];
+  if (types.length === 0) return fail(t.orderTypes.needOne);
+  const row: Record<string, unknown> = { order_types: types };
+  if (m.isOwner && typeof tvaExempt === "boolean") row.tva_exempt = tvaExempt;
+  const { data, error } = await m.supabase.from("products").update(row).eq("id", productId).eq("shop_id", m.shopId).select("id");
+  if (error) return dbError(error);
+  if (!data || data.length === 0) return fail();
   refresh();
   return { ok: true };
 }

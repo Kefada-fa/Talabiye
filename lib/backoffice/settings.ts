@@ -28,7 +28,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
           "logo_path, logo_url, description, share_image_path, accepting_orders, closed_message, min_order_amount, " +
           "max_pieces, delivery_on, delivery_mode, delivery_fixed, free_delivery_on, free_delivery_above, " +
           "delivery_note, pickup_on, pickup_note, description_on, low_stock_at, policy_on, policy_text, " +
-          "reviews_on, reviews_need_approval, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
+          "reviews_on, reviews_need_approval, tva_on, tva_rate, tva_included, tva_on_delivery, tva_number, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
           "day_choice_on, day_today_until, day_max_ahead, landmark_on, about_text, contact_text, whatsapp_float_on, " +
           "lbp_on, lbp_rate, languages, default_language, maps_url, shop_type, filters, hours, address_text, tiktok, x_handle, " +
           "call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, areas_whatsapp_on",
@@ -46,7 +46,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
       .eq("shop_id", shopId)
       .maybeSingle(),
     supabase.from("shop_notification_settings").select("order_emails, email_enabled").eq("shop_id", shopId).maybeSingle(),
-    supabase.from("shop_catalog_labels").select("id, kind, name, position, size_guide").eq("shop_id", shopId),
+    supabase.from("shop_catalog_labels").select("id, kind, name, position, size_guide, photo_path").eq("shop_id", shopId),
     supabase.rpc("catalog_label_usage", { p_shop_id: shopId }),
     supabase.from("shop_option_presets").select("name, values, position").eq("shop_id", shopId).order("position"),
   ]);
@@ -80,7 +80,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     ((usage.data ?? []) as { label_id: string; products: number }[]).map((u) => [u.label_id, Number(u.products)]),
   );
 
-  const labelList: CatalogLabel[] = ((labels.data ?? []) as { id: string; kind: string; name: string; position: number; size_guide: unknown }[])
+  const labelList: CatalogLabel[] = ((labels.data ?? []) as { id: string; kind: string; name: string; position: number; size_guide: unknown; photo_path?: string | null }[])
     .map((l) => ({
       id: l.id,
       kind: l.kind === "category" ? ("category" as const) : ("collection" as const),
@@ -88,6 +88,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
       position: l.position,
       products: usageMap.get(l.id) ?? 0,
       sizeGuide: readSizeGuide(l.size_guide),
+      photoPath: l.photo_path ?? null,
     }))
     .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
 
@@ -145,6 +146,11 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     policyText: (s.policy_text as string | null) ?? null,
     reviewsOn: Boolean(s.reviews_on),
     reviewsNeedApproval: Boolean(s.reviews_need_approval),
+    tvaOn: Boolean(s.tva_on),
+    tvaRate: Number(s.tva_rate ?? 11),
+    tvaIncluded: s.tva_included !== false,
+    tvaOnDelivery: s.tva_on_delivery !== false,
+    tvaNumber: (s.tva_number as string | null) ?? null,
     giftWrapOn: Boolean(s.gift_wrap_on),
     giftWrapPrice: Number(s.gift_wrap_price ?? 0),
     giftWrapLabel: (s.gift_wrap_label as Localized | null) ?? null,

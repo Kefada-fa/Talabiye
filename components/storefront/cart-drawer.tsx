@@ -1,5 +1,8 @@
 "use client";
 
+import { tvaLabel, tvaValue, type ShopTva } from "@/lib/checkout/tva";
+import { cartTva } from "./cart-view";
+
 import Link from "next/link";
 import { freeOverFor, readArea } from "@/lib/storefront/areas";
 import { usePathname } from "next/navigation";
@@ -51,6 +54,7 @@ export function CartDrawer({
   freeAbove = null,
   areaFree = null,
   upsell = [],
+  tva = null,
 }: {
   slug: string;
   base: string;
@@ -64,6 +68,8 @@ export function CartDrawer({
   /** Own delivery areas: each area's "free over" (null = the shop's setting). The bar uses the area chosen last time. */
   areaFree?: { id: string; freeOver: number | null }[] | null;
   upsell?: GoesWithItem[];
+  /** The shop's TVA (null = off): a TVA line under the subtotal (items only). */
+  tva?: ShopTva | null;
 }) {
   const { items, hydrated, subtotal, setQuantity, remove } = useCart(slug);
   const [open, setOpen] = useState(false);
@@ -125,6 +131,7 @@ export function CartDrawer({
 
   if (!open) return null;
   const belowMin = minOrder !== null && subtotal < minOrder;
+  const tvaNow = cartTva({ tva }, items);
   const canCheckout = hydrated && items.length > 0 && !closedMessage && !belowMin;
   const closeSign = dir === "rtl" ? -1 : 1; // swipe towards the END closes
 
@@ -213,6 +220,12 @@ export function CartDrawer({
               <span className="font-semibold">{d().subtotal}</span>
               <span className="text-xl font-bold">{formatPrice(subtotal)}</span>
             </div>
+            {tvaNow && tvaNow.amount > 0 && (
+              <div className="flex items-baseline justify-between text-sm text-sf-muted">
+                <span>{tvaLabel(tvaNow.rate, tvaNow.included)}</span>
+                <span className="tabular-nums">{tvaValue(tvaNow.amount, tvaNow.included)}</span>
+              </div>
+            )}
             <p className="text-xs text-sf-muted">{d().deliveryNote}</p>
             {canCheckout ? (
               <Link href={shopHref(base, "/checkout")} className={`${button} min-h-12 w-full text-base`}>{d().checkout}</Link>

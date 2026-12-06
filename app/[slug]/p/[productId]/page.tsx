@@ -11,12 +11,13 @@ import { SKINS } from "@/lib/storefront/skins";
 import { productText, ratings, relatedProducts, txt, type Reader } from "@/lib/storefront/view";
 import type { StoreProduct } from "@/lib/storefront/types";
 import type { ThemeId } from "@/lib/storefront/themes";
-import { ProductCard, SectionTitle, Stars } from "@/components/storefront/kit";
+import { ProductCard, SectionTitle, Stars, TypesNote } from "@/components/storefront/kit";
 import { ProductView } from "@/components/storefront/product-view";
 import { SaleEndsNotice } from "@/components/storefront/sale-ends";
 import { shopHref, shopUrl } from "@/lib/storefront/shop-url";
 import { formatPrice } from "@/lib/format";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { offeredTypes } from "@/lib/restaurant/order-type";
 import { cardDish, dishData } from "@/lib/restaurant/dish-view";
 import { visibleDishes } from "@/lib/restaurant/dish";
 
@@ -94,7 +95,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
   const rating = ratings(reviews);
   const mine = reviews.filter((r) => r.productId === product.id);
   const related = relatedProducts(product, visibleDishes(all, menu, now));
-  const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, maxPieces: shop.maxPieces, lbpRate: shop.lbpRate, rating: rating.get(p.id), dish: cardDish(p, all, menu, now) });
+  const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, maxPieces: shop.maxPieces, lbpRate: shop.lbpRate, rating: rating.get(p.id), dish: cardDish(p, all, menu, now), offered: offeredTypes(shop, menu) });
   const skin = SKINS[theme];
 
   return (
@@ -118,6 +119,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
         reader={reader}
         dish={dish}
       >
+        <TypesNote product={product} offered={offeredTypes(shop, menu)} />
         {product.salePrice !== null && product.saleEndsAt && <SaleEndsNotice endsAt={product.saleEndsAt} />}
         <ProductInfo product={product} reader={reader} theme={theme} showDescription={shop.descriptionOn} />
       </ProductView>

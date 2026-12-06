@@ -71,7 +71,7 @@ test("specials: deals + items on sale, not hidden, max 10, menu order", () => {
     photos: [], photoFocus: [], code: null, brand: null, weight: null, expiryDate: null, stock: null, optionTypes: [], variants: [],
     collection: null, categories: [], createdAt: "2026-01-01T00:00:00Z", newMode: "auto", isNew: false, translations: null, details: [],
     inTheBox: [], badge: null, related: { mode: "none", ids: [] }, sizeGuide: null, video: null, kind: "item", sortOrder: n,
-    leaveOut: [], kitchenNoteOn: false, dishBadges: [], spicy: 0, calories: null, serves: null, soldOutUntil: null, avail: null, goesWith: [], ...over,
+    leaveOut: [], kitchenNoteOn: false, dishBadges: [], spicy: 0, calories: null, serves: null, soldOutUntil: null, avail: null, goesWith: [], orderTypes: ["delivery", "pickup", "dine_in"], tvaExempt: false, ...over,
   });
   const items = [p(2, { salePrice: 4 }), p(1, {}), p(3, { salePrice: 4, soldOutUntil: "2030-01-01T00:00:00Z" }), p(0, { salePrice: 3 })];
   assert.deepEqual(specialItems(items, items, null, NOON).map((x) => x.name), ["I0", "I2"], "sold out left out, menu order");

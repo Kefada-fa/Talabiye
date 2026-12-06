@@ -30,6 +30,8 @@ export type CartItem = {
   choices?: LineChoices | null;
   /** How the picks read ("Bread: Saj", "No onions"), in the customer's language. */
   choiceLines?: string[];
+  /** Filled when the cart refreshes (TVA line on the cart page). */
+  tvaExempt?: boolean;
 };
 
 /** A line's identity (the same dish with other choices is another line). */

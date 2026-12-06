@@ -5,6 +5,7 @@ import { readChoices } from "@/lib/restaurant/choices";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { getProducts, getShopBySlug, isValidSlug } from "@/lib/storefront/data";
 import { MAX_CART_LINES, MAX_QTY_PER_ITEM } from "@/lib/storefront/types";
+import type { OrderType } from "@/lib/restaurant/order-type";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,4 +40,18 @@ export async function refreshCartAction(slug: string, raw: unknown): Promise<Ret
 /** "Now" for this request. */
 function requestNow(): number {
   return Date.now();
+}
+
+/**
+ * "Available for" of the items in a cart (public data): the cart removes
+ * lines the chosen order type can't have. place_order checks it too.
+ */
+export async function orderTypesAction(slug: string, ids: unknown): Promise<Record<string, OrderType[]> | null> {
+  if (typeof slug !== "string" || !isValidSlug(slug) || !Array.isArray(ids)) return null;
+  const shop = await getShopBySlug(slug);
+  if (!shop) return null;
+  const want = new Set(ids.slice(0, MAX_CART_LINES).filter((x): x is string => typeof x === "string" && UUID.test(x)));
+  const out: Record<string, OrderType[]> = {};
+  for (const p of await getProducts(shop.id)) if (want.has(p.id)) out[p.id] = p.orderTypes;
+  return out;
 }

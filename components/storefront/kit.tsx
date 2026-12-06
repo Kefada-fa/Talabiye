@@ -10,6 +10,7 @@ import { ShopImage } from "./shop-image";
 import { QuickAdd } from "./quick-add";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { DishBadges } from "./dish-badges";
+import { orderTypesNote, type OrderType } from "@/lib/restaurant/order-type";
 
 /**
  * The shared kit of the shop page: used by every section and the product
@@ -29,6 +30,8 @@ export type CardData = {
   bestseller?: boolean;
   /** Restaurant shops: sold out today / available later, + needs its page to choose. */
   dish?: CardDish;
+  /** The order types the shop offers ("Delivery only" note when the item has fewer). */
+  offered?: OrderType[];
 };
 
 export type CardDish = { state: "ok" | "soldOut" | "later"; from: string | null; needsPage: boolean; badges: boolean };
@@ -124,6 +127,13 @@ function Swatches({ product }: { product: StoreProduct }) {
   );
 }
 
+/** "Delivery only" / "Delivery & Pickup only" (null when the item has every type the shop offers). */
+export function TypesNote({ product, offered, className = "" }: { product: Pick<StoreProduct, "orderTypes">; offered?: OrderType[]; className?: string }) {
+  const note = offered ? orderTypesNote(product, offered) : null;
+  if (!note) return null;
+  return <span className={`w-fit rounded-full border border-sf-border px-2 py-0.5 text-xs font-semibold text-sf-muted ${className}`}>{note}</span>;
+}
+
 /** A product card: 4:5 photo (seller's position), name, price, stars, badges. */
 export function ProductCard({ product, data, sizes, preload = false }: { product: StoreProduct; data: CardData; sizes?: string; preload?: boolean }) {
   const skin = SKINS[data.theme];
@@ -153,6 +163,7 @@ export function ProductCard({ product, data, sizes, preload = false }: { product
             {data.rating && <Stars avg={data.rating.avg} count={data.rating.count} />}
           </span>
           {left !== null && <span className="text-xs font-semibold text-sf-accent-text">{fill(t.product.onlyLeft, { count: left })}</span>}
+          <TypesNote product={product} offered={data.offered} />
         </span>
       </Link>
       {data.theme === "menu" && (!data.dish || data.dish.state === "ok") && (

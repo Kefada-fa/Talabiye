@@ -172,6 +172,29 @@ async function fillItems(shop, look) {
   return n;
 }
 
+// ---------- category cover photos (Menu cards), only missing ones ----------
+async function fillCategories(shop, look) {
+  const { data: labels, error } = await db.from("shop_catalog_labels").select("id, name, photo_path").eq("shop_id", shop.id).eq("kind", "category");
+  if (error) {
+    // Before migration 20261209100000 there is no photo column: skip quietly.
+    if (/photo_path/.test(error.message)) return 0;
+    throw new Error(`reading categories failed: ${error.message}`);
+  }
+  let n = 0;
+  for (const l of labels) {
+    if (l.photo_path) continue;
+    const path = `${shop.id}/category-${randomUUID()}.webp`;
+    await upload("shop-assets", path, await draw(l.name, look, 512, 512, true));
+    const { error: e2 } = await db.from("shop_catalog_labels").update({ photo_path: path }).eq("id", l.id).eq("shop_id", shop.id);
+    if (e2) {
+      await db.storage.from("shop-assets").remove([path]);
+      throw new Error(`saving the photo of category "${l.name}" failed: ${e2.message}`);
+    }
+    n += 1;
+  }
+  return n;
+}
+
 async function fillAbout(shop, look) {
   if (shop.about_photo_path) return 0;
   const path = `${shop.id}/about-${randomUUID()}.webp`;
@@ -199,7 +222,8 @@ for (const slug of slugs) {
     const items = await fillItems(shop, look);
     const sections = await fillSections(shop, look);
     const about = await fillAbout(shop, look);
-    console.log(`✔ ${slug}: ${items} item photo(s), ${sections} section picture(s), ${about} About photo`);
+    const cats = await fillCategories(shop, look);
+    console.log(`✔ ${slug}: ${items} item photo(s), ${sections} section picture(s), ${about} About photo, ${cats} category photo(s)`);
   } catch (e) {
     problems += 1;
     console.log(`✖ ${slug}: ${e.message}`);

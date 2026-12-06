@@ -113,7 +113,10 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           free={receipt.freeDelivery}
           hideDelivery={receipt.method !== "delivery"}
           extras={receipt.extraFees ?? []}
+          tva={receipt.tva ?? null}
+          lbpRate={receipt.lbpRate ?? null}
         />
+        {receipt.tva?.number && <p className="text-xs text-sf-muted">{fill(t.tva.number, { number: receipt.tva.number })}</p>}
         {receipt.fulfilDate && receipt.fulfilTime && (
           <p className="text-sm font-semibold">{fill(t.order.scheduled, { day: formatDay(receipt.fulfilDate), time: receipt.fulfilTime })}</p>
         )}

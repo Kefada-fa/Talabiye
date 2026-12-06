@@ -19,6 +19,7 @@ import { readFocus } from "./section-types";
 import { readSizeGuide, type SizeGuide } from "./size-guide";
 import { readLinkBio } from "./link-bio";
 import { isDishBadge } from "@/lib/restaurant/menu";
+import { readOrderTypes } from "@/lib/restaurant/order-type";
 import type {
   DeliveryArea,
   StoreOptionType,
@@ -58,7 +59,8 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
         "theme, theme_settings, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
         "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations, " +
-        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, orders_paused_at, areas_whatsapp_on",
+        "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, orders_paused_at, areas_whatsapp_on, " +
+        "tva_on, tva_rate, tva_included, tva_on_delivery, tva_number",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -110,6 +112,10 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     landmarkOn: Boolean(s.landmark_on),
     whatsappFloatOn: s.whatsapp_float_on !== false,
     lbpRate: s.lbp_on && s.lbp_rate ? Number(s.lbp_rate) : null,
+    // TVA (null = off): the database decides the real amounts.
+    tva: s.tva_on
+      ? { rate: Number(s.tva_rate ?? 11), included: s.tva_included !== false, onDelivery: s.tva_on_delivery !== false, number: (s.tva_number as string | null) || null }
+      : null,
     languages: ((s.languages as string[] | null) ?? ["en"]).filter(isLang),
     defaultLanguage: isLang(s.default_language) ? s.default_language : "en",
     theme: isThemeId(s.theme) ? s.theme : DEFAULT_THEME,
@@ -139,7 +145,7 @@ const PRODUCT_COLUMNS =
   "id, name, description, price, sale_price, sale_ends_at, image_url, option_label, stock, code, brand, weight, " +
   "expiry_date, created_at, new_mode, collection, categories, translations, details, in_the_box, badge_type, badge_text, " +
   "related_mode, related_ids, size_guide, video_kind, video_path, video_url, video_poster, video_position, " +
-  "kind, sort_order, leave_out, kitchen_note_on, dish_badges, spicy, calories, serves, sold_out_until, avail_from, avail_to, avail_mode, goes_with, " +
+  "kind, sort_order, leave_out, kitchen_note_on, dish_badges, spicy, calories, serves, sold_out_until, avail_from, avail_to, avail_mode, goes_with, order_types, tva_exempt, " +
   "product_option_types (id, name, position, product_option_values (id, value, position, created_at, swatch, photo_id)), " +
   "product_variants (id, label, stock, price_override, sort_order, created_at, value1_id, value2_id), " +
   "product_photos (id, storage_path, position, created_at, focus_x, focus_y, zoom)";
@@ -179,6 +185,8 @@ type ProductRow = {
   sort_order: number | null;
   leave_out: unknown;
   kitchen_note_on: boolean | null;
+  order_types: string[] | null;
+  tva_exempt: boolean | null;
   dish_badges: string[] | null;
   spicy: number | null;
   calories: number | null;
@@ -319,6 +327,8 @@ function toProduct(row: ProductRow): StoreProduct {
     sortOrder: Number(row.sort_order ?? 0),
     leaveOut: Array.isArray(row.leave_out) ? (row.leave_out as Localized[]).filter((x) => x && typeof x === "object") : [],
     kitchenNoteOn: row.kitchen_note_on === true,
+    orderTypes: readOrderTypes(row.order_types),
+    tvaExempt: row.tva_exempt === true,
     dishBadges: (row.dish_badges ?? []).filter(isDishBadge),
     spicy: Math.max(0, Math.min(3, Number(row.spicy ?? 0))),
     calories: row.calories ?? null,

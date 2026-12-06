@@ -100,6 +100,7 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
         freeAbove={restaurant && shop.deliveryOn && shop.freeDeliveryOn ? shop.freeDeliveryAbove : null}
         areaFree={shop.deliveryOn && shop.deliveryMode === "areas" ? ownAreas.map((a) => ({ id: a.id, freeOver: a.freeOver })) : null}
         upsell={upsell}
+        tva={shop.tva}
       />
     </div>
   );

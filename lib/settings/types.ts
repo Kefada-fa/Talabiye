@@ -16,6 +16,7 @@ export type CatalogLabel = {
   position: number;
   products: number; // how many products use it
   sizeGuide: SizeGuide | null; // collections only (Settings → Lists)
+  photoPath: string | null; // categories: small round cover photo (Menu cards)
 };
 
 export type OptionPreset = { name: string; values: string[] };
@@ -86,6 +87,11 @@ export type ShopSettings = {
   emailEnabled: boolean;
   orderEmails: string[];
   // gifts & checkout (Step 10.1)
+  tvaOn: boolean;
+  tvaRate: number;
+  tvaIncluded: boolean;
+  tvaOnDelivery: boolean;
+  tvaNumber: string | null;
   giftWrapOn: boolean;
   giftWrapPrice: number;
   giftWrapLabel: Localized | null;

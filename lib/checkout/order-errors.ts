@@ -11,7 +11,7 @@ export const ORDER_ERROR_STATE = "P0010";
 const CODES = [
   "paused", "closed_now", "no_later", "slot_invalid", "slot_full", "dine_in_off", "table_number",
   "item_sold_out", "item_not_now", "addon_required", "addon_max", "addon_sold_out", "choices_changed",
-  "deal_incomplete", "deal_item_unavailable", "deals_off", "area_choose", "area_invalid", "location_invalid", "dine_in_qr",
+  "deal_incomplete", "deal_item_unavailable", "deals_off", "area_choose", "area_invalid", "location_invalid", "dine_in_qr", "item_not_for_type",
 ] as const;
 export type OrderErrorCode = (typeof CODES)[number];
 
@@ -37,10 +37,12 @@ export function orderErrorText(code: string | undefined, details: string | null 
       const base = Number.isFinite(opens) ? fill(e.closedOpens, { when: when.format(opens) }) : e.closed;
       return p.later === true ? `${base} ${e.closedLater}` : base;
     }
+    case "item_not_for_type":
+      return fill(e.item_not_for_type, { item: s("item"), type: t.dish.types[p.type as "delivery" | "pickup" | "dine_in"] ?? s("type") });
     case "item_not_now":
       return fill(e.item_not_now, { item: s("item"), from: short(p.from), to: short(p.to) });
     default:
-      return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now">], {
+      return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now" | "item_not_for_type">], {
         item: s("item"), group: s("group"), max: s("max"), option: s("option"), step: s("step"), choice: s("choice"),
       });
   }

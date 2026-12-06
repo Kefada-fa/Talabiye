@@ -47,6 +47,9 @@ export type Receipt = {
   fulfilTime?: string | null; // "18:30" (order for later)
   table?: string | null; // dine-in table
   pin?: { lat: number; lng: number } | null; // optional map pin (delivery)
+  // TVA (10b+, null = off) + ≈ LBP of the total (the shop's rate)
+  tva?: { rate: number; included: boolean; amount: number; added: number; number: string | null } | null;
+  lbpRate?: number | null;
 };
 
 /** The order page address: base = "" on the shop subdomain, "/<slug>" on the main domain. */

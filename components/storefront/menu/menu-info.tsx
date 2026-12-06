@@ -9,6 +9,7 @@ import { readArea } from "@/lib/storefront/areas";
 import { isOpenNow, nextOpening, openUntil, type Hours } from "@/lib/storefront/hours";
 import { readOrderType, saveOrderType, type OrderType } from "@/lib/restaurant/order-type";
 import { Stars } from "../kit";
+import { TypeNotice, useOrderTypeGuard } from "../order-type-guard";
 
 const d = t.dish;
 const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });
@@ -85,6 +86,7 @@ export function MenuInfo({
     const id = readArea(slug, areaMinutes);
     setExtra(areaMinutes.find((a) => a.id === id)?.extraMinutes ?? 0);
   }, [slug, types, areaMinutes]);
+  const guard = useOrderTypeGuard(slug);
   const busy = busyNow(settings, serverNow);
   const current = type ?? types[0] ?? "delivery";
 
@@ -126,6 +128,7 @@ export function MenuInfo({
               onClick={() => {
                 setType(x);
                 saveOrderType(slug, x);
+                void guard.check(x);
               }}
               className={`min-h-11 flex-1 whitespace-nowrap rounded-full px-3 text-sm font-semibold ${current === x ? "bg-sf-accent text-sf-on-accent shadow" : "text-sf-text"}`}
             >
@@ -135,6 +138,7 @@ export function MenuInfo({
         </div>
       )}
       {current === "pickup" && types.length > 1 && <p className="text-sm text-sf-muted">{d.pickupHint}</p>}
+      <TypeNotice text={guard.notice} onClose={guard.clearNotice} />
       {current === "dine_in" && <p className="text-sm text-sf-muted">{d.dineInHint}</p>}
     </div>
   );

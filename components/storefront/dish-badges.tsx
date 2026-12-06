@@ -17,9 +17,10 @@ export function DishBadges({ product, facts = false, size = "md" }: { product: P
   ));
   if (product.spicy > 0) {
     items.push(
-      <li key="spicy" className={`rounded-full border border-sf-border bg-sf-surface font-semibold text-sf-accent-text ${chip}`}>
-        <span aria-hidden>{"🌶".repeat(product.spicy)}</span>
-        <span className="sr-only">{fill(d.spicyLabel, { level: d.spicy[product.spicy] })}</span>
+      // 1–3 chilies + the word ("Spicy", "Spicy 2", "Very spicy"); screen readers hear the word only.
+      <li key="spicy" className={`inline-flex items-center gap-1 rounded-full border border-sf-border bg-sf-surface font-semibold text-sf-accent-text ${chip}`}>
+        <span aria-hidden className="tracking-tighter">{"🌶".repeat(Math.min(3, product.spicy))}</span>
+        <span>{d.spicy[Math.min(3, product.spicy)]}</span>
       </li>,
     );
   }

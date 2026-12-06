@@ -3842,6 +3842,135 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$));
 
 -- =====================================================================
+-- F5. RESTAURANT PLUS PART A: TVA, "Available for", category photos
+-- =====================================================================
+-- TVA in the demo shop: 11 %, included or on top. Building Blocks Set
+-- $25, delivery to Beirut $3.
+create or replace function pg_temp.tva_on(p_included boolean, p_delivery boolean default true)
+returns void language sql as $f$
+  update public.shops set tva_on = true, tva_rate = 11, tva_included = p_included, tva_on_delivery = p_delivery, tva_number = '123456-601'
+   where slug = 'kefada-demo';
+$f$;
+create or replace function pg_temp.blocks_order()
+returns jsonb language sql as $f$ select pg_temp.order_extras('{}') $f$;
+
+insert into sec_results (who, test, result) values
+('place_order', 'TVA off: no TVA on the order (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.tva_rate is null and o.tva_amount = 0 and o.total = 28$q$, 'rows',
+    p_setup => $q$select pg_temp.blocks_order()$q$)),
+('place_order', 'TVA included: 2.48 on the item + 0.30 on delivery, total unchanged',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.tva_rate = 11 and o.tva_included and o.tva_amount = 2.78
+         and o.tva_items = 2.48 and o.tva_added = 0 and o.total = 28 and o.tva_number = '123456-601'$q$, 'rows',
+    p_setup => $q$select pg_temp.tva_on(true); select pg_temp.blocks_order()$q$)),
+('place_order', 'TVA on top: +2.75 item +0.33 delivery = total 31.08 (and in the receipt)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.tva_amount = 3.08 and o.tva_added = 3.08 and o.total = 31.08
+$q$, 'rows',
+    p_setup => $q$select pg_temp.tva_on(false); select pg_temp.blocks_order()$q$)),
+('place_order', 'TVA: the receipt shows the TVA and the total with it',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from (select pg_temp.blocks_order() r) x where (x.r ->> 'total')::numeric = 31.08 and (x.r -> 'tva' ->> 'added')::numeric = 3.08 and (x.r -> 'tva' ->> 'included')::boolean = false$q$, 'rows',
+    p_setup => $q$select pg_temp.tva_on(false)$q$)),
+('place_order', 'TVA on top, not on delivery: total 30.75',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.tva_amount = 2.75 and o.total = 30.75$q$, 'rows',
+    p_setup => $q$select pg_temp.tva_on(false, false); select pg_temp.blocks_order()$q$)),
+('place_order', 'TVA exempt item: only the delivery is taxed; the line keeps 0',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o join public.order_items i on i.order_id = o.id
+        where o.id = pg_temp.last_order_id() and o.tva_amount = 0.33 and o.tva_items = 0 and o.total = 28.33 and i.tva_amount = 0 and i.tva_exempt$q$, 'rows',
+    p_setup => $q$select pg_temp.tva_on(false); update public.products set tva_exempt = true where id = pg_temp.demo_item('Building Blocks Set');
+                 select pg_temp.blocks_order()$q$)),
+('place_order', 'TVA: each line keeps its own TVA',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.order_items i where i.order_id = pg_temp.last_order_id() and i.tva_amount = 2.75 and not i.tva_exempt$q$, 'rows',
+    p_setup => $q$select pg_temp.tva_on(false); select pg_temp.blocks_order()$q$)),
+('database', 'TVA: an order total that leaves out the added TVA is refused',
+  pg_temp.sec_check(null, null,
+    $q$update public.orders set total = total - tva_added where id = pg_temp.last_order_id(); set constraints all immediate$q$, 'error', 'does not add up',
+    p_setup => $q$select pg_temp.tva_on(false); select pg_temp.blocks_order()$q$)),
+('database', 'TVA: a rate above 30 % is refused',
+  pg_temp.sec_check(null, null, $q$update public.shops set tva_rate = 31 where slug = 'kefada-demo'$q$, 'error', 'tva_rate')),
+('owner', 'TVA settings: owners change them (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set tva_on = true, tva_rate = 11, tva_included = false, tva_number = '123' where slug = 'kefada-demo' returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'TVA settings: staff can''t change them',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shops set tva_on = true where slug = 'kefada-demo' returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'TVA exempt: staff can''t change it on an item',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set tva_exempt = true where id = pg_temp.demo_item('Building Blocks Set')$q$, 'error', 'Only owners',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'TVA exempt: staff can''t add an exempt item',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$insert into public.products (shop_id, name, price, tva_exempt) values (pg_temp.demo_id(), 'Tax free', 5, true)$q$, 'error', 'Only owners',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'TVA exempt: staff still edit the item''s other fields (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.products set order_types = '{delivery}' where id = pg_temp.demo_item('Building Blocks Set') returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'TVA exempt: owners change it (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.products set tva_exempt = true where id = pg_temp.demo_item('Building Blocks Set') returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'TVA: staff read each line''s TVA (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select tva_amount, tva_exempt from public.order_items where shop_id = pg_temp.demo_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.tva_on(false); select pg_temp.blocks_order()$q$)),
+('owner', 'dashboard: "This month" sales leave out TVA included in prices',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 from public.shop_dashboard_summary(pg_temp.demo_id()) s where s.month_sales = 22.52$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.tva_on(true);
+                 delete from public.orders where shop_id = pg_temp.demo_id(); select pg_temp.blocks_order(); select pg_temp.pay_last_order()$q$)),
+-- "Available for"
+('place_order', 'Available for: an item for pickup only can''t be delivered',
+  pg_temp.sec_check(null, null, $q$select pg_temp.blocks_order()$q$, 'error', 'item_not_for_type',
+    p_setup => $q$update public.products set order_types = '{pickup}' where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+('place_order', 'Available for: delivery only, delivered (control)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.blocks_order() ->> 'ok')::boolean$q$, 'rows',
+    p_setup => $q$update public.products set order_types = '{delivery}' where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+('database', 'Available for: at least one order type',
+  pg_temp.sec_check(null, null, $q$update public.products set order_types = '{}' where id = pg_temp.demo_item('Building Blocks Set')$q$, 'error', 'order_types')),
+('database', 'Available for: only known order types',
+  pg_temp.sec_check(null, null, $q$update public.products set order_types = '{delivery,boat}' where id = pg_temp.demo_item('Building Blocks Set')$q$, 'error', 'order_types')),
+-- category cover photo
+('owner', 'category photo: owners set one in their shop folder (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_catalog_labels set photo_path = shop_id::text || '/category-abc123.webp', photo_focus = '{"x": 40, "y": 50}'
+        where shop_id = pg_temp.demo_id() and kind = 'category' returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+                 insert into public.shop_catalog_labels (shop_id, kind, name) values (pg_temp.demo_id(), 'category', 'Cat test') on conflict do nothing$q$)),
+('owner', 'category photo: a file of another folder is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_catalog_labels set photo_path = gen_random_uuid()::text || '/category-abc123.webp'
+        where shop_id = pg_temp.demo_id() and kind = 'category'$q$, 'error', 'photo_path',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+                 insert into public.shop_catalog_labels (shop_id, kind, name) values (pg_temp.demo_id(), 'category', 'Cat test') on conflict do nothing$q$)),
+('staff', 'category photo: staff can''t set it',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shop_catalog_labels set photo_path = shop_id::text || '/category-abc123.webp'
+        where shop_id = pg_temp.demo_id() and kind = 'category' returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+                 insert into public.shop_catalog_labels (shop_id, kind, name) values (pg_temp.demo_id(), 'category', 'Cat test') on conflict do nothing$q$)),
+('owner', 'category photo: owners upload "category-…" files (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    pg_temp.asset_insert('category-abc123.webp'), 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'category photo: staff can''t upload them',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    pg_temp.asset_insert('category-abc123.webp'), 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('anon', 'category photo: the public sees it (control)',
+  pg_temp.sec_check('anon', null,
+    $q$select photo_path from public.shop_catalog_labels where shop_id = pg_temp.demo_id() and photo_path is not null$q$, 'rows',
+    p_setup => $q$insert into public.shop_catalog_labels (shop_id, kind, name, photo_path)
+                 values (pg_temp.demo_id(), 'category', 'Cat test', pg_temp.demo_id()::text || '/category-abc123.webp') on conflict do nothing$q$));
+
+-- =====================================================================
 -- G. CONFIGURATION checks (run as admin; each must find 0 problems)
 -- =====================================================================
 insert into sec_results (who, test, result) values

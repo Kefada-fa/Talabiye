@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { keyOf, useCart } from "@/lib/cart/cart";
 import { formatPrice, sumMoney } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { fill, t } from "@/lib/i18n";
+import { orderTva, tvaLabel, tvaValue } from "@/lib/checkout/tva";
+import { lbpAmount } from "@/lib/storefront/view";
 import { checkoutBlock } from "@/lib/storefront/ordering";
 import type { StoreShop } from "@/lib/storefront/types";
 import { ProductImage } from "./product-image";
@@ -85,7 +87,8 @@ export function CartView({ slug, shop }: { slug: string; shop: StoreShop }) {
         ))}
       </ul>
 
-      <OrderTotals subtotal={subtotal} deliveryFee={null} />
+      <OrderTotals subtotal={subtotal} deliveryFee={null} tva={cartTva(shop, items)} />
+      {shop.tva && !shop.tva.included && <p className="text-xs text-sf-muted">{t.tva.estimate}</p>}
 
       {blocked ? (
         <>
@@ -119,12 +122,18 @@ export function OrderTotals({
   hideDelivery = false,
   pendingText = t.cart.deliveryAtCheckout,
   extras = [],
+  tva = null,
+  lbpRate = null,
 }: {
   subtotal: number;
   deliveryFee: number | null;
   free?: boolean;
   hideDelivery?: boolean;
   pendingText?: string;
+  /** TVA line: "TVA 11% (included) $2.78" or "TVA 11% +$3.08" (added to the total). */
+  tva?: { rate: number; included: boolean; amount: number; added: number } | null;
+  /** ≈ LBP under the total (receipts; the shop's rate). */
+  lbpRate?: number | null;
   /** Extra lines like gift wrap (in the total; 0 = "Free"). */
   extras?: { label: string; amount: number }[];
 }) {
@@ -148,10 +157,36 @@ export function OrderTotals({
           <dd className="tabular-nums">{x.amount === 0 ? t.cart.free : formatPrice(x.amount)}</dd>
         </div>
       ))}
+      {tva && tva.amount > 0 && (
+        <div className="flex justify-between">
+          <dt className="text-sf-muted">{tvaLabel(tva.rate, tva.included)}</dt>
+          <dd className="tabular-nums">{tvaValue(tva.amount, tva.included)}</dd>
+        </div>
+      )}
       <div className="flex justify-between border-t border-sf-border pt-2 text-base font-semibold">
         <dt>{t.cart.total}</dt>
-        <dd className="tabular-nums">{formatPrice(sumMoney([subtotal, deliveryFee ?? 0, ...extras.map((x) => x.amount)]))}</dd>
+        <dd className="tabular-nums">{formatPrice(sumMoney([subtotal, deliveryFee ?? 0, ...extras.map((x) => x.amount), tva?.added ?? 0]))}</dd>
       </div>
+      {lbpRate && (
+        <p className="text-end text-xs text-sf-muted tabular-nums">
+          {fill(t.tva.lbp, { amount: lbpAmount(sumMoney([subtotal, deliveryFee ?? 0, ...extras.map((x) => x.amount), tva?.added ?? 0]), lbpRate) ?? "" })}
+        </p>
+      )}
     </dl>
   );
+}
+
+/** The cart's TVA (items only; delivery is added at checkout). */
+export function cartTva(
+  shop: Pick<StoreShop, "tva">,
+  items: { productId: string; unitPrice: number; quantity: number; tvaExempt?: boolean }[],
+  more: { exemptIds?: string[]; delivery?: number; fees?: number[] } = {},
+) {
+  if (!shop.tva) return null;
+  const r = orderTva(shop.tva, {
+    lines: items.map((i) => ({ total: i.unitPrice * i.quantity, exempt: more.exemptIds ? more.exemptIds.includes(i.productId) : !!i.tvaExempt })),
+    delivery: more.delivery,
+    fees: more.fees,
+  });
+  return r ? { rate: shop.tva.rate, included: shop.tva.included, amount: r.amount, added: r.added } : null;
 }

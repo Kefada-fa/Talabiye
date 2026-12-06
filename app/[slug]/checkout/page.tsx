@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { t } from "@/lib/i18n";
 import { createFormToken } from "@/lib/checkout/form-token";
 import Link from "next/link";
-import { getDeliveryAreas, getShopAreas, getShopBySlug } from "@/lib/storefront/data";
+import { getDeliveryAreas, getProducts, getShopAreas, getShopBySlug } from "@/lib/storefront/data";
 import { getShopLanguage } from "@/lib/storefront/shop-language-server";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { CheckoutForm } from "@/components/storefront/checkout-form";
@@ -61,8 +61,9 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   const formToken = createFormToken();
 
   const language = await getShopLanguage(shop);
-  const [restaurant, shopAreas] = await Promise.all([checkoutRestaurant(shop, language), getShopAreas(shop)]);
-  return <CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} />;
+  const [restaurant, shopAreas, products] = await Promise.all([checkoutRestaurant(shop, language), getShopAreas(shop), shop.tva ? getProducts(shop.id) : []]);
+  const exemptIds = products.filter((p) => p.tvaExempt).map((p) => p.id);
+  return <CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} />;
 }
 
 /** Restaurant mode at checkout: order types (+ dine-in), ASAP / time slots, pickup card. Null for other shops. */

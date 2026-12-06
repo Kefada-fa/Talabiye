@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { offeredTypes } from "@/lib/restaurant/order-type";
 import { visibleDishes } from "@/lib/restaurant/dish";
 import { cardDish } from "@/lib/restaurant/dish-view";
 import Link from "next/link";
@@ -56,6 +57,7 @@ async function Items({ params }: { params: PageProps<"/[slug]/items">["params"] 
     lbpRate: shop.lbpRate,
     rating: rating.get(id),
     dish: cardDish(byId.get(id)!, allProducts, menu, now),
+    offered: offeredTypes(shop, menu),
   });
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 pb-24 pt-4">

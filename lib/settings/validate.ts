@@ -401,6 +401,27 @@ export function validateCheckoutOptions(input: Partial<CheckoutOptionsInput>) {
   };
 }
 
+export type TaxesInput = { tvaOn: boolean; tvaRate: string; tvaIncluded: boolean; tvaOnDelivery: boolean; tvaNumber: string };
+/** Settings → Taxes (owners). Rate 0–30 %, TVA number up to 40 characters, no HTML. */
+export function validateTaxes(input: Partial<TaxesInput>) {
+  const errors: FieldErrors = {};
+  const raw = str(input.tvaRate).replace(",", ".").replace("%", "").trim();
+  const rate = Number(raw);
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(raw) || rate < 0 || rate > 30) errors.tvaRate = t.backoffice.settings.taxes.rateError;
+  const number = str(input.tvaNumber).trim();
+  if (number.length > 40 || /<\/?[a-z!]/i.test(number)) errors.tvaNumber = t.backoffice.settings.taxes.numberError;
+  return {
+    value: {
+      tva_on: bool(input.tvaOn),
+      tva_rate: errors.tvaRate ? 11 : rate,
+      tva_included: input.tvaIncluded !== false,
+      tva_on_delivery: input.tvaOnDelivery !== false,
+      tva_number: number || null,
+    },
+    errors,
+  };
+}
+
 export type ShopInfoInput = {
   aboutText: Localized | null;
   contactText: Localized | null;

@@ -254,3 +254,9 @@ body {
   background: var(--sf-accent); border: 3px solid #fff; transform: rotate(-45deg);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
 }
+
+/* Menu theme WhatsApp (10b+): header button while the dish list is on
+   screen or the View order bar is up; the floating one hides then. */
+.sf-wa-head { display: none; }
+html[data-wa="header"] .sf-wa-head { display: flex; }
+html[data-wa="header"] .sf-wa-float { display: none; }

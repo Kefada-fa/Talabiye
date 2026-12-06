@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@/lib/i18n";
+import { TaxesSection } from "./taxes-section";
 import type { SettingsSectionSlug } from "@/lib/settings/sections";
 import type { ShopSettings } from "@/lib/settings/types";
 import type { DesignData } from "@/lib/backoffice/design";
@@ -47,6 +48,7 @@ const VIEWS: Record<Exclude<SettingsSectionSlug, "account" | RestaurantSlug>, Re
   delivery: DeliverySection,
   "product-page": ProductPageSection,
   "checkout-options": CheckoutOptionsSection,
+  taxes: TaxesSection,
   "shop-info": ShopInfoSection,
   "link-bio": LinkBioPage,
   policy: PolicySection,

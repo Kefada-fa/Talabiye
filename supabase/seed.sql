@@ -400,6 +400,8 @@ begin
   update public.products set dish_badges = '{nuts,chefs_pick}', serves = 4 where id = v_kunafa;
   -- Sold out today: back at the next opening.
   update public.products set sold_out_until = private.next_opening((select hours from public.shops where id = v_shop), now()) where id = v_ayran;
+  -- "Available for" example (10b+): the sharing box is delivery only.
+  update public.products set order_types = array['delivery'] where id = v_kunafa;
   -- "Goes well with" (same shop).
   update public.products set goes_with = array[v_fries, v_cola, v_lemon] where id in (v_burger, v_shawarma, v_falafel);
   update public.products set goes_with = array[v_lemon, v_ayran] where id in (v_halloumi, v_zaatar);

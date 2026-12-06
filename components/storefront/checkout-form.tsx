@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { placeOrderAction, type CheckoutState } from "@/app/[slug]/checkout/actions";
 import { keyOf, useCart } from "@/lib/cart/cart";
 import { readOrderType, saveOrderType, type OrderType } from "@/lib/restaurant/order-type";
@@ -17,7 +17,8 @@ import { checkoutBlock } from "@/lib/storefront/ordering";
 import { dayChoices } from "@/lib/checkout/days";
 import { ownerText, type Lang } from "@/lib/i18n/owner-text";
 import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
-import { OrderTotals } from "./cart-view";
+import { cartTva, OrderTotals } from "./cart-view";
+import { TypeNotice, useOrderTypeGuard } from "./order-type-guard";
 import { shopHref } from "@/lib/storefront/shop-url";
 
 const initialState: CheckoutState = { error: null };
@@ -47,6 +48,7 @@ export function CheckoutForm({
   language,
   restaurant = null,
   shopAreas = [],
+  exemptIds = [],
 }: {
   shop: StoreShop;
   areas: DeliveryArea[];
@@ -54,6 +56,7 @@ export function CheckoutForm({
   language: Lang;
   restaurant?: CheckoutRestaurant | null;
   shopAreas?: ShopArea[]; // own delivery areas (Settings → Delivery → My own areas)
+  exemptIds?: string[]; // TVA-exempt items (for the TVA line; place_order decides)
 }) {
   const slug = shop.slug;
   const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges } = useCart(slug);
@@ -66,10 +69,19 @@ export function CheckoutForm({
   const [method, setMethodState] = useState<OrderType>(() =>
     restaurant ? readOrderType(slug, restaurant.types) ?? "delivery" : shop.deliveryOn ? "delivery" : "pickup",
   );
+  // "Available for": lines the chosen type can't have leave the cart (with a note).
+  const guard = useOrderTypeGuard(slug);
   const setMethod = (m: OrderType) => {
     setMethodState(m);
     if (restaurant) saveOrderType(slug, m);
+    void guard.check(m);
   };
+  const guardCheck = guard.check;
+  useEffect(() => {
+    // The remembered type, once the cart is read.
+    if (hydrated) void guardCheck(method);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the cart is ready
+  }, [hydrated]);
   const [table, setTable] = useState("");
   // Own delivery areas + building / floor / apartment + optional map pin.
   const ownAreas = shop.deliveryMode === "areas";
@@ -180,6 +192,8 @@ export function CheckoutForm({
   const blocked = restaurant?.closedText ?? checkoutBlock(shop, subtotal, minimum);
   const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
   const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
+  // TVA estimate: lines + delivery (if taxed) + gift wrap — place_order decides.
+  const tva = cartTva(shop, items, { exemptIds, delivery: deliveryFee ?? 0, fees: extras.map((x) => x.amount) });
 
   return (
     <form onSubmit={validate} noValidate className="flex flex-col gap-6">
@@ -233,6 +247,7 @@ export function CheckoutForm({
               onChange={() => setMethod("pickup")} title={t.checkout.pickup} hint={t.checkout.pickupHint} />
           )}
         </div>
+        <TypeNotice text={guard.notice} onClose={guard.clearNotice} />
         {!shop.deliveryOn && <p className="text-sm text-sf-muted">{t.checkout.deliveryNotAvailable}</p>}
         {/* The shop's general delivery text ("2–3 working days") doesn't fit own areas / restaurants: they show the wait time. */}
         {method === "delivery" && shop.deliveryNote && !ownAreas && !restaurant && <p className="text-sm text-sf-muted">{shop.deliveryNote}</p>}
@@ -490,7 +505,7 @@ export function CheckoutForm({
             </li>
           ))}
         </ul>
-        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} />
+        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} tva={tva} />
         {freeHint !== null && (
           <p className="text-sm text-sf-muted">
             {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(freeHint) })}

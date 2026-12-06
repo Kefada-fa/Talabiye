@@ -10,6 +10,7 @@ import { CartLink } from "./cart-link";
 import { HeaderName, StickyHeader } from "./header-bits";
 import { LanguageSwitcher } from "./language-switcher";
 import { ShareButton } from "./share-button";
+import { HeaderWhatsApp } from "./floating-whatsapp";
 
 /**
  * The shop's own header, full width, SOLID (theme surface) with a shadow
@@ -40,6 +41,7 @@ export function ShopHeader({ shop, theme, reader }: { shop: StoreShop; theme: Th
           {/* Only when the shop offers more than one language. */}
           <LanguageSwitcher cookiePath={shopCookiePath(shop.base)} languages={shop.languages} current={reader.lang as Lang} />
           <ShareButton shopName={name} />
+          {theme === "menu" && shop.whatsappFloatOn && shop.whatsappNumber && <HeaderWhatsApp number={shop.whatsappNumber} />}
           <CartLink slug={shop.slug} base={shop.base} />
         </div>
       </div>

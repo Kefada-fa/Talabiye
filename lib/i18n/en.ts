@@ -254,8 +254,7 @@ export const en = {
       chefs_pick: "Chef's pick",
       limited: "Limited",
     },
-    spicy: ["", "Mild", "Spicy", "Very spicy"],
-    spicyLabel: "Spice level: {level}",
+    spicy: ["", "Spicy", "Spicy 2", "Very spicy"],
     calories: "{n} kcal",
     serves: "Serves {n}",
     soldOutToday: "Sold out today",
@@ -334,6 +333,24 @@ export const en = {
     inOrder: "{n} in your order",
     openDish: "{name}: see details and choices",
     noDishes: "No dishes match.",
+  },
+
+  tva: {
+    lineIncluded: "TVA {rate}% (included)",
+    line: "TVA {rate}%",
+    number: "TVA no. {number}",
+    lbp: "≈ {amount} LBP",
+    estimate: "TVA is confirmed when you place the order.",
+  },
+
+  orderTypes: {
+    only: { delivery: "Delivery only", pickup: "Pickup only", dine_in: "Dine-in only" },
+    notFor: "Not available for {type}",
+    two: "{a} & {b} only",
+    removed: "Removed from your order — not available for {type}: {items}",
+    title: "Available for",
+    hint: "Customers see the item only for these order types.",
+    needOne: "Choose at least one.",
   },
 
   cart: {
@@ -512,6 +529,7 @@ export const en = {
       area_invalid: "We don't deliver to that area any more. Please choose another area.",
       location_invalid: "The map location is outside Lebanon. Please move the pin or remove it.",
       dine_in_qr: "Dine-in orders are taken at the table. Please choose delivery or pickup.",
+      item_not_for_type: "{item} isn't available for {type}. Remove it or choose another way to get your order.",
     },
   },
 
@@ -1024,6 +1042,11 @@ export const en = {
 
     // Inventory (/dashboard/inventory)
     inventory: {
+      tvaExempt: "TVA exempt",
+      tvaExemptHint: "No TVA is charged on this item.",
+      tvaExemptOwners: "Only owners can change this.",
+      saleSave: "Save",
+      saleSaved: "Saved ✓",
       title: "Inventory",
       add: "Add item",
       addShort: "+ Add item",
@@ -1981,6 +2004,27 @@ export const en = {
         tooMany: "At most {max} filters.",
       },
 
+      taxes: {
+        title: "Taxes",
+        intro: "TVA on your orders: the rate, whether your prices include it, and your TVA number.",
+        accountant: "Check with your accountant whether you must charge TVA.",
+        on: "Charge TVA",
+        onHint: "Off by default. When on, TVA shows on the cart, checkout, receipts and WhatsApp message.",
+        rate: "TVA rate",
+        rateHint: "Lebanon's standard rate is 11 %. 0 to 30.",
+        rateError: "Enter a rate from 0 to 30 (for example 11).",
+        mode: "Your prices",
+        included: "My prices already include TVA",
+        includedHint: "Customers pay the price they see; receipts show how much of it is TVA.",
+        onTop: "Add TVA on top at checkout",
+        onTopHint: "TVA is added to the total at checkout.",
+        delivery: "Charge TVA on the delivery fee",
+        number: "Shop TVA number",
+        numberHint: "Optional. Printed on receipts and table checks.",
+        numberError: "Up to 40 characters, no HTML.",
+        exemptNote: "Exempt items: tick “TVA exempt” on the item page.",
+        example: "Example: a $10.00 item → {text}",
+      },
       deposits: {
         title: "Deposits for risky orders",
         intro: "Ask some customers to pay a small deposit before you send their order. You choose which orders (on the invoice page, in a later step).",
@@ -2061,6 +2105,9 @@ export const en = {
         collectionsHint: "e.g. Summer 2026, New arrivals",
         categories: "Categories",
         categoriesHint: "e.g. Boys, Girls, Supplements. A product can be in several.",
+        photoAdd: "Add photo",
+        photoChange: "Change photo",
+        photoRemove: "Remove photo",
         add: "Add",
         addPlaceholder: "New name",
         rename: "Rename",

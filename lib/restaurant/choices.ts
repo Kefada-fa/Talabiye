@@ -21,6 +21,7 @@ export type StoreMenu = {
   itemGroups: Record<string, string[]>; // product → its groups, in order
   deals: Record<string, StoreDealStep[]>; // deal product → its steps, in order
   categories: string[]; // the shop's categories, in the owner's order
+  categoryPhotos?: Record<string, { url: string; focus: import("@/components/photo/focused-photo").PhotoFocus }>; // name → cover
 };
 
 export type AddonPick = { groupId: string; optionId: string };

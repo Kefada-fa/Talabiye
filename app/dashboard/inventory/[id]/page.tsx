@@ -15,6 +15,8 @@ import { ItemSizeGuide } from "@/components/backoffice/inventory/item-size-guide
 import { readSizeGuide } from "@/lib/storefront/size-guide";
 import { getItemMenu, getRestaurantData, requestNow } from "@/lib/restaurant/data";
 import { DealCard, ItemMenuCard } from "@/components/backoffice/restaurant/item-menu";
+import { ItemSaleRules } from "@/components/backoffice/inventory/item-sale-rules";
+import { readOrderTypes, shopOrderTypes } from "@/lib/restaurant/order-type";
 
 const f = t.backoffice.inventory.form;
 const tb = t.backoffice.inventory.tabs;
@@ -64,11 +66,12 @@ async function ItemLoader({
     getBuyers(item.id),
     getStockHistory(item.id, ctx.user.id),
     getOrderedValueIds(item.id),
-    (await createClient()).from("products").select("size_guide").eq("id", item.id).maybeSingle(),
+    (await createClient()).from("products").select("size_guide, order_types, tva_exempt, shops (tva_on)").eq("id", item.id).maybeSingle(),
     getItemMenu(item.id),
     getRestaurantData(ctx.current.id, isOwner),
   ]);
   const rs = rest.settings;
+  const sale = guideRow.data as { order_types?: string[]; tva_exempt?: boolean; shops?: { tva_on?: boolean } | null } | null;
   const menuOn = rs.restaurantOn || rs.addonsOn || rs.badgesOn || rs.upsellsOn;
   const products = rest.products.map((p) => ({ id: p.id, name: p.name, kind: p.kind }));
   const now = requestNow();
@@ -101,6 +104,14 @@ async function ItemLoader({
             productId={item.id}
             initial={readSizeGuide((guideRow.data as { size_guide?: unknown } | null)?.size_guide)}
             options={item.types.map((x) => x.name).filter(Boolean)}
+          />
+          <ItemSaleRules
+            productId={item.id}
+            initialTypes={readOrderTypes(sale?.order_types)}
+            initialExempt={sale?.tva_exempt === true}
+            offered={shopOrderTypes({ deliveryOn: true, pickupOn: true }, rs.restaurantOn && rs.dineInOn)}
+            tvaOn={sale?.shops?.tva_on === true}
+            isOwner={isOwner}
           />
         </>
       ),

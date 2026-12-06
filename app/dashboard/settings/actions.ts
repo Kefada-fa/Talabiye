@@ -28,6 +28,7 @@ import {
   validateReviews,
   validateTemplates,
   validateCheckoutOptions,
+  validateTaxes,
   validateShopInfo,
   type FieldErrors,
 } from "@/lib/settings/validate";
@@ -169,10 +170,44 @@ export async function saveCheckoutOptionsAction(input: unknown): Promise<SaveRes
   return v ? updateTable("shops", v) : invalid(r.errors);
 }
 
+export async function saveTaxesAction(input: unknown): Promise<SaveResult> {
+  const r = validateTaxes((input ?? {}) as never);
+  const v = validated(r);
+  return v ? updateTable("shops", v) : invalid(r.errors);
+}
+
 export async function saveShopInfoAction(input: unknown): Promise<SaveResult> {
   const r = validateShopInfo((input ?? {}) as never);
   const v = validated(r);
   return v ? updateTable("shops", v) : invalid(r.errors);
+}
+
+// ------------------------------------------------------- category cover photo
+/** A category's small round photo (Menu cards). The browser uploaded it already; owners only. */
+export async function saveCategoryPhotoAction(labelId: unknown, path: string | null): Promise<SaveResult> {
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  const { supabase, shopId } = owner;
+  if (typeof labelId !== "string" || !/^[0-9a-f-]{36}$/i.test(labelId)) return { ok: false, error: s.errors.generic };
+  const re = new RegExp(`^${shopId}/category-[A-Za-z0-9-]{1,64}\\.(webp|jpg|png)$`);
+  if (path !== null && (typeof path !== "string" || !re.test(path))) return { ok: false, error: s.errors.generic };
+  const { data: before } = await supabase.from("shop_catalog_labels").select("photo_path").eq("id", labelId).eq("shop_id", shopId).maybeSingle();
+  const oldPath = (before as { photo_path?: string | null } | null)?.photo_path ?? null;
+  const { data, error } = await supabase
+    .from("shop_catalog_labels")
+    .update({ photo_path: path, photo_focus: null })
+    .eq("id", labelId)
+    .eq("shop_id", shopId)
+    .eq("kind", "category")
+    .select("id");
+  if (error) return dbError(error);
+  if (!data || data.length === 0) return NOT_OWNER;
+  if (oldPath && oldPath !== path) {
+    const { error: rmError } = await supabase.storage.from(SHOP_ASSETS_BUCKET).remove([oldPath]);
+    if (rmError) console.error("[settings] could not remove old category photo:", rmError.message);
+  }
+  refresh();
+  return { ok: true };
 }
 
 // ------------------------------------------------------- logo + share image

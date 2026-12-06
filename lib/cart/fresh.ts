@@ -22,6 +22,7 @@ export type CartLine = {
   imageUrl: string | null;
   choices?: LineChoices | null;
   choiceLines?: string[];
+  tvaExempt?: boolean; // for the cart's TVA line (place_order decides)
 };
 
 export type CartChange =
@@ -79,6 +80,7 @@ export function freshenCart(
       quantity,
       maxQuantity: max,
       imageUrl: p.photos[0] ?? line.imageUrl,
+      tvaExempt: p.tvaExempt,
     });
   }
   return { lines: out, changes };
