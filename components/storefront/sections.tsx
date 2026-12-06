@@ -468,7 +468,7 @@ function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: Page
 
 // ------------------------------------------------------------------ 14 + 15
 /** Call / (Directions) / WhatsApp buttons. Directions only where asked (Menu, Contact page). */
-export function ContactButtons({ shop, theme, directions = false }: { shop: StoreShop; theme: ThemeId; directions?: boolean }) {
+export function ContactButtons({ shop, theme, directions = false, extra = null }: { shop: StoreShop; theme: ThemeId; directions?: boolean; extra?: React.ReactNode }) {
   const skin = SKINS[theme];
   const callTo = shop.callNumber ?? shop.whatsappNumber;
   const wa = shop.whatsappNumber?.replace(/\D/g, "");
@@ -477,7 +477,7 @@ export function ContactButtons({ shop, theme, directions = false }: { shop: Stor
     directions && shop.mapsUrl && { href: shop.mapsUrl, label: t.shop.contactPage.directions, ext: true },
     wa && { href: `https://wa.me/${wa}`, label: t.shop.whatsapp, ext: true },
   ].filter(Boolean) as { href: string; label: string; ext: boolean }[];
-  if (links.length === 0) return null;
+  if (links.length === 0 && !extra) return null;
   return (
     <ul className="flex flex-wrap gap-2">
       {links.map((l, i) => (
@@ -487,6 +487,7 @@ export function ContactButtons({ shop, theme, directions = false }: { shop: Stor
           </a>
         </li>
       ))}
+      {extra && <li>{extra}</li>}
     </ul>
   );
 }

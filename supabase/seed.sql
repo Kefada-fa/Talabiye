@@ -448,7 +448,7 @@ begin
   update public.shop_restaurant_settings
      set restaurant_on = true, addons_on = true, badges_on = true, upsells_on = true, deals_on = true,
          hours_ordering_on = true, closed_mode = 'later', later_on = true, slot_minutes = 30, slot_max_orders = 3,
-         prep_min = 15, prep_max = 25, dine_in_on = true, kitchen_sound_on = true,
+         prep_min = 15, prep_max = 25, dine_in_on = true, kitchen_sound_on = true, book_button_on = true,
          cart_upsell = array[v_fries, v_cola, v_lemon, v_kunafa]
    where shop_id = v_shop;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { hasOpenHours } from "@/lib/restaurant/book-table";
 import Link from "next/link";
 import { useState } from "react";
 import { fill, t } from "@/lib/i18n";
@@ -73,6 +74,7 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
   const [presetDone, setPresetDone] = useState(false);
   const items = data.products.filter((p) => p.kind === "item");
   const nameOf = (id: string) => data.products.find((p) => p.id === id)?.name ?? "—";
+  const bookReady = data.shop.whatsapp && hasOpenHours(data.shop.hours);
 
   const errorsFor = (f: RestaurantForm) => {
     const p = restaurantProblems(f);
@@ -283,6 +285,15 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
 
         <Group title={r.groups.kitchen}>
           <Toggle label={sw.kitchenSound} hint={sw.kitchenSoundHint} checked={v.kitchenSoundOn} onChange={(x) => sec.update("kitchenSoundOn", x)} />
+        </Group>
+
+        <Group title={r.groups.book}>
+          {/* Greyed until the shop has a WhatsApp number and opening hours (turning it off always works). */}
+          <fieldset disabled={!bookReady && !v.bookButtonOn} className="flex flex-col gap-2 disabled:opacity-60">
+            <Toggle label={sw.bookButton} hint={sw.bookButtonHint} checked={v.bookButtonOn} onChange={(x) => sec.update("bookButtonOn", x)} />
+          </fieldset>
+          {!data.shop.whatsapp && <p className="text-sm font-medium text-bo-attention-text">{sw.bookNeedsWhatsapp}</p>}
+          {!hasOpenHours(data.shop.hours) && <p className="text-sm font-medium text-bo-attention-text">{sw.bookNeedsHours}</p>}
         </Group>
       </TabPanel>
 

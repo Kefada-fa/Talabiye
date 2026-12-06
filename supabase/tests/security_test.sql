@@ -3842,7 +3842,26 @@ insert into sec_results (who, test, result) values
 ('staff', 'staff can''t turn on dine-in without a QR',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$update public.shop_restaurant_settings set dine_in_no_qr = true where shop_id = pg_temp.demo_id() returning 1$q$, 'empty',
-    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$));
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+-- "Book a table" button (owner switch; nothing about bookings is stored)
+('owner', 'owner turns on the "Book a table" button (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_restaurant_settings set book_button_on = true where shop_id = pg_temp.demo_id() returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff can''t turn on the "Book a table" button',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shop_restaurant_settings set book_button_on = true where shop_id = pg_temp.demo_id() returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('cross-shop', 'another shop''s owner can''t turn on our "Book a table" button',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shop_restaurant_settings set book_button_on = true where shop_id = (select id from public.shops where slug = 'other-test-shop') returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('anon', 'the public can''t change the "Book a table" button',
+  pg_temp.sec_check('anon', null,
+    $q$update public.shop_restaurant_settings set book_button_on = true where shop_id = pg_temp.demo_id() returning 1$q$, 'error', 'permission denied')),
+('anon', 'the public can read the "Book a table" switch of an active shop (control)',
+  pg_temp.sec_check('anon', null,
+    $q$select book_button_on from public.shop_restaurant_settings where shop_id = pg_temp.demo_id()$q$, 'rows'));
 
 -- =====================================================================
 -- F5. RESTAURANT PLUS PART A: TVA, "Available for", category photos

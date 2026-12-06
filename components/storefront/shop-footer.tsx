@@ -76,7 +76,9 @@ export function ShopFooter({
   sectionId,
   currency,
   table = false,
+  book = null,
 }: {
+  book?: React.ReactNode; // "Book a table" (restaurant shops with the switch on)
   table?: boolean; // table mode: how to pay at the table instead of delivery areas
   currency: Currency;
   shop: StoreShop;
@@ -120,6 +122,7 @@ export function ShopFooter({
             </a>
           )}
           {delivery && <p className="text-sm text-sf-muted">{delivery}</p>}
+          {book}
           <SocialIcons shop={shop} name={name} />
           <FooterLanguages cookiePath={shopCookiePath(shop.base)} languages={shop.languages} current={reader.lang} />
           {shop.lbpRate ? <CurrencySwitch cookiePath={shopCookiePath(shop.base)} current={currency} /> : null}

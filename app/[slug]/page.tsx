@@ -15,6 +15,8 @@ import { ratings, shopDescription, shopText, storeStatusContext, txt } from "@/l
 import { AllItems } from "@/components/storefront/all-items";
 import { SectionTitle, WaveDivider, type CardData } from "@/components/storefront/kit";
 import { ContactButtons, RenderSection, type PageCtx } from "@/components/storefront/sections";
+import { BookTable } from "@/components/storefront/book-table";
+import { showBookButton } from "@/lib/restaurant/book-table";
 import { SectionHighlighter } from "@/components/storefront/section-highlighter";
 import { shopUrl } from "@/lib/storefront/shop-url";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
@@ -200,7 +202,16 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
         {/* Menu: Call / Directions / WhatsApp right at the top. */}
         {theme === "menu" && (
           <div className="mx-auto w-full max-w-[1200px] px-4">
-            <ContactButtons shop={shop} theme={theme} directions />
+            <ContactButtons
+              shop={shop}
+              theme={theme}
+              directions
+              extra={
+                showBookButton(menu?.settings, shop, !!table) ? (
+                  <BookTable shopName={name} whatsapp={shop.whatsappNumber!} hours={shop.hours!} link={shopUrl(shop.slug)} className={skin.ghost} />
+                ) : null
+              }
+            />
           </div>
         )}
 

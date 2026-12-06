@@ -41,6 +41,8 @@ export type RestaurantSettings = {
   tableHoldMinutes: number; // unconfirmed first rounds are cancelled after (5–60)
   servicePct: number; // service charge 0–25 %
   tableOrderingPaused: boolean; // "Pause table ordering" (a quick control, not part of the form)
+  /** "Book a table" button on the shop page (a WhatsApp message; nothing saved). */
+  bookButtonOn: boolean;
 };
 
 export const TABLE_LIMITS = { roundsMax: [1, 20], idleHours: [1, 12], holdMinutes: [5, 60], servicePct: [0, 25] } as const;
@@ -70,13 +72,14 @@ export const DEFAULT_RESTAURANT: RestaurantSettings = {
   tableHoldMinutes: 15,
   servicePct: 0,
   tableOrderingPaused: false,
+  bookButtonOn: false,
 };
 
 /** The columns, for selects. */
 export const RESTAURANT_COLUMNS =
   "restaurant_on, addons_on, badges_on, upsells_on, deals_on, hours_ordering_on, closed_mode, later_on, slot_minutes, " +
   "slot_max_orders, prep_min, prep_max, busy_minutes, busy_until, dine_in_on, dine_in_no_qr, kitchen_sound_on, cart_upsell, " +
-  "table_ok_first, table_rounds_max, table_idle_hours, table_hold_minutes, service_pct, table_ordering_paused";
+  "table_ok_first, table_rounds_max, table_idle_hours, table_hold_minutes, service_pct, table_ordering_paused, book_button_on";
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
 
@@ -109,6 +112,7 @@ export function readRestaurantSettings(row: Record<string, unknown> | null | und
     tableHoldMinutes: num(row.table_hold_minutes) ?? 15,
     servicePct: num(row.service_pct) ?? 0,
     tableOrderingPaused: row.table_ordering_paused === true,
+    bookButtonOn: row.book_button_on === true,
   };
 }
 
@@ -162,6 +166,7 @@ export function restaurantRow(f: RestaurantForm): Record<string, unknown> {
     table_idle_hours: f.tableIdleHours,
     table_hold_minutes: f.tableHoldMinutes,
     service_pct: f.servicePct,
+    book_button_on: f.bookButtonOn,
   };
 }
 

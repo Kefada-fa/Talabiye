@@ -38,7 +38,7 @@ export type MenuProduct = {
 };
 export type DealStepRow = { name: Localized; items: { productId: string; upgrade: number; cost: number | null }[] };
 
-export type RestaurantShop = { hours: Hours | null; acceptingOrders: boolean; pausedAt: string | null; shopType: ShopTypeId; dayMaxAhead: number };
+export type RestaurantShop = { hours: Hours | null; acceptingOrders: boolean; pausedAt: string | null; shopType: ShopTypeId; dayMaxAhead: number; whatsapp: boolean };
 
 export type RestaurantData = {
   settings: RestaurantSettings;
@@ -59,7 +59,7 @@ export async function getRestaurantSettings(shopId: string): Promise<{ settings:
   const supabase = await createClient();
   const [{ data: row }, { data: shop }] = await Promise.all([
     supabase.from("shop_restaurant_settings").select(RESTAURANT_COLUMNS).eq("shop_id", shopId).maybeSingle(),
-    supabase.from("shops").select("hours, accepting_orders, orders_paused_at, shop_type, day_max_ahead").eq("id", shopId).maybeSingle(),
+    supabase.from("shops").select("hours, accepting_orders, orders_paused_at, shop_type, day_max_ahead, whatsapp_number").eq("id", shopId).maybeSingle(),
   ]);
   const s = (shop ?? {}) as Record<string, unknown>;
   return {
@@ -70,6 +70,7 @@ export async function getRestaurantSettings(shopId: string): Promise<{ settings:
       pausedAt: typeof s.orders_paused_at === "string" ? s.orders_paused_at : null,
       shopType: isShopType(s.shop_type) ? s.shop_type : "other",
       dayMaxAhead: Number(s.day_max_ahead ?? 7),
+      whatsapp: typeof s.whatsapp_number === "string" && s.whatsapp_number.trim() !== "",
     },
   };
 }

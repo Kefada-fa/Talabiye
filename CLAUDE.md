@@ -581,6 +581,17 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
       message (`TableTypeGuard`).
   - **Palette token `positive`** (+ worked-out `onPositive`, checked like
     the others): Open chip, Vegetarian / Vegan badges.
+- **Book a table (WhatsApp, migration 20261212100000):** owner switch
+  `shop_restaurant_settings.book_button_on` (Settings → Restaurant → Dine-in &
+  kitchen; greyed until a WhatsApp number + opening hours exist). Shown by
+  `showBookButton()` (`lib/restaurant/book-table.ts`): Restaurant mode + switch +
+  WhatsApp + hours, never in table mode; Pause / Busy don't hide it. Button in
+  the Menu contact row + the footer → `BookTable` sheet
+  (`components/storefront/book-table.tsx`): people 1–20 ("Bigger group?" = plain
+  wa.me), Today / Tomorrow / 30-day calendar, times every 30 min inside opening
+  hours (Asia/Beirut, today from now + 30 min, last 1 h before closing), first
+  name, note → wa.me message (`bookingMessage`, texts `t.book`, ends "(via
+  <shop link>)"). Nothing is saved. Part C (reservations with a board) is parked.
 - **Language switcher:** `components/storefront/language-switcher.tsx` —
   round globe button + code (EN / ع / FR) with a menu, on every shop page
   (header: logo + name | language · share · cart) plus a small one in the

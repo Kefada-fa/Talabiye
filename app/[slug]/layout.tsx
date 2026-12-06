@@ -17,11 +17,13 @@ import { suggestionItems } from "@/lib/restaurant/dish-view";
 function requestNow(): number {
   return Date.now();
 }
-import { shopDescription } from "@/lib/storefront/view";
+import { shopDescription, shopText } from "@/lib/storefront/view";
 import { closedMessage } from "@/lib/storefront/ordering";
 import { readSections, type Section } from "@/lib/storefront/section-types";
 import { SKINS } from "@/lib/storefront/skins";
-import { shopHref } from "@/lib/storefront/shop-url";
+import { shopHref, shopUrl } from "@/lib/storefront/shop-url";
+import { BookTable } from "@/components/storefront/book-table";
+import { showBookButton } from "@/lib/restaurant/book-table";
 import { getTableMode } from "@/lib/restaurant/table-session";
 import { TableBillBar, TableNotice } from "@/components/storefront/table/table-ui";
 import { TableTypeGuard } from "@/components/storefront/order-type-guard";
@@ -106,7 +108,19 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
           </p>
         </>
       )}
-      <ShopFooter shop={shop} reader={reader} currency={view.currency} areas={areas} links={footer?.content.links ?? []} sectionId={footer?.id} table={!!table} />
+      <ShopFooter shop={shop} reader={reader} currency={view.currency} areas={areas} links={footer?.content.links ?? []} sectionId={footer?.id} table={!!table}
+        book={
+          showBookButton(menu?.settings, shop, !!table) ? (
+            <BookTable
+              shopName={shopText(shop, "name", reader)}
+              whatsapp={shop.whatsappNumber!}
+              hours={shop.hours!}
+              link={shopUrl(shop.slug)}
+              className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-sf-accent-text underline underline-offset-4"
+            />
+          ) : null
+        }
+      />
       {shop.whatsappFloatOn && shop.whatsappNumber && <FloatingWhatsApp number={shop.whatsappNumber} />}
       <CartDrawer
         slug={shop.slug}

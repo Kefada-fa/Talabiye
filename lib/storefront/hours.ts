@@ -144,6 +144,12 @@ export function hourRanges(hours: Hours | null, now: number, from: number, count
   return out.sort((x, y) => x.starts - y.starts);
 }
 
+/** Noon of the Lebanon day today + `add` (a safe moment to name that day). */
+export function beirutNoon(now: number, add = 0): number {
+  const t = beirutDate(now, add);
+  return beirutMoment(t.y, t.m, t.d, 12 * 60);
+}
+
 /** The next midnight in Lebanon after a moment. */
 export function nextBeirutMidnight(now: number): number {
   const t = beirutDate(now, 1);

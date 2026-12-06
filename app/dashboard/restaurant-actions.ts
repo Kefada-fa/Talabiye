@@ -10,6 +10,8 @@ import {
   addonGroupPayload, addonGroupProblems, dealProblems, isDishBadge, type AddonGroupForm, type DealStepForm,
 } from "@/lib/restaurant/menu";
 import { ORDER_TYPES } from "@/lib/restaurant/order-type";
+import { hasOpenHours } from "@/lib/restaurant/book-table";
+import { getRestaurantSettings } from "@/lib/restaurant/data";
 import { BUSY_MINUTES, readRestaurantSettings, restaurantProblems, restaurantRow, SLOT_MINUTES, type RestaurantForm } from "@/lib/restaurant/settings";
 
 /*
@@ -89,10 +91,16 @@ export async function saveRestaurantSettingsAction(input: unknown): Promise<Rest
     tableIdleHours: Number(i.tableIdleHours),
     tableHoldMinutes: Number(i.tableHoldMinutes),
     servicePct: Number(String(i.servicePct ?? "").replace(",", ".")),
+    bookButtonOn: bool(i.bookButtonOn),
   };
   const problems = restaurantProblems(form);
   const first = Object.values(problems)[0];
   if (first) return fail(r.errors[first]);
+  // "Book a table" sends a WhatsApp message inside opening hours: both must exist first.
+  if (form.bookButtonOn) {
+    const { shop } = await getRestaurantSettings(m.shopId);
+    if (!shop.whatsapp || !hasOpenHours(shop.hours)) return fail(r.errors.bookNeeds);
+  }
   const { data, error } = await m.supabase.from("shop_restaurant_settings").update(restaurantRow(form)).eq("shop_id", m.shopId).select("shop_id");
   if (error) return dbError(error);
   if (!data?.length) return fail(t.backoffice.settings.errors.notOwner);

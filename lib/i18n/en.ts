@@ -355,6 +355,38 @@ export const en = {
   },
 
   // Ordering at the table (a table's QR link → table mode, 10b+ Part B).
+  // "Book a table" (restaurant shops): a WhatsApp message to the shop, nothing saved.
+  book: {
+    button: "Book a table",
+    title: "Book a table",
+    close: "Close",
+    people: "People",
+    peopleValue: { one: "{n} person", other: "{n} people" },
+    fewer: "Fewer people",
+    more: "More people",
+    bigger: "Bigger group? Message us",
+    day: "Day",
+    today: "Today",
+    tomorrow: "Tomorrow",
+    pickDate: "Pick a date",
+    closedDay: "Closed",
+    noTimes: "No times left this day. Please pick another day.",
+    time: "Time",
+    name: "First name",
+    note: "Note (optional)",
+    notePlaceholder: "e.g. birthday, high chair, terrace",
+    send: "Send on WhatsApp",
+    sendHint: "The restaurant confirms on WhatsApp.",
+    missing: "Please choose a day, a time and type your first name.",
+    // The message the customer sends (in their language).
+    message: {
+      message: "Hello {shop}, I'd like to book a table for {people} on {date} at {time}.",
+      name: "Name: {name}",
+      note: "Note: {note}",
+      via: "(via {link})",
+    },
+  },
+
   table: {
     badge: "Dine-in",
     title: "Table {table}",
@@ -734,6 +766,7 @@ export const en = {
         kitchen: "Kitchen",
         marketing: "Trust & marketing",
         dineInKitchen: "Dine-in & kitchen",
+        book: "Book a table",
         tabsLabel: "Restaurant settings",
       },
       sw: {
@@ -769,6 +802,10 @@ export const en = {
         dineInNoQrHint: "Off (recommended): dine-in only from a table's QR code (coming soon). On: customers can choose Dine-in on your normal shop page and type their table number.",
         kitchenSound: "New-order sound on the kitchen screen",
         kitchenSoundHint: "Plays a beep on the kitchen screen when a new order comes in.",
+        bookButton: "Book a table button",
+        bookButtonHint: "Shows “Book a table” on your shop page and in the footer. Customers choose people, day and time, then send you the request on WhatsApp — you confirm there. Nothing is saved; “Pause orders” and Busy don't hide it.",
+        bookNeedsWhatsapp: "Add your WhatsApp number in Settings → Shop profile first.",
+        bookNeedsHours: "Add your opening hours in Settings → Shop info first.",
         cartUpsell: "Complete your meal (cart)",
         cartUpsellHint: "Up to 6 items suggested in the cart. Hidden, deleted or sold-out items are skipped.",
         cartUpsellAdd: "Add an item…",
@@ -795,6 +832,7 @@ export const en = {
         slotMax: "Max orders per slot: a whole number from 1 to 500, or empty.",
         upsellMax: "Up to 6 items.",
         tableRules: "Table ordering: rounds 1–20, session 1–12 hours, cancel after 5–60 minutes, service 0–25 %.",
+        bookNeeds: "“Book a table” needs your WhatsApp number (Settings → Shop profile) and opening hours (Settings → Shop info) first.",
         generic: "Something went wrong. Please try again.",
       },
       // Add-on groups page
