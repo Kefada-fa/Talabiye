@@ -411,8 +411,10 @@ const badgeCell = (n: number) => (badgeColumns(n, false) === 3 ? "flex-col text-
 function TrustBadges({ s, ctx }: { s: Section<"trust_badges">; ctx: PageCtx }) {
   const skin = SKINS[ctx.theme];
   const everywhere = deliversEverywhere(ctx.shop, ctx.areas);
-  const badges = s.content.badges.filter((b) => (b !== "all_governorates" || (everywhere && !ctx.table)) && (b !== "gift_wrap" || ctx.shop.giftWrapOn));
+  // Table mode: no delivery promises (cash on delivery / all governorates); paying at the table is said in the footer.
+  const badges = s.content.badges.filter((b) => (b !== "all_governorates" || (everywhere && !ctx.table)) && (b !== "cod" || !ctx.table) && (b !== "gift_wrap" || ctx.shop.giftWrapOn));
   const own = s.content.custom.map((x) => txt(x, ctx.reader)).filter(Boolean);
+  if (badges.length + own.length === 0) return null;
   return (
     <Wrap>
       <ul className={`grid gap-3 ${badgeGrid(badges.length + own.length)}`}>
@@ -423,7 +425,7 @@ function TrustBadges({ s, ctx }: { s: Section<"trust_badges">; ctx: PageCtx }) {
                 <path d={BADGE_ICON[b]} />
               </svg>
             </span>
-            <span className="text-sm font-semibold leading-tight">{ctx.table && b === "cod" ? t.payment.dine_in.cod : t.shop.badges[b]}</span>
+            <span className="text-sm font-semibold leading-tight">{t.shop.badges[b]}</span>
           </li>
         ))}
         {own.map((x, i) => (

@@ -153,8 +153,8 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
     offered: offeredTypes(shop, menu),
   });
   const ctx: PageCtx = { shop, theme, reader, products, bestIds, reviews, areas, card, table: !!table };
-  // Table mode: how to pay at the table, never delivery fees / minimums.
-  const delivery = table ? t.payment.dine_in.cod : deliverySummary(shop, areas);
+  // Table mode: no delivery fees / minimums (how to pay at the table is in the footer, once).
+  const delivery = table ? null : deliverySummary(shop, areas);
   const name = shopText(shop, "name", reader);
 
   // Menu theme + Restaurant mode: the info card under the hero, and the dish list.

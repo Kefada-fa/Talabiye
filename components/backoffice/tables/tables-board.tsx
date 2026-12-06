@@ -185,7 +185,7 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
                       {bill ? (
                         <>
                           <span className="text-lg font-bold tabular-nums">{formatPrice(bill.total)}</span>
-                          <span className="text-xs">{fill(tt.tileInfo, { rounds: plural(live.length, tt.rounds), min: minutes(bill.openedAt, now) })}</span>
+                          <span className="text-xs" suppressHydrationWarning>{fill(tt.tileInfo, { rounds: plural(live.length, tt.rounds), min: minutes(bill.openedAt, now) })}</span>
                         </>
                       ) : (
                         <span className="text-xs">{tb.seats ? plural(tb.seats, tt.seats) : ""}{tb.zone ? ` · ${tb.zone}` : ""}</span>
