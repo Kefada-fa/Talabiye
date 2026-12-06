@@ -276,9 +276,15 @@ function OrderCard({
           </button>
         </div>
       )}
-      <a href={`/dashboard/kitchen/ticket/${o.id}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
-        {k.print}
-      </a>
+      <div className="flex flex-wrap gap-x-4">
+        <a href={`/dashboard/kitchen/ticket/${o.id}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+          {k.print}
+        </a>
+        {/* The customer's copy with prices (goes with the delivery / to the table). */}
+        <a href={`/dashboard/kitchen/receipt/${o.id}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+          {k.printReceipt}
+        </a>
+      </div>
     </article>
   );
 }

@@ -80,6 +80,19 @@ async function ItemLoader({
   const showMenu = !!menu && menuOn;
   const showDeal = !!menu && (rs.dealsOn || menu.kind === "deal");
   const tab = typeof sp.tab === "string" ? sp.tab : undefined;
+  // "Available for" + TVA exempt: on the Menu / Meal deal tab when there is
+  // one (restaurants), otherwise on the Item tab (every other shop type).
+  const hasMenuTab = !!menu && (showMenu || showDeal);
+  const saleRules = (
+    <ItemSaleRules
+      productId={item.id}
+      initialTypes={readOrderTypes(sale?.order_types)}
+      initialExempt={sale?.tva_exempt === true}
+      offered={shopOrderTypes({ deliveryOn: true, pickupOn: true }, rs.restaurantOn && rs.dineInOn)}
+      tvaOn={sale?.shops?.tva_on === true}
+      isOwner={isOwner}
+    />
+  );
 
   const tabs = [
     {
@@ -105,14 +118,7 @@ async function ItemLoader({
             initial={readSizeGuide((guideRow.data as { size_guide?: unknown } | null)?.size_guide)}
             options={item.types.map((x) => x.name).filter(Boolean)}
           />
-          <ItemSaleRules
-            productId={item.id}
-            initialTypes={readOrderTypes(sale?.order_types)}
-            initialExempt={sale?.tva_exempt === true}
-            offered={shopOrderTypes({ deliveryOn: true, pickupOn: true }, rs.restaurantOn && rs.dineInOn)}
-            tvaOn={sale?.shops?.tva_on === true}
-            isOwner={isOwner}
-          />
+          {!hasMenuTab && saleRules}
         </>
       ),
     },
@@ -133,6 +139,7 @@ async function ItemLoader({
                 {menu.kind !== "deal" && showDeal && (
                   <DealCard productId={item.id} initial={rest.deals[item.id] ?? []} isDeal={false} hasOptions={item.types.length > 0} products={products} isOwner={isOwner} />
                 )}
+                {saleRules}
               </>
             ),
           },

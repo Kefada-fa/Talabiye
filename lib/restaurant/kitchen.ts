@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { t } from "@/lib/i18n";
+import { fill, t } from "@/lib/i18n";
 import { paymentText } from "@/lib/checkout/payment";
 
 /**
@@ -121,4 +121,64 @@ export async function getKitchenOrder(orderId: string): Promise<(KitchenOrder & 
   if (!data) return null;
   const row = data as unknown as Record<string, unknown>;
   return { ...readKitchenOrder(row), shopId: String(row.shop_id) };
+}
+
+// ---------------------------------------------------------------------
+// The CUSTOMER's receipt (80 mm, with prices): goes with the delivery /
+// pickup bag, or to the table. Member's own session (RLS); order lines
+// read with an explicit column list (never cost / extras_cost).
+// ---------------------------------------------------------------------
+export type ReceiptOrder = KitchenOrder & {
+  shop: { name: string; address: string | null; phone: string | null; lbpRate: number | null };
+  priced: { name: string; option: string | null; quantity: number; extras: string[]; total: number }[];
+  subtotal: number;
+  deliveryFee: number;
+  extraFees: { label: string; amount: number }[];
+  total: number;
+  tva: { rate: number; included: boolean; amount: number; number: string | null } | null;
+};
+
+export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("orders")
+    .select(
+      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, ` +
+        "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, created_at), " +
+        "shops (name, address_text, call_number, whatsapp_number, lbp_on, lbp_rate, default_language)",
+    )
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!data) return null;
+  const o = data as unknown as Record<string, unknown>;
+  const shop = (o.shops ?? {}) as Record<string, unknown>;
+  const address = shop.address_text as Record<string, string> | null;
+  const lines = ((o.receipt_lines ?? []) as Record<string, unknown>[]).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  return {
+    ...readKitchenOrder(o),
+    shop: {
+      name: String(shop.name ?? ""),
+      address: address ? (address[String(shop.default_language ?? "en")] || address.en || null) : null,
+      phone: (shop.call_number as string | null) || (shop.whatsapp_number as string | null) || null,
+      lbpRate: shop.lbp_on && shop.lbp_rate ? Number(shop.lbp_rate) : null,
+    },
+    priced: lines.map((l) => {
+      const k = readLine(l);
+      return {
+        name: k.name,
+        option: k.option,
+        quantity: k.quantity,
+        extras: [...k.deal.map((d) => `${d.step}: ${d.item}`), ...k.addons, ...k.removals.map((r) => fill(t.backoffice.restaurant.kitchen.no, { name: r }))],
+        total: Math.round(Number(l.unit_price ?? 0) * k.quantity * 100) / 100,
+      };
+    }),
+    subtotal: Number(o.subtotal ?? 0),
+    deliveryFee: Number(o.delivery_fee ?? 0),
+    extraFees: ((o.extra_fees ?? []) as { label: string; amount: number | string }[]).map((x) => ({ label: x.label, amount: Number(x.amount) })),
+    total: Number(o.total ?? 0),
+    tva:
+      o.tva_rate !== null && o.tva_rate !== undefined
+        ? { rate: Number(o.tva_rate), included: o.tva_included !== false, amount: Number(o.tva_amount ?? 0), number: (o.tva_number as string | null) ?? null }
+        : null,
+  };
 }
