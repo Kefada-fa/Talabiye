@@ -12,15 +12,17 @@ import { fill, t } from "../i18n";
 import { availWhen, GOES_WITH_MAX, type AvailHours } from "./menu";
 import type { DealItemInfo } from "@/components/storefront/dish-choices";
 import type { GoesWithItem } from "@/components/storefront/goes-with";
+import type { OrderType } from "./order-type";
 import type { DishData } from "@/components/storefront/product-view";
 
 /** Suggestions that can be shown now (not hidden / sold out), in the saved order. */
-export function suggestionItems(ids: string[], all: StoreProduct[], menu: StoreMenu | null, reader: Reader, now: number, maxPieces: number, max = GOES_WITH_MAX): GoesWithItem[] {
+export function suggestionItems(ids: string[], all: StoreProduct[], menu: StoreMenu | null, reader: Reader, now: number, maxPieces: number, max = GOES_WITH_MAX, type: OrderType | null = null): GoesWithItem[] {
   const byId = new Map(all.map((p) => [p.id, p]));
   const out: GoesWithItem[] = [];
   for (const id of new Set(ids)) {
     const p = byId.get(id);
     if (!p || p.kind !== "item" || dishState(p, menu, all, now) !== "ok") continue;
+    if (type && !p.orderTypes.includes(type)) continue; // table mode: dine-in items only
     const plain = p.optionTypes.length === 0 && !groupsFor(p.id, menu).some((g) => g.required);
     out.push({
       id: p.id,
@@ -38,7 +40,7 @@ export function suggestionItems(ids: string[], all: StoreProduct[], menu: StoreM
 }
 
 /** The item page's restaurant data (null for shops without restaurant features). */
-export function dishData(product: StoreProduct, all: StoreProduct[], menu: StoreMenu | null, reader: Reader, now: number, maxPieces: number): DishData | null {
+export function dishData(product: StoreProduct, all: StoreProduct[], menu: StoreMenu | null, reader: Reader, now: number, maxPieces: number, type: OrderType | null = null): DishData | null {
   if (!menu) return null;
   const byId = new Map(all.map((p) => [p.id, p]));
   const steps = product.kind === "deal" && menu.settings.dealsOn ? (menu.deals[product.id] ?? []) : [];
@@ -54,7 +56,7 @@ export function dishData(product: StoreProduct, all: StoreProduct[], menu: Store
     groups: groupsFor(product.id, menu),
     steps,
     dealItems,
-    goesWith: menu.settings.upsellsOn ? suggestionItems(product.goesWith, all, menu, reader, now, maxPieces) : [],
+    goesWith: menu.settings.upsellsOn ? suggestionItems(product.goesWith, all, menu, reader, now, maxPieces, GOES_WITH_MAX, type) : [],
     badges: menu.settings.badgesOn,
     now,
   };

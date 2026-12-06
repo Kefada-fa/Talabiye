@@ -24,6 +24,7 @@ import { SKINS } from "@/lib/storefront/skins";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { getTableMode } from "@/lib/restaurant/table-session";
 import { TableBillBar, TableNotice } from "@/components/storefront/table/table-ui";
+import { TableTypeGuard } from "@/components/storefront/order-type-guard";
 
 /** Every shop page (About, Contact, items…) describes the shop the same way: the tagline by default. */
 export async function generateMetadata({ params }: LayoutProps<"/[slug]">): Promise<Metadata> {
@@ -68,7 +69,7 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
   const restaurant = !!menu?.settings.restaurantOn;
   const upsell =
     menu && restaurant && menu.settings.upsellsOn && menu.settings.cartUpsell.length > 0
-      ? suggestionItems(menu.settings.cartUpsell, await getProducts(shop.id), menu, reader, requestNow(), shop.maxPieces)
+      ? suggestionItems(menu.settings.cartUpsell, await getProducts(shop.id), menu, reader, requestNow(), shop.maxPieces, undefined, table ? "dine_in" : null)
       : [];
   // The owner's own footer links (Page sections → Footer links), if shown.
   const footer = readSections(shop.sections, themeOf(theme).defaultSections).find(
@@ -99,12 +100,13 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
       {table && (
         <>
           <TableBillBar slug={shop.slug} base={shop.base} table={table} />
+          <TableTypeGuard slug={shop.slug} />
           <p className="py-4 text-center">
             <a href={shopHref(shop.base, "/table/leave")} className="text-sm text-sf-muted underline underline-offset-4">{t.table.leave}</a>
           </p>
         </>
       )}
-      <ShopFooter shop={shop} reader={reader} currency={view.currency} areas={areas} links={footer?.content.links ?? []} sectionId={footer?.id} />
+      <ShopFooter shop={shop} reader={reader} currency={view.currency} areas={areas} links={footer?.content.links ?? []} sectionId={footer?.id} table={!!table} />
       {shop.whatsappFloatOn && shop.whatsappNumber && <FloatingWhatsApp number={shop.whatsappNumber} />}
       <CartDrawer
         slug={shop.slug}

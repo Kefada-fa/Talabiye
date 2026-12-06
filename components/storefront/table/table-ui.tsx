@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatPrice } from "@/lib/format";
-import { fill, t } from "@/lib/i18n";
+import { fill, t, plural } from "@/lib/i18n";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { liveRounds, type BillLine, type TableBillView } from "@/lib/restaurant/table-bill";
 import { tableBillAction, tableCallAction } from "@/app/[slug]/table/actions";
@@ -21,7 +21,7 @@ export const refreshTable = () => {
   }
 };
 
-export const roundsText = (n: number) => (n === 1 ? tb.roundsOne : fill(tb.roundsMany, { n }));
+export const roundsText = (n: number) => plural(n, tb.rounds);
 
 /** "Burger" → ["Bread: Brioche", "Cheese", "No onions", "Note: well done"]. */
 export function lineExtras(l: BillLine): string[] {

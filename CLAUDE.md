@@ -570,8 +570,15 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
       Staff adds go through place_order with `app.staff_round` set by
       `private.staff_add` (never from the browser). Check page
       `/dashboard/tables/check/<bill>`.
-    - Note: held/unconfirmed table rounds count in the invoices badge until
-      accepted.
+    - Held rounds also expire IN THE BACKGROUND: pg_cron job
+      `expire-held-table-rounds` (every minute, `private.expire_all_held_rounds`,
+      migration 20261211100000; skipped with a notice where pg_cron is missing)
+      + on every invoices-badge refresh. Until then they count in the badge.
+    - Table mode everywhere: cart page = "This round" / "Send this round" (no
+      delivery, no minimum), footer + trust badge "cod" + the line under the
+      menu = the dine-in payment text, suggestions only items "Available for"
+      Dine-in, entering table mode drops other cart lines with the order-type
+      message (`TableTypeGuard`).
   - **Palette token `positive`** (+ worked-out `onPositive`, checked like
     the others): Open chip, Vegetarian / Vegan badges.
 - **Language switcher:** `components/storefront/language-switcher.tsx` —
@@ -588,6 +595,9 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   `/[slug]/review/[token]`, `/[slug]/about|contact|policy`, `/[slug]/items`,
   `/[slug]/links`, `/[slug]/try/…`
   (on the subdomain: the same paths without `/[slug]`).
+- **Counts use plural forms:** `plural(n, { one, other })` (`lib/i18n`,
+  Intl.PluralRules — Arabic/French get their own forms later).
+- **Spam trap field:** always `<Honeypot />` (`components/storefront/honeypot.tsx`).
 - **All UI text lives in `lib/i18n/en.ts`** (use `t` and `fill()` from
   `@/lib/i18n`). Arabic (RTL) / French later = new dictionaries with the
   same keys. Never hard-code UI text in components.

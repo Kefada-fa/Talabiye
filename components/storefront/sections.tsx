@@ -30,6 +30,8 @@ export type PageCtx = {
   reviews: StoreReview[];
   areas: DeliveryArea[];
   card: (p: StoreProduct) => CardData;
+  /** Table mode (a table's QR link): dine-in words, no delivery promises. */
+  table?: boolean;
 };
 
 const Wrap = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
@@ -409,7 +411,7 @@ const badgeCell = (n: number) => (badgeColumns(n, false) === 3 ? "flex-col text-
 function TrustBadges({ s, ctx }: { s: Section<"trust_badges">; ctx: PageCtx }) {
   const skin = SKINS[ctx.theme];
   const everywhere = deliversEverywhere(ctx.shop, ctx.areas);
-  const badges = s.content.badges.filter((b) => (b !== "all_governorates" || everywhere) && (b !== "gift_wrap" || ctx.shop.giftWrapOn));
+  const badges = s.content.badges.filter((b) => (b !== "all_governorates" || (everywhere && !ctx.table)) && (b !== "gift_wrap" || ctx.shop.giftWrapOn));
   const own = s.content.custom.map((x) => txt(x, ctx.reader)).filter(Boolean);
   return (
     <Wrap>
@@ -421,7 +423,7 @@ function TrustBadges({ s, ctx }: { s: Section<"trust_badges">; ctx: PageCtx }) {
                 <path d={BADGE_ICON[b]} />
               </svg>
             </span>
-            <span className="text-sm font-semibold leading-tight">{t.shop.badges[b]}</span>
+            <span className="text-sm font-semibold leading-tight">{ctx.table && b === "cod" ? t.payment.dine_in.cod : t.shop.badges[b]}</span>
           </li>
         ))}
         {own.map((x, i) => (

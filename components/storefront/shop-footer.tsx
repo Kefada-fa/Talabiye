@@ -75,7 +75,9 @@ export function ShopFooter({
   links,
   sectionId,
   currency,
+  table = false,
 }: {
+  table?: boolean; // table mode: how to pay at the table instead of delivery areas
   currency: Currency;
   shop: StoreShop;
   reader: Reader;
@@ -85,7 +87,9 @@ export function ShopFooter({
 }) {
   const f = t.shop.footer;
   const name = shopText(shop, "name", reader);
-  const delivery = !shop.deliveryOn
+  const delivery = table
+    ? t.payment.dine_in.cod
+    : !shop.deliveryOn
     ? f.pickupOnly
     : deliversEverywhere(shop, areas)
       ? f.deliversAll

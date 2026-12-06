@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { orderTypesAction } from "@/app/[slug]/cart/actions";
 import { useCart } from "@/lib/cart/cart";
 import { fill, t } from "@/lib/i18n";
@@ -27,6 +27,29 @@ export function useOrderTypeGuard(slug: string) {
     [items, slug, replaceAll],
   );
   return { check, notice, clearNotice: () => setNotice(null) };
+}
+
+/**
+ * Table mode starts (a table's QR link): the cart keeps only what's
+ * "Available for" Dine-in, with the order-type message (not "no longer
+ * available"). Once per page load, after the cart is read.
+ */
+export function TableTypeGuard({ slug }: { slug: string }) {
+  const { hydrated } = useCart(slug);
+  const guard = useOrderTypeGuard(slug);
+  const done = useRef(false);
+  const check = guard.check;
+  useEffect(() => {
+    if (!hydrated || done.current) return;
+    done.current = true;
+    void check("dine_in");
+  }, [hydrated, check]);
+  if (!guard.notice) return null;
+  return (
+    <div className="fixed inset-x-0 top-2 z-40 mx-auto w-full max-w-md px-4">
+      <TypeNotice text={guard.notice} onClose={guard.clearNotice} />
+    </div>
+  );
 }
 
 export function TypeNotice({ text, onClose }: { text: string | null; onClose: () => void }) {

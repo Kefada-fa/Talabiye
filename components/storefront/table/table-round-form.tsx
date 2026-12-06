@@ -11,6 +11,7 @@ import { shopHref } from "@/lib/storefront/shop-url";
 import type { Lang } from "@/lib/i18n/owner-text";
 import { ChoiceLines } from "../choice-lines";
 import { refreshTable, useTableBill } from "./table-ui";
+import { Honeypot } from "../honeypot";
 
 const tb = t.table;
 const initial: RoundState = { error: null };
@@ -102,12 +103,7 @@ export function TableRoundForm({
       <input type="hidden" name="cart" value={cartPayload} />
       <input type="hidden" name="form_token" value={formToken} />
       <input type="hidden" name="language" value={language} />
-      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-        <label>
-          {t.checkout.honeypotLabel}
-          <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
-        </label>
-      </div>
+      <Honeypot />
 
       <section aria-label={tb.thisRound} className="flex flex-col gap-3 rounded-2xl border border-sf-border bg-sf-surface p-4">
         <ul className="flex flex-col divide-y divide-sf-border">

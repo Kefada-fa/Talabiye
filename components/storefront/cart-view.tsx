@@ -18,7 +18,7 @@ import { ChoiceLines } from "./choice-lines";
  * The cart page: items, quantities and subtotal. The delivery fee depends
  * on pickup/delivery and the address, so it's calculated at checkout.
  */
-export function CartView({ slug, shop }: { slug: string; shop: StoreShop }) {
+export function CartView({ slug, shop, table = false }: { slug: string; shop: StoreShop; table?: boolean }) {
   const { items, hydrated, subtotal, setQuantity, remove } = useCart(slug);
   const base = shop.base;
   const fresh = useFreshCart(slug, true); // current prices + stock when the page opens
@@ -42,7 +42,8 @@ export function CartView({ slug, shop }: { slug: string; shop: StoreShop }) {
     );
   }
 
-  const blocked = checkoutBlock(shop, subtotal);
+  const blocked = checkoutBlock(shop, subtotal, table ? null : shop.minOrder);
+  const next = table ? t.table.sendTitle : t.cart.checkout;
 
   return (
     <div className="flex flex-col gap-6">
@@ -87,14 +88,14 @@ export function CartView({ slug, shop }: { slug: string; shop: StoreShop }) {
         ))}
       </ul>
 
-      <OrderTotals subtotal={subtotal} deliveryFee={null} tva={cartTva(shop, items)} />
+      <OrderTotals subtotal={subtotal} deliveryFee={null} hideDelivery={table} tva={cartTva(shop, items)} />
       {shop.tva && !shop.tva.included && <p className="text-xs text-sf-muted">{t.tva.estimate}</p>}
 
       {blocked ? (
         <>
           <p role="status" className="sf-notice">{blocked}</p>
           <span aria-disabled="true" className="flex h-12 items-center justify-center rounded-full bg-sf-border text-base font-semibold text-sf-muted">
-            {t.cart.checkout}
+            {next}
           </span>
         </>
       ) : (
@@ -102,7 +103,7 @@ export function CartView({ slug, shop }: { slug: string; shop: StoreShop }) {
           href={shopHref(base, "/checkout")}
           className="flex h-12 items-center justify-center rounded-full bg-sf-accent text-base font-semibold text-sf-on-accent"
         >
-          {t.cart.checkout}
+          {next}
         </Link>
       )}
       <p className="text-center text-xs text-sf-muted">{t.cart.pricesNote}</p>

@@ -20,6 +20,7 @@ import type { DeliveryArea, StoreShop } from "@/lib/storefront/types";
 import { cartTva, OrderTotals } from "./cart-view";
 import { TypeNotice, useOrderTypeGuard } from "./order-type-guard";
 import { shopHref } from "@/lib/storefront/shop-url";
+import { Honeypot } from "./honeypot";
 
 const initialState: CheckoutState = { error: null };
 
@@ -204,12 +205,7 @@ export function CheckoutForm({
       <input type="hidden" name="language" value={language} />
 
       {/* Honeypot: hidden from people, tempting for bots. Must stay empty. */}
-      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-        <label>
-          {t.checkout.honeypotLabel}
-          <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
-        </label>
-      </div>
+      <Honeypot />
 
       {/* ---- Your details ---- */}
       <section className="flex flex-col gap-4">

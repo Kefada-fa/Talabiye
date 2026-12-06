@@ -4130,6 +4130,16 @@ insert into sec_results (who, test, result) values
          and (select status from public.table_bills where id = o.table_bill_id) = 'cancelled'$q$, 'rows',
     p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'));
       update public.orders set created_at = now() - interval '16 minutes' where id = pg_temp.last_demo_order()$q$)),
+('database', 'table: the every-minute job expires held rounds of every shop (no board open)',
+  pg_temp.sec_check(null, null,
+    $q$select private.expire_all_held_rounds();
+       select 1 from public.orders o where o.id = pg_temp.last_demo_order() and o.status = 'cancelled' and o.cancel_reason = 'Not confirmed in time'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'));
+      update public.orders set created_at = now() - interval '16 minutes' where id = pg_temp.last_demo_order()$q$)),
+('staff', 'table: members can''t run the background expiry job',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select private.expire_all_held_rounds()$q$, 'error', 'permission denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'owner')$q$)),
 ('database', 'table: a held round inside the hold minutes stays (control)',
   pg_temp.sec_check(null, null,
     $q$select private.expire_held_rounds(pg_temp.demo_id());

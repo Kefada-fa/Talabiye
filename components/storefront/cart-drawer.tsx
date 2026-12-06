@@ -235,7 +235,7 @@ export function CartDrawer({
                 <span className="tabular-nums">{tvaValue(tvaNow.amount, tvaNow.included)}</span>
               </div>
             )}
-            <p className="text-xs text-sf-muted">{d().deliveryNote}</p>
+            {!table && <p className="text-xs text-sf-muted">{d().deliveryNote}</p>}
             {canCheckout ? (
               <Link href={shopHref(base, "/checkout")} className={`${button} min-h-12 w-full text-base`}>{table ? t.table.reviewRound : d().checkout}</Link>
             ) : (

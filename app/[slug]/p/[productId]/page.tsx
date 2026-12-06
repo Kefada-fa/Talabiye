@@ -17,6 +17,7 @@ import { SaleEndsNotice } from "@/components/storefront/sale-ends";
 import { shopHref, shopUrl } from "@/lib/storefront/shop-url";
 import { formatPrice } from "@/lib/format";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { getTableMode } from "@/lib/restaurant/table-session";
 import { offeredTypes } from "@/lib/restaurant/order-type";
 import { cardDish, dishData } from "@/lib/restaurant/dish-view";
 import { visibleDishes } from "@/lib/restaurant/dish";
@@ -75,9 +76,9 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
   const { shop, theme, reader } = view;
   const product = await getProduct(shop.id, productId);
   if (!product) notFound();
-  const [all, reviews, guides, menu] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id), getCollectionGuides(shop.id), getStoreMenu(shop.id)]);
+  const [all, reviews, guides, menu, tableMode] = await Promise.all([getProducts(shop.id), getShopReviews(shop.id), getCollectionGuides(shop.id), getStoreMenu(shop.id), getTableMode(shop)]);
   const now = requestNow();
-  const dish = dishData(product, all, menu, reader, now, shop.maxPieces);
+  const dish = dishData(product, all, menu, reader, now, shop.maxPieces, tableMode?.state === "on" ? "dine_in" : null);
   // A meal deal that isn't complete (or deals are off) / an item outside its hidden hours: not shown.
   if (dish?.state === "hidden") notFound();
   // Size guide: the item's own, else its collection's — next to the option it names.

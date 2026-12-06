@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { formatPrice } from "@/lib/format";
-import { fill, t } from "@/lib/i18n";
+import { fill, t, plural } from "@/lib/i18n";
 import { tvaLabel, tvaValue } from "@/lib/checkout/tva";
 import { beep } from "@/components/backoffice/restaurant/kitchen-board";
 import {
@@ -51,7 +51,12 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
   const [offline, setOffline] = useState(false);
   const [started, setStarted] = useState(false);
   const [announce, setAnnounce] = useState("");
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.parse(initial.at));
+  useEffect(() => {
+    // After the first paint: the browser's clock (the server's would be stale; using it first avoids a hydration mismatch).
+    const id = window.setTimeout(() => setNow(Date.now()), 0);
+    return () => window.clearTimeout(id);
+  }, []);
   const [pending, startTransition] = useTransition();
   const audio = useRef<AudioContext | null>(null);
   const seen = useRef(alerts(initial));
@@ -180,10 +185,10 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
                       {bill ? (
                         <>
                           <span className="text-lg font-bold tabular-nums">{formatPrice(bill.total)}</span>
-                          <span className="text-xs">{fill(tt.tileInfo, { rounds: live.length, min: minutes(bill.openedAt, now) })}</span>
+                          <span className="text-xs">{fill(tt.tileInfo, { rounds: plural(live.length, tt.rounds), min: minutes(bill.openedAt, now) })}</span>
                         </>
                       ) : (
-                        <span className="text-xs">{tb.seats ? fill(tt.seats, { n: tb.seats }) : ""}{tb.zone ? ` · ${tb.zone}` : ""}</span>
+                        <span className="text-xs">{tb.seats ? plural(tb.seats, tt.seats) : ""}{tb.zone ? ` · ${tb.zone}` : ""}</span>
                       )}
                     </button>
                   </li>

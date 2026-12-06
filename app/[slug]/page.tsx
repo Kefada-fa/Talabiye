@@ -152,8 +152,9 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
     dish: cardDish(p, allProducts, menu, now),
     offered: offeredTypes(shop, menu),
   });
-  const ctx: PageCtx = { shop, theme, reader, products, bestIds, reviews, areas, card };
-  const delivery = deliverySummary(shop, areas);
+  const ctx: PageCtx = { shop, theme, reader, products, bestIds, reviews, areas, card, table: !!table };
+  // Table mode: how to pay at the table, never delivery fees / minimums.
+  const delivery = table ? t.payment.dine_in.cod : deliverySummary(shop, areas);
   const name = shopText(shop, "name", reader);
 
   // Menu theme + Restaurant mode: the info card under the hero, and the dish list.
@@ -240,9 +241,9 @@ async function ShopHome({ params }: { params: PageProps<"/[slug]">["params"] }) 
                   <AllItems products={products} cards={Object.fromEntries(products.map((p) => [p.id, card(p)]))} theme={theme} reader={reader} shopName={name} filters={shop.filters} perLoad={s.content.per_load} />
                 )}
                 <div className="flex flex-col gap-1 border-t border-sf-border pt-4 text-sm text-sf-muted">
-                  {shop.deliveryOn !== shop.pickupOn && <p className="font-semibold text-sf-text">{shop.deliveryOn ? t.shop.notices.deliveryOnly : t.shop.notices.pickupOnly}</p>}
+                  {!table && shop.deliveryOn !== shop.pickupOn && <p className="font-semibold text-sf-text">{shop.deliveryOn ? t.shop.notices.deliveryOnly : t.shop.notices.pickupOnly}</p>}
                   {delivery && <p>{delivery}</p>}
-                  {shop.minOrder !== null && <p>{fill(t.shop.minOrder, { amount: formatPrice(shop.minOrder) })}</p>}
+                  {!table && shop.minOrder !== null && <p>{fill(t.shop.minOrder, { amount: formatPrice(shop.minOrder) })}</p>}
                 </div>
               </section>
             ) : (
