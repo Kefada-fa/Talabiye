@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 process.env.CHECKOUT_FORM_SECRET = "unit-test-secret";
 
-import { newDevice, readTable, signTable, TABLE_CODE, TABLE_COOKIE_MAX_AGE, type TableToken } from "../lib/restaurant/table-token";
+import { newDevice, readDevice, readTable, signDevice, signTable, TABLE_CODE, TABLE_COOKIE_MAX_AGE, type TableToken } from "../lib/restaurant/table-token";
 import { liveRounds, readBillView } from "../lib/restaurant/table-bill";
 import { liveBillRounds, tableState, type BoardBill, type BoardTable } from "../lib/backoffice/tables-types";
 
@@ -90,4 +90,15 @@ test("board: tile state order = Waiter! > Bill asked > Needs OK > Open bill > Fr
   assert.equal(tableState(t, bill([round("held", "unconfirmed")], true)), "bill");
   assert.equal(tableState({ ...t, waiterCalled: true }, undefined), "waiter");
   assert.equal(liveBillRounds(bill([round("done", "pending"), round("held", "cancelled"), round("new", "refused")])).length, 1);
+});
+
+test("device cookie: same id back for this shop only; forged or another shop's = nothing", () => {
+  const dev = newDevice();
+  const s = signDevice(shop, dev)!;
+  assert.equal(readDevice(s, shop), dev);
+  assert.equal(readDevice(s, "99999999-9999-4999-8999-999999999999"), null);
+  assert.equal(readDevice(`${"0".repeat(32)}.${s.split(".")[1]}`, shop), null); // someone else's id with this signature
+  assert.equal(readDevice(dev, shop), null);
+  assert.equal(readDevice(null, shop), null);
+  assert.equal(signDevice(shop, "nope"), null);
 });

@@ -8,7 +8,7 @@ import { freeOverFor, readArea } from "@/lib/storefront/areas";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keyOf, useCart } from "@/lib/cart/cart";
-import { CART_OPEN } from "@/lib/cart/ui";
+import { CART_CLOSE, CART_OPEN } from "@/lib/cart/ui";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { QuantityPicker } from "./quantity-picker";
@@ -97,7 +97,13 @@ export function CartDrawer({
       setOpen(true);
     };
     window.addEventListener(CART_OPEN, on);
-    return () => window.removeEventListener(CART_OPEN, on);
+    // A suggestion opened in the menu's dish sheet closes the drawer.
+    const off = () => setOpen(false);
+    window.addEventListener(CART_CLOSE, off);
+    return () => {
+      window.removeEventListener(CART_OPEN, on);
+      window.removeEventListener(CART_CLOSE, off);
+    };
   }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a new page closes the drawer

@@ -1,5 +1,7 @@
 "use client";
 
+import { OPEN_DISH } from "@/lib/cart/ui";
+
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useCart } from "@/lib/cart/cart";
 import { flyToCart, openCart } from "@/lib/cart/ui";
@@ -24,8 +26,7 @@ const d = t.dish;
 
 type Section = { id: string; label: string; items: StoreProduct[]; photo: { url: string; focus: PhotoFocus } | null };
 
-/** Event asking the menu to open a dish in its sheet (detail = the item id). */
-export const OPEN_DISH = "sf:open-dish";
+export { OPEN_DISH };
 
 /**
  * The Menu home's dish list (Menu theme + Restaurant mode): category tabs

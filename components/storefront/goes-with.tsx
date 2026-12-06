@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useCart } from "@/lib/cart/cart";
-import { flyToCart } from "@/lib/cart/ui";
+import { askOpenDish, closeCart, flyToCart } from "@/lib/cart/ui";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { shopHref } from "@/lib/storefront/shop-url";
@@ -25,6 +25,14 @@ export type GoesWithItem = {
 /** "Goes well with" (item page) / "Complete your meal" (cart): a swipe row of small cards. */
 export function GoesWith({ slug, base, items, title = t.dish.goesWith }: { slug: string; base: string; items: GoesWithItem[]; title?: string }) {
   const { add } = useCart(slug);
+  // On the Menu home the dish opens in its sheet (choose the sauce there); elsewhere = the item page.
+  const sheet = (id: string) => (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    if (askOpenDish(id)) {
+      e.preventDefault();
+      closeCart();
+    }
+  };
   const [done, setDone] = useState<string | null>(null);
   if (items.length === 0) return null;
   return (
@@ -33,11 +41,11 @@ export function GoesWith({ slug, base, items, title = t.dish.goesWith }: { slug:
       <ul className="sf-scroller -mx-4 flex scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {items.map((it) => (
           <li key={it.id} className="flex w-36 shrink-0 flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-surface">
-            <Link href={shopHref(base, `/p/${it.id}`)} className="block">
+            <Link href={shopHref(base, `/p/${it.id}`)} onClick={sheet(it.id)} className="block">
               <ShopImage src={it.photo} focus={it.focus} alt="" sizes="144px" className="aspect-square w-full" />
             </Link>
             <div className="flex flex-1 flex-col gap-1 p-2">
-              <Link href={shopHref(base, `/p/${it.id}`)} className="line-clamp-2 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">
+              <Link href={shopHref(base, `/p/${it.id}`)} onClick={sheet(it.id)} className="line-clamp-2 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">
                 {it.name}
               </Link>
               <div className="mt-auto flex items-center justify-between gap-1">
@@ -64,6 +72,7 @@ export function GoesWith({ slug, base, items, title = t.dish.goesWith }: { slug:
                 ) : (
                   <Link
                     href={shopHref(base, `/p/${it.id}`)}
+                    onClick={sheet(it.id)}
                     aria-label={fill(t.dish.chooseOptions, { name: it.name })}
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-sf-border text-xl font-bold"
                   >

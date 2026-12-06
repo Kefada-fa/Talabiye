@@ -33,6 +33,31 @@ const sign = (key: string, data: string) => createHmac("sha256", key).update(dat
 /** A new random device id (32 hex). */
 export const newDevice = () => randomBytes(16).toString("hex");
 
+/**
+ * This browser's device id, kept for a year (httpOnly) — the SAME for every
+ * table of the shop, so "Block this phone" also covers its other tables.
+ * Signed like the session, so it can't be set to someone else's id.
+ * (Clearing cookies or a private window still gives a new device: its first
+ * round then waits for a staff OK again.)
+ */
+export const DEVICE_COOKIE = "sf_dev";
+export const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
+
+export function signDevice(shopId: string, device: string): string | null {
+  const key = secret();
+  return key && TABLE_CODE.test(device) ? `${device}.${sign(key, `dev:${shopId}:${device}`)}` : null;
+}
+
+export function readDevice(token: string | null | undefined, shopId: string): string | null {
+  const key = secret();
+  if (!key || !token || token.length > 200) return null;
+  const [device, sig] = token.split(".");
+  if (!device || !sig || !TABLE_CODE.test(device)) return null;
+  const good = Buffer.from(sign(key, `dev:${shopId}:${device}`));
+  const given = Buffer.from(sig);
+  return good.length === given.length && timingSafeEqual(good, given) ? device : null;
+}
+
 export function signTable(t: TableToken): string | null {
   const key = secret();
   if (!key) return null;

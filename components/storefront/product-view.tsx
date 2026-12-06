@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/lib/cart/cart";
 import { formatPrice } from "@/lib/format";
@@ -180,6 +181,7 @@ export function ProductView({
   const soldOutEverywhere = (type: StoreOptionType, valueId: string) =>
     !product.variants.some((v) => (type.position === 1 ? v.value1Id : v.value2Id) === valueId && inStock(v.stock));
 
+  const router = useRouter();
   function handleAdd() {
     if (!canAdd) return;
     const ok = add(
@@ -202,6 +204,8 @@ export function ProductView({
     if (ok && hasPicker) setPicks(NO_CHOICES);
     // A small copy of the photo flies to the cart (none for reduced motion).
     if (ok) flyToCart((track.current?.children[current] as HTMLElement | undefined) ?? null, product.photos[0] ?? null);
+    // Restaurant dishes: like closing a popup — back to the menu once the photo has flown.
+    if (ok && dish) window.setTimeout(() => router.push(shopHref(base, "/")), 700);
   }
 
   // ---- sticky bar: shows when the main button scrolls out of view

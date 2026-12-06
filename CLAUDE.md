@@ -393,6 +393,9 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     `avail`, `goesWith`…). `dishState()` / `visibleDishes()` (`lib/restaurant/
     dish.ts`): hidden (outside "hide" hours, incomplete deal, deals off) /
     soldOut / later / ok — home, items and item pages use it.
+  - Suggestions (`GoesWith`: Complete your meal / Goes well with) open the
+    Menu home's dish sheet (`askOpenDish`, closes the cart drawer); elsewhere
+    the item page, where adding a DISH goes back to the shop home.
   - **Picks** (`lib/restaurant/choices.ts`, unit-tested): `LineChoices` =
     add-ons, removals (the leave-out entry's ENGLISH text = its key), note,
     deal picks. Cart lines keep `choices` + `choiceLines` (display) and are
@@ -529,7 +532,9 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
       `TablesEditor`.
     - **Customer:** `<shop>/t/<code>` (route) → signed httpOnly cookie
       `sf_table` (`lib/restaurant/table-token.ts`: shop, code, random
-      device id, bill, table; HMAC like preview-token; 12 h) → table mode:
+      device id, bill, table; HMAC like preview-token; 12 h; the device id
+      itself also lives in the signed year-long `sf_dev` cookie, the SAME for
+      every table, so a blocked phone stays blocked on other tables) → table mode:
       Dine-in locked, name/phone optional, no min order / delivery.
       Checkout = `TableRoundForm` → `sendRoundAction` → place_order with
       `p_extras.table_code / device / bill_id`. The DB stores ONLY

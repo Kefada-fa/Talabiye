@@ -7,10 +7,24 @@
  *                     then the icon bounces (nothing moves for reduced motion)
  */
 export const CART_OPEN = "sf:cart-open";
+export const CART_CLOSE = "sf:cart-close";
 export const CART_BUMP = "sf:cart-bump";
+/** Event asking the Menu home to open a dish in its sheet (detail = the item id). */
+export const OPEN_DISH = "sf:open-dish";
 
 export function openCart() {
   window.dispatchEvent(new Event(CART_OPEN));
+}
+
+export function closeCart() {
+  window.dispatchEvent(new Event(CART_CLOSE));
+}
+
+/** Asks the Menu home's dish sheet to open this item; true = it did (no page change needed). */
+export function askOpenDish(id: string): boolean {
+  const ask = new CustomEvent(OPEN_DISH, { detail: id, cancelable: true });
+  window.dispatchEvent(ask);
+  return ask.defaultPrevented;
 }
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
