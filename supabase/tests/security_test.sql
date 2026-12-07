@@ -4899,6 +4899,126 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.as_staff()$q$));
 
 -- =====================================================================
+-- G3. Whish screenshots: limits (files, state, rate limits)
+-- =====================================================================
+create or replace function pg_temp.proof_path_n(p_name text)
+returns text language sql as $f$ select shop_id || '/' || id || '/' || p_name from public.orders where id = pg_temp.last_order_id() $f$;
+-- n old tries for this IP, p_age ago (as if uploads had happened).
+create or replace function pg_temp.ip_tries(p_ip text, p_n int, p_age interval default '1 minute')
+returns void language sql as $f$
+  insert into private.upload_tries (kind, key_hash, at)
+  select 'ip', private.upload_hash('ip:' || p_ip), now() - p_age from generate_series(1, p_n)
+$f$;
+
+insert into sec_results (who, test, result) values
+('server', 'screenshot start: a waiting Whish order can take one (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where (public.whish_proof_start(pg_temp.last_order_id(), '1.2.3.4') ->> 'left')::int = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
+('server', 'screenshots: two files per order are kept (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a1.webp'));
+       select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a2.jpg'));
+       select 1 from public.orders where id = pg_temp.last_order_id() and cardinality(whish_proofs) = 2
+         and whish_proof_path = pg_temp.proof_path_n('a2.jpg')$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
+('server', 'screenshots: a 3rd file is refused when saving',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a3.webp'))$q$, 'error', 'proof_too_many',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish');
+      select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a1.webp'));
+      select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a2.webp'))$q$)),
+('server', 'screenshots: a 3rd upload is refused before it starts',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_start(pg_temp.last_order_id(), '1.2.3.4')$q$, 'error', 'proof_too_many',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish');
+      select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a1.webp'));
+      select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a2.webp'))$q$)),
+('config', 'screenshots: the database never holds more than 2 per order',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from pg_constraint where conname = 'orders_whish_proofs_max' and pg_get_constraintdef(oid) ilike '%cardinality(whish_proofs) <= 2%'$q$, 'rows')),
+('server', 'screenshots: only WebP / JPEG files (a PNG name is refused)',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a1.png'))$q$, 'error', 'Bad file name',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
+('server', 'screenshots: a HEIC (not converted) file is refused',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a1.heic'))$q$, 'error', 'Bad file name',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
+('server', 'screenshots: the same file can''t be counted twice',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a1.webp'))$q$, 'error', 'Bad file name',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish');
+      select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a1.webp'))$q$)),
+('config', 'screenshots bucket: private, WebP/JPEG only, max 300 KB',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from storage.buckets where id = 'payment-proofs'
+         and (public or file_size_limit is distinct from 307200 or allowed_mime_types::text[] <> array['image/jpeg', 'image/webp'])$q$, 'empty')),
+('server', 'screenshots: refused once the order is paid (start)',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_start(pg_temp.last_order_id(), '1.2.3.4')$q$, 'error', 'proof_closed',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff();
+      select public.whish_received(pg_temp.last_order_id())$q$)),
+('server', 'screenshots: refused once the order is paid (save)',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path_n('a1.webp'))$q$, 'error', 'proof_closed',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff();
+      select public.whish_received(pg_temp.last_order_id())$q$)),
+('server', 'screenshots: refused once the order is cancelled',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_start(pg_temp.last_order_id(), '1.2.3.4')$q$, 'error', 'proof_closed',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff();
+      select public.cancel_order(pg_temp.last_order_id(), 'Changed mind')$q$)),
+('server', 'screenshots: refused for an order that doesn''t exist',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_start(gen_random_uuid(), '1.2.3.4')$q$, 'error', 'proof_closed')),
+('server', 'screenshots: refused once the order switched to cash',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_start(pg_temp.last_order_id(), '1.2.3.4')$q$, 'error', 'proof_closed',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff();
+      select public.whish_to_cash(pg_temp.last_order_id())$q$)),
+('server', 'rate limit: 10 tries per IP per hour, the 11th is refused',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_start(pg_temp.last_order_id(), '9.9.9.9')$q$, 'error', 'proof_rate_ip',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.ip_tries('9.9.9.9', 10)$q$)),
+('server', 'rate limit: another IP is not blocked by it (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.whish_proof_start(pg_temp.last_order_id(), '8.8.8.8') is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.ip_tries('9.9.9.9', 10)$q$)),
+('server', 'rate limit: IP tries older than an hour don''t count (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.whish_proof_start(pg_temp.last_order_id(), '9.9.9.9') is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.ip_tries('9.9.9.9', 10, '2 hours')$q$)),
+('server', 'rate limit: 5 tries per order per 10 min (from different IPs), the 6th is refused',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_start(pg_temp.last_order_id(), '10.0.0.6')$q$, 'error', 'proof_rate_order',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish');
+      select public.whish_proof_start(pg_temp.last_order_id(), '10.0.0.' || g) from generate_series(1, 5) g$q$)),
+('config', 'rate limit: the IP is stored only as a hash',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from private.upload_tries where key_hash like '%9.9.9.9%' or key_hash !~ '^[0-9a-f]{64}$'
+       union all select 1 where not exists (select 1 from private.upload_tries)$q$, 'empty',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish');
+      select public.whish_proof_start(pg_temp.last_order_id(), '9.9.9.9')$q$)),
+('anon', 'screenshots: the public can''t start an upload through the database',
+  pg_temp.sec_check('anon', null, $q$select public.whish_proof_start(gen_random_uuid(), '1.2.3.4')$q$, 'denied')),
+('staff', 'screenshots: staff can''t start one either (server only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.whish_proof_start(pg_temp.last_order_id(), '1.2.3.4')$q$, 'denied',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff()$q$)),
+('anon', 'rate-limit tries are hidden from the public',
+  pg_temp.sec_check('anon', null, $q$select 1 from private.upload_tries$q$, 'denied')),
+('staff', 'rate-limit tries are hidden from members',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select 1 from private.upload_tries$q$, 'denied',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('anon', 'screenshots: the public can''t read the file list of an order',
+  pg_temp.sec_check('anon', null, $q$select whish_proofs from public.orders$q$, 'denied')),
+('other shop', 'screenshots: another shop can''t see our files (control of the storage rule)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 where private.can_view_payment_proof(pg_temp.proof_path_n('a1.jpg'))$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$));
+
+-- =====================================================================
 -- RESULTS
 -- =====================================================================
 insert into sec_results (who, test, result)

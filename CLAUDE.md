@@ -802,6 +802,14 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     order page path, 6 h) → `uploadWhishProofAction` (admin key) → PRIVATE bucket `payment-proofs`
     `<shop>/<order>/<uuid>.webp` (no upload policy for anyone; members of the shop can SELECT
     → 2-minute signed link) → `whish_proof_saved` (server-only) = `whish_status 'proof'`.
+  - **Screenshot limits (migration 20261215100000):** `whish_proof_start(order, ip)` (server-only)
+    BEFORE the upload: order still waiting for Whish (never paid / cancelled / cash), < 2 files,
+    rate limits 10 tries / hour per IP + 5 / 10 min per order (`private.upload_tries`, sha256
+    hashes, 1 day; IP = `clientIp()` `lib/net/client-ip.ts`). Browser: jpg/png/webp/heic →
+    WebP (JPEG where the browser can't make WebP), 1600 px, 300 KB (`prepareImage(…, "proof")`);
+    server checks the real BYTES (`proofKind`, `lib/checkout/proof-file.ts`); bucket WebP/JPEG
+    only. Both files kept in `orders.whish_proofs` (≤ 2; `whish_proof_path` = latest); staff
+    get one 2-minute link per file.
   - Members: `whish_received` (= paid at once, `app.keep_stage`, a new order becomes confirmed),
     `whish_to_cash`, `request_deposit(order, amount)`, `deposit_paid`, `order_review_token`.
     Late Whish = only "overdue" on the card. "Needs you" adds Whish screenshots to check.

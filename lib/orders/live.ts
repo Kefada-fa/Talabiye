@@ -168,7 +168,7 @@ export async function getLiveSetup(shopId: string): Promise<LiveSetup> {
 
 export type LiveDetail = ReceiptOrder & {
   lang: MsgLang;
-  whish: { status: "waiting" | "proof" | "received"; dueAt: string | null; hasProof: boolean } | null;
+  whish: { status: "waiting" | "proof" | "received"; dueAt: string | null; hasProof: boolean; proofs: number } | null;
   deposit: { status: "none" | "requested" | "paid"; amount: number };
   stage: Stage | null;
   statusValue: LiveCard["status"];
@@ -186,7 +186,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone)")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone)")
       .eq("id", orderId)
       .maybeSingle(),
   ]);
@@ -213,7 +213,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     ...receipt,
     lang: msgLang(o.customer_language),
     whish: ws === "waiting" || ws === "proof" || ws === "received"
-      ? { status: ws, dueAt: typeof o.whish_due_at === "string" ? o.whish_due_at : null, hasProof: typeof o.whish_proof_path === "string" }
+      ? { status: ws, dueAt: typeof o.whish_due_at === "string" ? o.whish_due_at : null, hasProof: typeof o.whish_proof_path === "string", proofs: Array.isArray(o.whish_proofs) ? o.whish_proofs.length : 0 }
       : null,
     deposit: {
       status: o.deposit_status === "requested" || o.deposit_status === "paid" ? o.deposit_status : "none",

@@ -578,6 +578,7 @@ function MoneyBox({
 
   if (d.whish && d.whish.status !== "received") {
     const late = d.whish.dueAt !== null && Date.parse(d.whish.dueAt) < now;
+    const proofs = d.whish.proofs;
     return (
       <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
         <h3 className="text-xs font-bold uppercase text-bo-muted">{M.title}</h3>
@@ -585,19 +586,24 @@ function MoneyBox({
         {late && d.whish.dueAt && <p className="rounded-lg bg-status-refused-bg p-2 text-sm font-semibold text-status-refused-fg">{fill(M.whishLate, { time: clock.format(Date.parse(d.whish.dueAt)) })}</p>}
         <p className="text-sm">{d.whish.hasProof ? M.whishProof : M.whishNoProof}</p>
         {d.whish.hasProof && (
-          <button
-            type="button"
-            className={btn}
-            onClick={() => {
-              const win = window.open("about:blank", "_blank");
-              void proofUrlAction(d.id).then((url) => {
-                if (url && win) win.location.href = url;
-                else win?.close();
-              });
-            }}
-          >
-            {M.seeProof}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {Array.from({ length: Math.max(1, proofs) }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                className={btn}
+                onClick={() => {
+                  const win = window.open("about:blank", "_blank");
+                  void proofUrlAction(d.id, i).then((url) => {
+                    if (url && win) win.location.href = url;
+                    else win?.close();
+                  });
+                }}
+              >
+                {proofs > 1 ? fill(M.seeProofN, { n: i + 1 }) : M.seeProof}
+              </button>
+            ))}
+          </div>
         )}
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={busy} className={btnMain} onClick={() => void onRun(() => whishReceivedAction(d.id))}>{M.whishReceived}</button>

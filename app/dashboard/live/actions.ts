@@ -124,11 +124,12 @@ export async function depositPaidAction(orderId: string): Promise<BoardResult> {
  * The customer's Whish screenshot: a link that works for 2 minutes. Made with
  * the member's OWN session — storage only lets members of the order's shop see it.
  */
-export async function proofUrlAction(orderId: string): Promise<string | null> {
-  if (!UUID.test(orderId)) return null;
+export async function proofUrlAction(orderId: string, index = 0): Promise<string | null> {
+  if (!UUID.test(orderId) || !Number.isInteger(index) || index < 0 || index > 1) return null;
   const supabase = await createClient();
-  const { data } = await supabase.from("orders").select("whish_proof_path").eq("id", orderId).maybeSingle();
-  const path = data?.whish_proof_path as string | null | undefined;
+  const { data } = await supabase.from("orders").select("whish_proofs, whish_proof_path").eq("id", orderId).maybeSingle();
+  const list = Array.isArray(data?.whish_proofs) ? (data.whish_proofs as string[]) : [];
+  const path = list[index] ?? (index === 0 ? (data?.whish_proof_path as string | null | undefined) : null);
   if (!path) return null;
   const { data: signed } = await supabase.storage.from("payment-proofs").createSignedUrl(path, 120);
   return signed?.signedUrl ?? null;

@@ -4,7 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { fill, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { formatLebanesePhone } from "@/lib/phone";
-import { ACCEPT_ATTR, ImageError, prepareImage } from "@/lib/settings/image";
+import { ImageError, prepareImage, PROOF_ACCEPT_ATTR } from "@/lib/settings/image";
 import type { ProofResult } from "@/app/[slug]/order/[orderNumber]/actions";
 
 const w = t.order.whish;
@@ -28,6 +28,7 @@ export function WhishPay({
 }) {
   const [copied, setCopied] = useState<"number" | "order" | null>(null);
   const [done, setDone] = useState(false);
+  const [left, setLeft] = useState(2);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const fileId = useId();
@@ -46,12 +47,14 @@ export function WhishPay({
     start(async () => {
       setError(null);
       try {
-        const img = await prepareImage(file, "product");
+        const img = await prepareImage(file, "proof");
         const form = new FormData();
         form.set("file", new File([img.blob], `proof.${img.ext}`, { type: img.type }));
         const r = await upload(form);
-        if (r.ok) setDone(true);
-        else setError(r.error);
+        if (r.ok) {
+          setDone(true);
+          setLeft(r.left);
+        } else setError(r.error);
       } catch (e) {
         setError(e instanceof ImageError ? e.message : w.error);
       }
@@ -82,14 +85,21 @@ export function WhishPay({
       {note && <p className="whitespace-pre-line text-sm text-sf-muted">{note}</p>}
 
       {done ? (
-        <p role="status" className="sf-notice text-sm font-semibold">{w.done}</p>
+        <div className="flex flex-col gap-2">
+          <p role="status" className="sf-notice text-sm font-semibold">{w.done}</p>
+          {left > 0 && (
+            <button type="button" onClick={() => setDone(false)} className="min-h-11 w-fit rounded-full border border-sf-border px-4 text-sm font-semibold">
+              {w.another}
+            </button>
+          )}
+        </div>
       ) : (
         <div className="flex flex-col gap-2">
           <label htmlFor={fileId} className="text-sm font-semibold">{w.upload}</label>
           <input
             id={fileId}
             type="file"
-            accept={ACCEPT_ATTR}
+            accept={PROOF_ACCEPT_ATTR}
             disabled={pending}
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -100,7 +110,7 @@ export function WhishPay({
           />
           {pending && <p role="status" className="text-sm text-sf-muted">{w.uploading}</p>}
           {error && <p role="alert" className="w-fit rounded-md bg-red-50 px-2 py-0.5 text-sm text-red-800">{error}</p>}
-          <p className="text-xs text-sf-muted">{w.orWhatsapp}</p>
+          <p className="text-xs text-sf-muted">{w.maxTwo} {w.orWhatsapp}</p>
         </div>
       )}
     </section>
