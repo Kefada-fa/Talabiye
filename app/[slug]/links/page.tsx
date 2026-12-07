@@ -1,3 +1,4 @@
+import { waLink } from "@/lib/whatsapp";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -35,7 +36,7 @@ function hrefOf(b: BioButton, shop: StoreShop): string | null {
     case "shop": return pageHref(shop.base, "home");
     case "new": return pageHref(shop.base, "new");
     case "sale": return pageHref(shop.base, "sale");
-    case "whatsapp": return shop.whatsappNumber ? `https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}` : null;
+    case "whatsapp": return shop.whatsappNumber ? waLink(shop.whatsappNumber) : null;
     case "instagram": return shop.instagram ? `https://instagram.com/${shop.instagram}` : null;
     case "tiktok": return shop.tiktok ? `https://www.tiktok.com/@${shop.tiktok}` : null;
     case "facebook": return shop.facebook;

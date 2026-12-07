@@ -1,3 +1,4 @@
+import { waLink } from "@/lib/whatsapp";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -58,7 +59,7 @@ async function Contact({ params }: { params: PageProps<"/[slug]/contact">["param
               {shop.whatsappNumber && (
                 <>
                   <dt className="text-sf-muted">{c.whatsappNumber}</dt>
-                  <dd><a href={`https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold" dir="ltr">{formatIntlPhone(shop.whatsappNumber)}</a></dd>
+                  <dd><a href={waLink(shop.whatsappNumber)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold" dir="ltr">{formatIntlPhone(shop.whatsappNumber)}</a></dd>
                 </>
               )}
             </dl>

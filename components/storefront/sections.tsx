@@ -1,3 +1,4 @@
+import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
 import { fill, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
@@ -471,11 +472,10 @@ function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: Page
 export function ContactButtons({ shop, theme, directions = false, extra = null }: { shop: StoreShop; theme: ThemeId; directions?: boolean; extra?: React.ReactNode }) {
   const skin = SKINS[theme];
   const callTo = shop.callNumber ?? shop.whatsappNumber;
-  const wa = shop.whatsappNumber?.replace(/\D/g, "");
   const links = [
     callTo && { href: `tel:${callTo}`, label: t.shop.call, ext: false },
     directions && shop.mapsUrl && { href: shop.mapsUrl, label: t.shop.contactPage.directions, ext: true },
-    wa && { href: `https://wa.me/${wa}`, label: t.shop.whatsapp, ext: true },
+    shop.whatsappNumber && { href: waLink(shop.whatsappNumber), label: t.shop.whatsapp, ext: true },
   ].filter(Boolean) as { href: string; label: string; ext: boolean }[];
   if (links.length === 0 && !extra) return null;
   return (

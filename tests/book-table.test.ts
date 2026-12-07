@@ -90,3 +90,11 @@ test("people 1–20; the button needs at least one open day", () => {
   assert.equal(hasOpenHours({ sat: { open: false } }), false);
   assert.equal(hasOpenHours(null), false);
 });
+
+test("WhatsApp links everywhere: digits only, never wa.me/+961", async () => {
+  const { waLink, waDigits, waShareLink } = await import("../lib/whatsapp");
+  assert.equal(waDigits("+961 70 000 000"), "96170000000");
+  assert.equal(waLink("+96170000000"), "https://wa.me/96170000000");
+  assert.ok(!waLink("+961 3 123 456", "hi").includes("+"));
+  assert.equal(waShareLink("a b"), "https://wa.me/?text=a%20b");
+});

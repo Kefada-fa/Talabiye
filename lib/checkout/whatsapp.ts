@@ -1,6 +1,6 @@
+import { waDigits, waLink } from "../whatsapp";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
-import { toWhatsappDigits } from "@/lib/phone";
 import { formatDay } from "@/lib/checkout/days";
 import type { Receipt } from "./receipt";
 import { googleMapsLink } from "@/lib/maps/config";
@@ -42,7 +42,6 @@ export function buildWhatsappMessage(r: Receipt): string {
 /** https://wa.me/<number>?text=<message>, or null if the shop has no number. */
 export function buildWhatsappLink(r: Receipt): string | null {
   if (!r.whatsapp) return null;
-  const digits = toWhatsappDigits(r.whatsapp);
-  if (!digits) return null;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(buildWhatsappMessage(r))}`;
+  if (!waDigits(r.whatsapp)) return null;
+  return waLink(r.whatsapp, buildWhatsappMessage(r));
 }

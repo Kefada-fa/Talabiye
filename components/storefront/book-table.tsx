@@ -60,6 +60,8 @@ export function BookTable({
 
 function BookSheet({ shopName, whatsapp, hours, link, onClose }: { shopName: string; whatsapp: string; hours: Hours; link: string; onClose: () => void }) {
   const titleId = useId();
+  const nameId = useId();
+  const noteId = useId();
   const panel = useRef<HTMLDivElement>(null);
   // "Now" when the sheet opens (browser only — the sheet never renders on the server).
   const [now] = useState(() => Date.now());
@@ -201,14 +203,14 @@ function BookSheet({ shopName, whatsapp, hours, link, onClose }: { shopName: str
           </fieldset>
 
           {/* Name + note */}
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            {b.name}
-            <input className={field} value={name} maxLength={BOOK.nameMax} autoComplete="given-name" required onChange={(e) => { setName(e.target.value); setError(false); }} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            {b.note}
-            <textarea className={`${field} min-h-20`} value={note} maxLength={BOOK.noteMax} placeholder={b.notePlaceholder} onChange={(e) => setNote(e.target.value)} />
-          </label>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={nameId} className="text-sm font-semibold">{b.name}</label>
+            <input id={nameId} name="first-name" aria-required="true" aria-invalid={error && name.trim() === "" ? true : undefined} className={field} value={name} maxLength={BOOK.nameMax} autoComplete="given-name" required onChange={(e) => { setName(e.target.value); setError(false); }} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={noteId} className="text-sm font-semibold">{b.note}</label>
+            <textarea id={noteId} name="note" className={`${field} min-h-20`} value={note} maxLength={BOOK.noteMax} placeholder={b.notePlaceholder} onChange={(e) => setNote(e.target.value)} />
+          </div>
 
           {error && <p role="alert" className="sf-notice text-sm">{b.missing}</p>}
           <div className="flex flex-col gap-2">

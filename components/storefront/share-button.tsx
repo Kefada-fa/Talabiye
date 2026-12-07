@@ -1,5 +1,6 @@
 "use client";
 
+import { waShareLink } from "@/lib/whatsapp";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { t } from "@/lib/i18n";
@@ -80,7 +81,7 @@ export function ShareButton({ shopName }: { shopName: string }) {
           <button type="button" role="menuitem" className={item} onClick={copy}>
             {copied ? t.shop.copied : t.shop.copyLink}
           </button>
-          <a role="menuitem" className={item} href={`https://wa.me/?text=${encodeURIComponent(`${title()} ${url()}`)}`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
+          <a role="menuitem" className={item} href={waShareLink(`${title()} ${url()}`)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             {t.shop.shareWhatsapp}
           </a>
         </div>

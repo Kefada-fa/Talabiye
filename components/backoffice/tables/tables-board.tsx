@@ -1,5 +1,6 @@
 "use client";
 
+import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { formatPrice } from "@/lib/format";
@@ -314,7 +315,7 @@ function Panel({ table, bill, board, picker, now, pending, act, onClose }: { tab
             <button type="button" className={btn} disabled={pending} onClick={() => void act(() => clearCallAction(table.id, "bill"))}>{tt.done}</button>
           </div>
           {bill.receiptPhone && (
-            <a className={btn} target="_blank" rel="noopener noreferrer" href={`https://wa.me/${bill.receiptPhone.replace(/\D/g, "")}?text=${encodeURIComponent(billText(bill, table.name))}`}>
+            <a className={btn} target="_blank" rel="noopener noreferrer" href={waLink(bill.receiptPhone, billText(bill, table.name))}>
               {fill(tt.sendWhatsapp, { phone: bill.receiptPhone })}
             </a>
           )}

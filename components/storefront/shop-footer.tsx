@@ -1,3 +1,4 @@
+import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
 import { FocusedPhoto } from "@/components/photo/focused-photo";
 import { brand } from "@/config/brand";
@@ -19,7 +20,7 @@ export function socialLinks(shop: StoreShop): { key: "instagram" | "facebook" | 
   if (shop.facebook) out.push({ key: "facebook", href: shop.facebook });
   if (shop.tiktok) out.push({ key: "tiktok", href: `https://www.tiktok.com/@${shop.tiktok}` });
   if (shop.xHandle) out.push({ key: "x", href: `https://x.com/${shop.xHandle}` });
-  if (shop.whatsappNumber) out.push({ key: "whatsapp", href: `https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}` });
+  if (shop.whatsappNumber) out.push({ key: "whatsapp", href: waLink(shop.whatsappNumber) });
   return out;
 }
 
@@ -117,7 +118,7 @@ export function ShopFooter({
           </Link>
           {shopText(shop, "tagline", reader) && <p className="-mt-2 text-sm text-sf-muted">{shopText(shop, "tagline", reader)}</p>}
           {shop.whatsappNumber && (
-            <a href={`https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center text-sm font-semibold" dir="ltr">
+            <a href={waLink(shop.whatsappNumber)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center text-sm font-semibold" dir="ltr">
               {formatIntlPhone(shop.whatsappNumber)}
             </a>
           )}

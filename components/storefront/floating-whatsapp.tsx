@@ -1,5 +1,6 @@
 "use client";
 
+import { waLink } from "@/lib/whatsapp";
 import { usePathname } from "next/navigation";
 import { t } from "@/lib/i18n";
 
@@ -12,10 +13,9 @@ import { t } from "@/lib/i18n";
 export function FloatingWhatsApp({ number }: { number: string }) {
   const path = usePathname();
   if (/\/checkout\/?$/.test(path)) return null;
-  const digits = number.replace(/\D/g, "");
   return (
     <a
-      href={`https://wa.me/${digits}`}
+      href={waLink(number)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={t.shop.floatingWhatsapp}
@@ -35,7 +35,7 @@ export function FloatingWhatsApp({ number }: { number: string }) {
 export function HeaderWhatsApp({ number }: { number: string }) {
   return (
     <a
-      href={`https://wa.me/${number.replace(/D/g, "")}`}
+      href={waLink(number)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={t.shop.floatingWhatsapp}

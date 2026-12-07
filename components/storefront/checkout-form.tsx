@@ -1,5 +1,6 @@
 "use client";
 
+import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { placeOrderAction, type CheckoutState } from "@/app/[slug]/checkout/actions";
@@ -334,7 +335,7 @@ export function CheckoutForm({
             )}
             {fieldErrors.area && <p className="text-sm w-fit rounded-md bg-red-50 px-2 py-0.5 text-red-800">{fieldErrors.area}</p>}
             {shop.areasWhatsappOn && shop.whatsappNumber && (
-              <a href={`https://wa.me/${shop.whatsappNumber.replace(/\D/g, "")}?text=${encodeURIComponent(t.checkout.areas.askText)}`}
+              <a href={waLink(shop.whatsappNumber, t.checkout.areas.askText)}
                 target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-sf-accent-text underline underline-offset-4">
                 {t.checkout.areas.notListed}
               </a>

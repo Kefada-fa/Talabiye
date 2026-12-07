@@ -110,8 +110,5 @@ export function bookingMessage(
   return lines.join("\n");
 }
 
-/** wa.me link to the shop's number (+961…), with an optional prepared message. */
-export function waLink(number: string, text?: string): string {
-  const to = number.replace(/\D/g, "");
-  return text ? `https://wa.me/${to}?text=${encodeURIComponent(text)}` : `https://wa.me/${to}`;
-}
+/** wa.me links come from lib/whatsapp.ts (digits only, everything encoded). */
+export { waLink } from "../whatsapp";
