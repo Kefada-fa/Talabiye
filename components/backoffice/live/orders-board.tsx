@@ -7,7 +7,7 @@ import { fill, plural, t } from "@/lib/i18n";
 import { googleMapsLink } from "@/lib/maps/config";
 import { waLink } from "@/lib/whatsapp";
 import type { LiveBoard, LiveCard, LiveDetail } from "@/lib/orders/live";
-import { boardColumns, bulkFits, bulkFor, columnOf, DONE_STAGES, inKitchen, movesFor, type BulkAction, type ColumnId, type DeliveryBy, type Move, type MoveCtx } from "@/lib/orders/stages";
+import { boardColumns, bulkFits, bulkFor, cashToCollect, columnOf, DONE_STAGES, inKitchen, movesFor, type BulkAction, type ColumnId, type DeliveryBy, type Move, type MoveCtx } from "@/lib/orders/stages";
 import { bulkLabel, columnLabel, moveLabel, stageLabel } from "@/lib/orders/labels";
 import { bulkOrdersAction, cancelOrderAction, getLiveBoardAction, getOrderDetailAction, moveOrderAction, type BoardResult } from "@/app/dashboard/live/actions";
 
@@ -325,6 +325,17 @@ function BulkBar({
         );
       })}
       <button type="button" onClick={onClear} className={btn}>{L.bulk.clear}</button>
+      {/* On the way: the cash to collect from the driver / the delivery company before pressing Delivered. */}
+      {col === "on_way" && (() => {
+        const cash = cashToCollect(orders);
+        return (
+          <p role="status" className="w-full rounded-xl bg-bo-attention-bg px-3 py-2 text-bo-attention-text">
+            <span className="font-semibold">{setup.by === "company" ? L.bulk.cashCompany : setup.by === "own" ? L.bulk.cashDriver : L.bulk.cashBoth}</span>{" "}
+            <span className="font-bo-heading text-lg font-bold tabular-nums">{formatPrice(cash.amount)}</span>{" "}
+            <span className="text-sm">{plural(cash.count, L.bulk.cashCount)}</span>
+          </p>
+        );
+      })()}
     </div>
   );
 }

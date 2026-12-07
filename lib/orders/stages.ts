@@ -126,6 +126,16 @@ export function bulkFits(action: BulkAction, o: OrderForMoves, ctx: MoveCtx): bo
   return movesFor(o, ctx).includes(target);
 }
 
+/**
+ * Cash the driver (or the delivery company) should hand back for these
+ * orders: unpaid cash-on-delivery orders only, to the cent.
+ */
+export function cashToCollect(orders: { total: number; status: string; payment: string }[]): { amount: number; count: number } {
+  const cash = orders.filter((o) => o.payment === "cod" && (o.status === "unconfirmed" || o.status === "pending"));
+  const cents = cash.reduce((a, o) => a + Math.round(o.total * 100), 0);
+  return { amount: cents / 100, count: cash.length };
+}
+
 /** Start of today in Lebanon (for "Done today"). */
 export function beirutDayStart(now: number): Date {
   const parts = new Intl.DateTimeFormat("en-CA", {

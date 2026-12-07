@@ -86,3 +86,15 @@ test("Done today starts at midnight in Lebanon (winter UTC+2, summer UTC+3)", ()
   assert.equal(beirutDayStart(Date.UTC(2026, 11, 11, 22, 1)).toISOString(), "2026-12-11T22:00:00.000Z"); // 00:01 next day
   assert.equal(beirutDayStart(Date.UTC(2026, 6, 1, 12)).toISOString(), "2026-06-30T21:00:00.000Z");
 });
+
+test("cash to collect: unpaid cash orders only, added to the cent", async () => {
+  const { cashToCollect } = await import("../lib/orders/stages");
+  const r = cashToCollect([
+    { total: 12.1, status: "pending", payment: "cod" },
+    { total: 0.2, status: "pending", payment: "cod" },
+    { total: 30, status: "paid", payment: "cod" }, // already paid
+    { total: 18, status: "pending", payment: "whish" }, // paid by Whish
+  ]);
+  assert.deepEqual(r, { amount: 12.3, count: 2 });
+  assert.deepEqual(cashToCollect([]), { amount: 0, count: 0 });
+});
