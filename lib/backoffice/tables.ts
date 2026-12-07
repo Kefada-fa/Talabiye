@@ -14,7 +14,7 @@ import { ownerText, type Lang, type Localized } from "@/lib/i18n/owner-text";
  * only "sent from a phone" (to offer "Block this phone").
  */
 const ROUND_SELECT =
-  "id, display_number, round_no, created_at, status, kitchen_state, guest_name, notes, subtotal, total, tva_amount, tva_rate, tva_included, " +
+  "id, display_number, round_no, created_at, status, kitchen_state, stage, guest_name, notes, subtotal, total, tva_amount, tva_rate, tva_included, " +
   "table_bill_id, device_hash, kitchen_changed_at, cancel_reason, customers (name, phone), " +
   "order_items (id, product_id, variant_id, name, option_label, quantity, unit_price, addons, removals, kitchen_note, deal_choices, created_at)";
 
@@ -60,6 +60,7 @@ function readRound(o: Record<string, unknown>): BoardRound {
     at: String(o.created_at),
     status: String(o.status) as BoardRound["status"],
     kitchen: (o.kitchen_state as BoardRound["kitchen"]) ?? null,
+    stage: typeof o.stage === "string" ? o.stage : null,
     guest: typeof o.guest_name === "string" ? o.guest_name : null,
     phone: c?.phone ?? null,
     fromPhone: typeof o.device_hash === "string",
@@ -114,7 +115,7 @@ export async function getTablesBoard(shopId: string, owner: boolean): Promise<Ta
     supabase.from("shop_tables").select("id, name, seats, zone, visible, position, waiter_called_at").eq("shop_id", shopId).order("position"),
     supabase.from("table_bills").select("*").eq("shop_id", shopId).eq("status", "open"),
     supabase.from("table_bills").select("*").eq("shop_id", shopId).eq("status", "closed").gte("closed_at", dayStart).order("closed_at", { ascending: false }).limit(30),
-    supabase.from("shop_restaurant_settings").select("restaurant_on, dine_in_on, table_ok_first, table_hold_minutes, table_ordering_paused, kitchen_sound_on").eq("shop_id", shopId).maybeSingle(),
+    supabase.from("shop_restaurant_settings").select("restaurant_on, dine_in_on, table_ok_first, table_hold_minutes, table_ordering_paused, kitchen_sound_on, kitchen_screen_on").eq("shop_id", shopId).maybeSingle(),
     supabase.from("blocked_devices").select("id, reason, blocked_at, order_id").eq("shop_id", shopId).is("unblocked_at", null).order("blocked_at", { ascending: false }).limit(50),
   ]);
   if (tables.error || bills.error || closed.error) {
@@ -151,6 +152,7 @@ export async function getTablesBoard(shopId: string, owner: boolean): Promise<Ta
     holdMinutes: num(s.table_hold_minutes) || 15,
     paused: s.table_ordering_paused === true,
     soundOn: s.kitchen_sound_on !== false,
+    kitchenOn: s.kitchen_screen_on === true,
     tables: tableRows,
     bills: ((bills.data ?? []) as Record<string, unknown>[]).map((b) => readBill(b, allRounds)),
     closedToday: ((closed.data ?? []) as Record<string, unknown>[]).map((b) => readBill(b, allRounds)),

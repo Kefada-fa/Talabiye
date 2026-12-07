@@ -4,7 +4,7 @@ import { fill, t } from "@/lib/i18n";
 import { paymentText } from "@/lib/checkout/payment";
 
 /**
- * The kitchen screen's orders (Restaurant mode): new / preparing / ready,
+ * The kitchen screen's orders (Restaurant mode): to cook (new / preparing) / ready,
  * read with the member's OWN session (RLS: only their shop). Order lines
  * use an explicit column list (never cost / extras_cost).
  */
@@ -107,6 +107,8 @@ export async function getKitchenOrders(shopId: string): Promise<KitchenOrder[] |
     .select(KITCHEN_SELECT)
     .eq("shop_id", shopId)
     .in("kitchen_state", ["new", "preparing", "ready"])
+    // Only confirmed orders reach the kitchen (Live → Orders confirms them).
+    .in("stage", ["confirmed", "preparing", "ready"])
     .in("status", ["unconfirmed", "pending", "paid"])
     .gte("created_at", new Date(Date.now() - 2 * 86_400_000).toISOString())
     .order("created_at", { ascending: true })

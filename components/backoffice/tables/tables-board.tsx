@@ -6,11 +6,10 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { formatPrice } from "@/lib/format";
 import { fill, t, plural } from "@/lib/i18n";
 import { tvaLabel, tvaValue } from "@/lib/checkout/tva";
-import { beep } from "@/components/backoffice/restaurant/kitchen-board";
 import {
   addItemsAction, billHistoryAction, blockPhoneAction, cancelLineAction, clearCallAction, closeBillAction, confirmRoundAction,
   editLineAction, getTablesBoardAction, moveBillAction, moveRoundAction, newTableCodeAction, pauseTablesAction, priceLineAction,
-  rejectRoundAction, reopenBillAction, unblockPhoneAction, type BoardResult,
+  rejectRoundAction, reopenBillAction, roundStageAction, unblockPhoneAction, type BoardResult,
 } from "@/app/dashboard/tables/actions";
 import { liveBillRounds, tableState, type BoardBill, type BoardHistory, type BoardLine, type BoardRound, type BoardTable, type Picker, type TableState, type TablesBoard } from "@/lib/backoffice/tables-types";
 import { ItemPicker, PicksForm, btn, btnMain, input, itemOf, picksFromLine, type Picks } from "./picks-form";
@@ -32,6 +31,15 @@ const STATES: TableState[] = ["free", "needs_ok", "open", "bill", "waiter"];
 
 const minutes = (from: string, now: number) => Math.max(0, Math.round((now - Date.parse(from)) / 60_000));
 const held = (r: BoardRound) => r.kitchen === "held" && r.status === "unconfirmed";
+/** A round's stage buttons: kitchen screen off = Preparing / Ready / Served; on = Served once the kitchen says Ready. */
+function roundMoves(r: BoardRound, kitchenOn: boolean): ("preparing" | "ready" | "served")[] {
+  if (r.status === "cancelled" || r.status === "refused" || held(r)) return [];
+  if (r.stage === "ready") return ["served"];
+  if (kitchenOn) return [];
+  if (r.stage === "confirmed") return ["preparing", "ready"];
+  if (r.stage === "preparing") return ["ready"];
+  return [];
+}
 
 /** "Something needs staff": held rounds, waiter calls, bill asked (for the sound). */
 function alerts(b: TablesBoard): Set<string> {
@@ -50,7 +58,6 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
-  const [started, setStarted] = useState(false);
   const [announce, setAnnounce] = useState("");
   const [now, setNow] = useState(() => Date.parse(initial.at));
   useEffect(() => {
@@ -59,7 +66,6 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
     return () => window.clearTimeout(id);
   }, []);
   const [pending, startTransition] = useTransition();
-  const audio = useRef<AudioContext | null>(null);
   const seen = useRef(alerts(initial));
 
   const take = useCallback((r: BoardResult) => {
@@ -70,18 +76,11 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
     setError(null);
     const fresh = [...alerts(r.board)].filter((k) => !seen.current.has(k));
     seen.current = alerts(r.board);
-    if (fresh.length > 0) {
-      if (audio.current && r.board.soundOn) beep(audio.current);
-      setAnnounce(tt.alert);
-      try {
-        if (started && typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(tt.title, { body: tt.alert });
-      } catch {
-        // no notifications here
-      }
-    }
+    // (The sounds come from Live's "Start (sound + alerts)".)
+    if (fresh.length > 0) setAnnounce(tt.alert);
     setBoard(r.board);
     return true;
-  }, [started]);
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(async () => {
@@ -96,23 +95,6 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
     }, POLL_MS);
     return () => window.clearInterval(id);
   }, [take]);
-
-  async function start() {
-    try {
-      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      audio.current = new Ctx();
-      await audio.current.resume();
-      if (board.soundOn) beep(audio.current);
-    } catch {
-      // no sound on this device
-    }
-    try {
-      if (typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
-    } catch {
-      // not allowed
-    }
-    setStarted(true);
-  }
 
   /** Runs an action, shows its error, returns true when it worked. */
   const act = (fn: () => Promise<BoardResult>, after?: () => void) =>
@@ -145,8 +127,6 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
             </button>
           ))}
         </div>
-        {!started && <button type="button" className={btnMain} onClick={start}>{tt.start}</button>}
-        {started && <span className="text-sm font-semibold text-status-paid-fg">{tt.started}</span>}
         <label className="ms-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-bo-border bg-bo-card px-3 text-sm font-semibold">
           <input type="checkbox" checked={board.paused} disabled={pending} onChange={(e) => void act(() => pauseTablesAction(e.target.checked))} className="h-5 w-5" />
           {tt.pause}
@@ -360,6 +340,15 @@ function Panel({ table, bill, board, picker, now, pending, act, onClose }: { tab
                 <button type="button" className={`${btn} min-h-9 px-3 text-xs`} onClick={() => setMode({ k: "moveRound", round: r })}>{tt.moveRound}</button>
                 {r.fromPhone && <button type="button" className={`${btn} min-h-9 px-3 text-xs`} onClick={() => setMode({ k: "block", round: r })}>{tt.block}</button>}
                 {r.changed && <a href={`/dashboard/kitchen/ticket/${r.id}`} target="_blank" rel="noopener" className={`${btn} min-h-9 px-3 text-xs`}>{tt.reprint}</a>}
+                {/* Kitchen screen off: the round's own Preparing → Ready; Served once it's at the table. */}
+                {roundMoves(r, board.kitchenOn).map((m) => (
+                  <button key={m} type="button" disabled={pending} className={`${m === "served" ? btnMain : btn} min-h-9 px-3 text-xs`} onClick={() => void act(() => roundStageAction(r.id, m))}>
+                    {tt.stage[m]}
+                  </button>
+                ))}
+                {!board.kitchenOn && r.stage === "confirmed" && (
+                  <a href={`/dashboard/kitchen/ticket/${r.id}`} target="_blank" rel="noopener" className={`${btn} min-h-9 px-3 text-xs`}>{tt.printTicket}</a>
+                )}
               </div>
             )}
             {mode?.k === "add" && mode.orderId === r.id && (

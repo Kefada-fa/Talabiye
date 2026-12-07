@@ -1,5 +1,6 @@
 "use server";
 
+import { isDeliveryBy } from "@/lib/orders/stages";
 import { linkBioProblems, readLinkBio } from "@/lib/storefront/link-bio";
 import { cleanSizeGuide, readSizeGuide, sizeGuideProblems } from "@/lib/storefront/size-guide";
 import { readFocus } from "@/lib/storefront/section-types";
@@ -160,6 +161,12 @@ export async function saveDeliveryAction(input: unknown): Promise<SaveResult> {
   const p_areas = r.value.p_areas.map((a) => ({ ...a, name: { ...(a.id ? names.get(a.id) : undefined), ...a.name } }));
   const { error } = await supabase.rpc("save_delivery_settings", { p_shop_id: shopId, ...r.value, p_areas });
   if (error) return dbError(error);
+  // Who delivers (Live → Orders board columns). Only the three known values.
+  const by = (input as { deliveryBy?: unknown } | null)?.deliveryBy;
+  if (isDeliveryBy(by)) {
+    const { error: e2 } = await supabase.from("shops").update({ delivery_by: by }).eq("id", shopId);
+    if (e2) return dbError(e2);
+  }
   refresh();
   return { ok: true };
 }

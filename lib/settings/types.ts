@@ -69,6 +69,8 @@ export type ShopSettings = {
   freeAbove: number | null;
   deliveryNote: string | null;
   pickupOn: boolean;
+  /** Who brings delivery orders: a delivery company, the shop's own drivers, or both (Step 11). */
+  deliveryBy: "company" | "own" | "both";
   pickupNote: string | null;
   // product page, policy, reviews
   descriptionOn: boolean;

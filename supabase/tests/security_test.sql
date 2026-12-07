@@ -851,7 +851,7 @@ insert into sec_results (who, test, result) values
 ('server', 'max 4 orders per phone per shop in 24 hours',
   pg_temp.sec_check('service_role', null, $q$select pg_temp.demo_order('Whey Protein 1kg', 1, p_variant => 'Chocolate')$q$, 'error', 'limit of 4 orders in 24 hours',
     p_setup => $q$select pg_temp.demo_order(); select pg_temp.demo_order();
-      update public.orders set status = 'pending';
+      update public.orders set status = 'pending' where shop_id = (select id from public.shops where slug = 'kefada-demo');
       select pg_temp.demo_order(); select pg_temp.demo_order()$q$)),
 ('server', 'the 24h limit is PER SHOP: same phone can order in another shop (control)',
   pg_temp.sec_check('service_role', null,
@@ -4537,7 +4537,8 @@ insert into sec_results (who, test, result) values
                              'table_cancel_line', 'table_price_line', 'table_move_round', 'table_move_bill',
                              'table_set_table', 'table_close_bill', 'table_reopen_bill', 'table_clear_call',
                              'table_expire_held', 'block_device', 'unblock_device', 'set_table_ordering_paused',
-                             'save_tables', 'new_table_code')$q$, 'empty')),
+                             'save_tables', 'new_table_code',
+                             'order_stage', 'orders_bulk', 'live_needs', 'orders_risk')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),
@@ -4574,6 +4575,161 @@ insert into sec_results (who, test, result) values
      where has_function_privilege(r, 'public.claim_notifications(integer)', 'EXECUTE')$q$, 'empty')),
 ('config', 'phone_hash_salt exists in Vault',
   pg_temp.sec_check(null, null, $q$select 1 from vault.secrets where name = 'phone_hash_salt'$q$, 'rows'));
+
+-- =====================================================================
+-- G1. STEP 11 A1: order stage, Orders board moves, bulk, "needs you"
+-- =====================================================================
+-- Run the next calls as the demo shop's staff member (inside a test's setup).
+create or replace function pg_temp.as_staff()
+returns void language sql as $f$
+  select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+  select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000003', true);
+$f$;
+-- A refused order at glow-demo for the test phone, made p_age ago.
+create or replace function pg_temp.glow_refused(p_age interval)
+returns void language plpgsql as $f$
+declare v_p uuid; v_o uuid;
+begin
+  select p.id into v_p from public.products p join public.shops s on s.id = p.shop_id
+   where s.slug = 'glow-demo' and p.kind = 'item' and p.is_active
+     and not exists (select 1 from public.product_option_types t where t.product_id = p.id)
+     and coalesce(p.stock, 9) > 0 order by p.name limit 1;
+  perform public.place_order('glow-demo', 'Test', '70123456', 'delivery', 'Beirut', 'Beirut', 'Achrafieh', null, 'Street 1', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', v_p, 'variant_id', null, 'quantity', 1)), true, '{}'::jsonb);
+  v_o := pg_temp.last_order_id();
+  update public.orders set status = 'pending' where id = v_o;
+  update public.orders set status = 'refused' where id = v_o;
+  update public.orders set created_at = now() - p_age where id = v_o;
+end;
+$f$;
+
+insert into sec_results (who, test, result) values
+('db', 'new orders start on the board as "new"',
+  pg_temp.sec_check(null, null, $q$select pg_temp.demo_order(); select 1 from public.orders where id = pg_temp.last_order_id() and stage = 'new'$q$, 'rows')),
+('anon', 'stage: move an order',
+  pg_temp.sec_check('anon', null, $q$select public.order_stage(gen_random_uuid(), 'confirmed')$q$, 'denied')),
+('other shop', 'stage: move another shop''s order',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'confirmed')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.demo_order()$q$)),
+('staff', 'stage: confirm = status pending + stage confirmed (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'confirmed');
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'pending' and stage = 'confirmed'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order()$q$)),
+('staff', 'stage: a new order can''t skip to delivered',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$, 'error', 'Confirm order',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order()$q$)),
+('staff', 'stage: staff can''t set the stage directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.orders set stage = 'delivered' where id = pg_temp.last_order_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order()$q$)),
+('staff', 'stage: a company shop can''t use "out for delivery"',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'out_for_delivery')$q$, 'error', 'doesn''t deliver this way',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed')$q$)),
+('staff', 'stage: company delivered + cash = still pending ("cash with the company") (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'in_transit'); select public.order_stage(pg_temp.last_order_id(), 'delivered');
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'pending' and stage = 'delivered'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed')$q$)),
+('db', 'stage: a company delivery counts as delivered for the phone''s record (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.delivery_outcomes where order_id = pg_temp.last_order_id() and outcome = 'delivered'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed');
+      select public.order_stage(pg_temp.last_order_id(), 'in_transit'); select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$)),
+('staff', 'stage: own driver delivered = paid (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'out_for_delivery'); select public.order_stage(pg_temp.last_order_id(), 'delivered');
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and stage = 'delivered'$q$, 'rows',
+    p_setup => $q$update public.shops set delivery_by = 'own' where id = pg_temp.demo_id();
+      select pg_temp.as_staff(); select pg_temp.demo_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed')$q$)),
+('staff', 'stage: picked up = paid (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'ready'); select public.order_stage(pg_temp.last_order_id(), 'picked_up');
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and stage = 'picked_up'$q$, 'rows',
+    p_setup => $q$update public.shops set pickup_on = true where id = pg_temp.demo_id();
+      select pg_temp.as_staff(); select pg_temp.demo_order(p_method => 'pickup', p_gov => null, p_district => null, p_street => null);
+      select public.order_stage(pg_temp.last_order_id(), 'confirmed')$q$)),
+('staff', 'stage: a pickup can''t be handed to a delivery company',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'in_transit')$q$, 'error', 'not a delivery',
+    p_setup => $q$update public.shops set pickup_on = true where id = pg_temp.demo_id();
+      select pg_temp.as_staff(); select pg_temp.demo_order(p_method => 'pickup', p_gov => null, p_district => null, p_street => null);
+      select public.order_stage(pg_temp.last_order_id(), 'confirmed')$q$)),
+('staff', 'stage: Mark paid on an open delivery = delivered; cancel = off the board (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.mark_paid(pg_temp.last_order_id());
+       select public.cancel_order((select id from public.orders where shop_id = pg_temp.demo_id() and status = 'unconfirmed' limit 1), 'test');
+       select 1 from public.orders where id = pg_temp.last_order_id() and stage = 'delivered'
+         and not exists (select 1 from public.orders where shop_id = pg_temp.demo_id() and status = 'cancelled' and stage is not null)$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order(p_phone => '70123457'); select pg_temp.demo_order();
+      select public.order_stage(pg_temp.last_order_id(), 'confirmed')$q$)),
+('staff', 'stage: moves are written to the order history (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.order_history where order_id = pg_temp.last_order_id() and text = 'Handed to the delivery company'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed');
+      select public.order_stage(pg_temp.last_order_id(), 'in_transit')$q$)),
+('staff', 'stage: the kitchen''s Ready moves the order to ready (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.kitchen_set_state(pg_temp.last_order_id(), 'ready');
+       select 1 from public.orders where id = pg_temp.last_order_id() and stage = 'ready'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.rest_on(); select pg_temp.demo_order();
+      select public.kitchen_accept(pg_temp.last_order_id(), 10)$q$)),
+('staff', 'bulk: confirm several orders at once (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_bulk(pg_temp.demo_id(), array(select id from public.orders where shop_id = pg_temp.demo_id()), 'confirm');
+       select 1 where (select count(*) from public.orders where shop_id = pg_temp.demo_id() and stage = 'confirmed') = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order(p_phone => '70123457'); select pg_temp.demo_order()$q$)),
+('staff', 'bulk: one problem = nothing changes',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_bulk(pg_temp.demo_id(), array(select id from public.orders where shop_id = pg_temp.demo_id()), 'delivered')$q$, 'error', 'Confirm order',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order(p_phone => '70123457'); select pg_temp.demo_order()$q$)),
+('staff', 'bulk: another shop''s order can''t be slipped in',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_bulk(pg_temp.demo_id(), array[pg_temp.last_order_id(), (select id from public.orders where shop_id <> pg_temp.demo_id() limit 1)], 'confirm')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order()$q$)),
+('other shop', 'bulk: another shop''s staff can''t act on our orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.orders_bulk(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'confirm')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.demo_order()$q$)),
+('staff', 'bulk: more than 200 orders refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_bulk(pg_temp.demo_id(), array(select gen_random_uuid() from generate_series(1, 201)), 'confirm')$q$, 'error', '1 to 200',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('anon', 'needs you: the public can''t read it',
+  pg_temp.sec_check('anon', null, $q$select public.live_needs(pg_temp.demo_id())$q$, 'denied')),
+('other shop', 'needs you: another shop''s owner can''t read ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004', $q$select public.live_needs(pg_temp.demo_id())$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('staff', 'needs you: counts new orders, oldest tab = orders (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.live_needs(pg_temp.demo_id()) @> '{"orders": 2, "total": 2, "tab": "orders"}'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order(p_phone => '70123457'); select pg_temp.demo_order()$q$)),
+('staff', 'refused elsewhere: an old refusal at another shop is counted (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.orders_risk(pg_temp.demo_id(), array[pg_temp.last_order_id()]) where refused = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.glow_refused(interval '2 days'); select pg_temp.demo_order()$q$)),
+('staff', 'refused elsewhere: a refusal younger than 24 h doesn''t count',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.orders_risk(pg_temp.demo_id(), array[pg_temp.last_order_id()]) where refused > 0$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.glow_refused(interval '1 hour'); select pg_temp.demo_order()$q$)),
+('staff', 'refused elsewhere: only this shop''s orders are answered',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.orders_risk(pg_temp.demo_id(), array(select id from public.orders where shop_id <> pg_temp.demo_id()))$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.glow_refused(interval '2 days')$q$)),
+('anon', 'refused elsewhere: the public can''t ask',
+  pg_temp.sec_check('anon', null, $q$select * from public.orders_risk(pg_temp.demo_id(), array[gen_random_uuid()])$q$, 'denied')),
+('staff', 'staff can''t change who delivers / the kitchen screen',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shops set delivery_by = 'own' where id = pg_temp.demo_id() returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('owner', 'owner sets who delivers + the kitchen screen (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set delivery_by = 'both' where id = pg_temp.demo_id();
+       update public.shop_restaurant_settings set kitchen_screen_on = true, kitchen_print_on_confirm = false where shop_id = pg_temp.demo_id() returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$));
 
 -- =====================================================================
 -- RESULTS

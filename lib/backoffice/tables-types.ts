@@ -20,6 +20,8 @@ export type BoardRound = {
   at: string;
   status: "unconfirmed" | "pending" | "paid" | "cancelled" | "refused";
   kitchen: "held" | "new" | "preparing" | "ready" | "done" | null;
+  /** Where the round is (Step 11): confirmed → preparing → ready → served. */
+  stage: string | null;
   guest: string | null;
   phone: string | null; // only when the customer typed one
   fromPhone: boolean; // sent from a table phone (→ "Block this phone")
@@ -64,6 +66,8 @@ export type TablesBoard = {
   holdMinutes: number;
   paused: boolean;
   soundOn: boolean;
+  /** Live → Kitchen is on (then the kitchen presses Ready). */
+  kitchenOn: boolean;
   tables: BoardTable[];
   bills: BoardBill[]; // open
   closedToday: BoardBill[];

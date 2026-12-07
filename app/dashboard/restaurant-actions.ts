@@ -85,6 +85,8 @@ export async function saveRestaurantSettingsAction(input: unknown): Promise<Rest
     dineInOn: bool(i.dineInOn),
     dineInNoQr: bool(i.dineInNoQr),
     kitchenSoundOn: i.kitchenSoundOn !== false,
+    kitchenScreenOn: bool(i.kitchenScreenOn),
+    kitchenPrintOnConfirm: i.kitchenPrintOnConfirm !== false,
     cartUpsell: Array.isArray(i.cartUpsell) ? i.cartUpsell.filter(isUuid) : [],
     tableOkFirst: i.tableOkFirst !== false,
     tableRoundsMax: Number(i.tableRoundsMax),

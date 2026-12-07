@@ -28,7 +28,7 @@ async function Sheet() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <PrintNow label={t.backoffice.restaurant.kitchen.ticket.printNow} />
-        <Link href="/dashboard/tables" className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-4 font-semibold">{p.back}</Link>
+        <Link href="/dashboard/live?tab=tables" className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-4 font-semibold">{p.back}</Link>
       </div>
       <ul className="grid grid-cols-2 gap-4 bg-white text-black print:gap-[6mm] sm:grid-cols-3">
         {qrs.map((q) => (

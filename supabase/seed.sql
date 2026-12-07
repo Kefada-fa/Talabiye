@@ -444,11 +444,15 @@ begin
   from (values ('Burgers', 1), ('Wraps', 2), ('Manakeesh', 3), ('Breakfast', 4), ('Sides', 5), ('Sweets', 6), ('Drinks', 7)) x(n, o)
   where l.shop_id = v_shop and l.kind = 'category' and l.name = x.n;
 
+  -- Live → Orders: our own drivers (Out for delivery).
+  update public.shops set delivery_by = 'own' where id = v_shop;
+
   -- ---- Restaurant settings: every feature on ----
   update public.shop_restaurant_settings
      set restaurant_on = true, addons_on = true, badges_on = true, upsells_on = true, deals_on = true,
          hours_ordering_on = true, closed_mode = 'later', later_on = true, slot_minutes = 30, slot_max_orders = 3,
          prep_min = 15, prep_max = 25, dine_in_on = true, kitchen_sound_on = true, book_button_on = true,
+         kitchen_screen_on = true,
          cart_upsell = array[v_fries, v_cola, v_lemon, v_kunafa]
    where shop_id = v_shop;
 
@@ -504,12 +508,80 @@ begin
     jsonb_build_object('table_code', (select code from public.shop_tables where shop_id = v_shop and name = 'T5'),
                        'device', repeat('a1', 16), 'bill_id', v_bill));
 
+  -- Two delivery orders for Live: one new (to confirm), one already in the kitchen.
+  r := public.place_order('menu-demo', 'Omar', '70222001', 'delivery', null, null, null, null, 'Bliss Street', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', f, 'variant_id', null, 'quantity', 3)), true,
+    jsonb_build_object('area_id', (select id from public.shop_delivery_areas where shop_id = v_shop and visible order by position limit 1)));
+  r := public.place_order('menu-demo', 'Lina', '70222002', 'delivery', null, null, null, null, 'Makdessi Street', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', h, 'variant_id', null, 'quantity', 2),
+                      jsonb_build_object('product_id', f, 'variant_id', null, 'quantity', 1)), true,
+    jsonb_build_object('area_id', (select id from public.shop_delivery_areas where shop_id = v_shop and visible order by position limit 1)));
+  update public.orders set status = 'pending', prep_minutes = 20, ready_at = now() + interval '15 minutes' where id = (r ->> 'order_id')::uuid;
+
   -- T3, phone B: a first round waiting for a staff OK (cancelled by itself after 15 min).
   r := public.place_order('menu-demo', 'Maya', '', 'dine_in', null, null, null, null, null, null, null,
     jsonb_build_array(jsonb_build_object('product_id', h, 'variant_id', null, 'quantity', 1)), false,
     jsonb_build_object('table_code', (select code from public.shop_tables where shop_id = v_shop and name = 'T3'), 'device', repeat('b2', 16)));
 
   update public.shop_restaurant_settings set hours_ordering_on = true where shop_id = v_shop;
+end $$;
+
+-- ---- glow-demo: Live → Orders with a delivery company, orders in every column ----
+-- (Stages are set directly here, as the platform; staff move them with buttons.)
+do $$
+declare
+  v_shop  uuid := (select id from public.shops where slug = 'glow-demo');
+  v_serum uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'glow-demo') and name = 'Hydrating Face Serum 30ml');
+  v_brush uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'glow-demo') and name = 'Makeup Brush Set');
+  v_kef   uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'kefada-demo') and name = 'Building Blocks Set');
+  r       jsonb;
+  o       record;
+begin
+  update public.shops set pickup_on = true, pickup_note = 'Pick up from our studio in Achrafieh.', delivery_by = 'company' where id = v_shop;
+
+  -- A phone that refused an order at ANOTHER demo shop 3 days ago → "Refused 1× elsewhere" on glow-demo.
+  r := public.place_order('kefada-demo', 'Rita', '70999001', 'delivery', 'Beirut', 'Beirut', 'Hamra', null, 'Street 9', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', v_kef, 'variant_id', null, 'quantity', 1)), true, '{}'::jsonb);
+  update public.orders set status = 'pending' where id = (r ->> 'order_id')::uuid;
+  update public.orders set status = 'refused' where id = (r ->> 'order_id')::uuid;
+  update public.orders set created_at = now() - interval '3 days' where id = (r ->> 'order_id')::uuid;
+
+  -- who · phone · method · item · qty · where it is now
+  for o in select * from (values
+    ('Lara',  '70111001', 'delivery', v_serum, 1, 'new',        30),
+    ('Rita',  '70999001', 'delivery', v_brush, 1, 'new',        12),
+    ('Nour',  '71111003', 'pickup',   v_serum, 2, 'new',         5),
+    ('Hadi',  '76111004', 'delivery', v_serum, 1, 'confirmed',  95),
+    ('Sara',  '78111005', 'delivery', v_brush, 1, 'confirmed',  80),
+    ('Joe',   '79111006', 'delivery', v_serum, 1, 'ready',     150),
+    ('Mira',  '81111007', 'pickup',   v_brush, 1, 'ready',     140),
+    ('Karim', '03111008', 'delivery', v_serum, 1, 'in_transit', 240),
+    ('Dana',  '70111009', 'delivery', v_brush, 1, 'in_transit', 230),
+    ('Tony',  '70111010', 'delivery', v_serum, 1, 'delivered', 300),
+    ('Rana',  '71111011', 'pickup',   v_brush, 1, 'picked_up', 200)
+  ) as x(name, phone, method, product, qty, stage, minutes)
+  loop
+    r := public.place_order('glow-demo', o.name, o.phone, o.method,
+      case when o.method = 'delivery' then 'Beirut' end, case when o.method = 'delivery' then 'Beirut' end,
+      case when o.method = 'delivery' then 'Achrafieh' end, null, case when o.method = 'delivery' then 'Street 1' end, null, null,
+      jsonb_build_array(jsonb_build_object('product_id', o.product, 'variant_id', null, 'quantity', o.qty)), true, '{}'::jsonb);
+    update public.orders set created_at = now() - make_interval(mins => o.minutes) where id = (r ->> 'order_id')::uuid;
+    if o.stage <> 'new' then
+      update public.orders set status = 'pending' where id = (r ->> 'order_id')::uuid; -- → confirmed
+    end if;
+    if o.stage = 'picked_up' then
+      update public.orders set status = 'paid' where id = (r ->> 'order_id')::uuid;   -- → picked up
+    elsif o.stage in ('ready', 'in_transit', 'delivered') then
+      update public.orders set stage = 'ready' where id = (r ->> 'order_id')::uuid;
+      if o.stage <> 'ready' then
+        update public.orders set stage = 'in_transit' where id = (r ->> 'order_id')::uuid;
+      end if;
+      if o.stage = 'delivered' then
+        -- Delivered by the company, cash still with them (paid later with "Mark paid").
+        update public.orders set stage = 'delivered' where id = (r ->> 'order_id')::uuid;
+      end if;
+    end if;
+  end loop;
 end $$;
 
 -- ===================== bloom-demo · Bloom (gifts) =====================

@@ -164,6 +164,7 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
     freeAbove: moneyText(settings.freeAbove),
     deliveryNote: settings.deliveryNote ?? "",
     pickupOn: settings.pickupOn,
+    deliveryBy: settings.deliveryBy,
     pickupNote: settings.pickupNote ?? "",
   });
   const v = sec.value;
@@ -271,6 +272,18 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
             <TextField label={d.freeAbove} value={v.freeAbove} onChange={(x) => sec.update("freeAbove", x)} error={e.freeAbove} inputMode="decimal" prefix="$" className="max-w-40" />
           )}
           <TextField label={d.deliveryNote} hint={d.deliveryNoteHint} value={v.deliveryNote} onChange={(x) => sec.update("deliveryNote", x)} error={e.deliveryNote} max={160} />
+          {/* Staff only: customers never see who delivers. */}
+          <Choice
+            label={d.deliveryBy}
+            value={v.deliveryBy}
+            options={[
+              { value: "company", label: d.deliveryByOptions.company },
+              { value: "own", label: d.deliveryByOptions.own },
+              { value: "both", label: d.deliveryByOptions.both },
+            ]}
+            onChange={(x) => sec.update("deliveryBy", x)}
+          />
+          <p className="text-sm text-bo-muted">{d.deliveryByHint}</p>
         </div>
       )}
 

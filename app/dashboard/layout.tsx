@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
 import { backofficeFontVars } from "@/lib/backoffice/fonts";
-import { getDashboardContext, getDashboardSummary } from "@/lib/backoffice/context";
+import { getDashboardContext } from "@/lib/backoffice/context";
+import { getLiveNeeds } from "@/lib/orders/live";
 import { AppShell } from "@/components/backoffice/app-shell";
 import { Card } from "@/components/backoffice/ui";
 import { logOutAction } from "@/lib/auth/actions";
@@ -47,16 +48,15 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const [summary, rest] = await Promise.all([getDashboardSummary(ctx.current.id), getRestaurantSettings(ctx.current.id)]);
+  const [needs, rest] = await Promise.all([getLiveNeeds(ctx.current.id), getRestaurantSettings(ctx.current.id)]);
 
   return (
     <AppShell
       key={ctx.current.id}
       shop={{ id: ctx.current.id, name: ctx.current.name, slug: ctx.current.slug, logoUrl: ctx.current.logoUrl }}
       shops={ctx.shops.map((s) => ({ id: s.id, name: s.name }))}
-      initialUnconfirmed={summary.unconfirmedCount}
+      initialNeeds={{ total: needs.total, tab: needs.tab }}
       restaurantOn={rest.settings.restaurantOn}
-      tablesOn={rest.settings.restaurantOn && rest.settings.dineInOn}
     >
       {children}
     </AppShell>

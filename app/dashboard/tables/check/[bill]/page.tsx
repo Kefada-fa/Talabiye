@@ -56,7 +56,7 @@ async function Check({ params }: { params: PageProps<"/dashboard/tables/check/[b
     <div className="flex flex-col items-start gap-4">
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <PrintNow label={t.backoffice.restaurant.kitchen.ticket.printNow} />
-        <Link href="/dashboard/tables" className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-4 font-semibold">{p.back}</Link>
+        <Link href="/dashboard/live?tab=tables" className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-4 font-semibold">{p.back}</Link>
       </div>
       <article className="kitchen-ticket w-[72mm] bg-white p-2 font-mono text-[12px] leading-snug text-black">
         <h1 className="text-center text-lg font-bold">{ctx.current.name}</h1>

@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { getUnconfirmedCountAction, switchShopAction } from "@/lib/backoffice/actions";
+import { switchShopAction } from "@/lib/backoffice/actions";
+import { getLiveNeedsAction } from "@/app/dashboard/live/actions";
 import { logOutAction } from "@/lib/auth/actions";
 import { fill, t } from "@/lib/i18n";
 import { SETTINGS_BASE } from "@/lib/settings/sections";
 import { SettingsMenu } from "./settings/settings-menu";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
-  InvoiceIcon, LogoutIcon, KitchenIcon, MenuIcon, TableIcon, PlusIcon, PulseIcon, UsersIcon,
+  InvoiceIcon, LiveIcon, LogoutIcon, MenuIcon, PlusIcon, PulseIcon, UsersIcon,
 } from "./icons";
 
 type ShopInfo = { id: string; name: string; slug: string; logoUrl: string | null };
@@ -19,7 +20,9 @@ const nav = t.backoffice.nav;
 
 const NAV = [
   { href: "/dashboard", label: nav.home, Icon: HomeIcon, exact: true },
-  { href: "/dashboard/invoices", label: nav.invoices, Icon: InvoiceIcon, badge: true },
+  // Live = what's happening now (Orders · Kitchen · Tables); its badge = what needs you.
+  { href: "/dashboard/live", label: nav.live, Icon: LiveIcon, badge: true },
+  { href: "/dashboard/invoices", label: nav.invoices, Icon: InvoiceIcon },
   { href: "/dashboard/inventory", label: nav.inventory, Icon: BoxIcon },
   { href: "/dashboard/customers", label: nav.customers, Icon: UsersIcon },
   { href: "/dashboard/reports", label: nav.reports, Icon: ChartIcon },
@@ -27,12 +30,10 @@ const NAV = [
   { href: "/dashboard/settings", label: nav.settings, Icon: GearIcon },
 ] as const;
 
-const PHONE_TABS = NAV.slice(0, 4); // Home, Invoices, Inventory, Customers (+ More)
-const MORE_ITEMS = NAV.slice(4); // Reports, Traffic, Settings
+const PHONE_TABS = NAV.slice(0, 4); // Home, Live, Invoices, Inventory (+ More)
+const MORE_ITEMS = NAV.slice(4); // Customers, Reports, Traffic, Settings
 /** Restaurant mode (10b): the Menu page, after Inventory (phone: in More). */
 const MENU_ITEM = { href: "/dashboard/menu", label: nav.menuPage, Icon: MenuIcon };
-const KITCHEN_ITEM = { href: "/dashboard/kitchen", label: nav.kitchen, Icon: KitchenIcon };
-const TABLES_ITEM = { href: "/dashboard/tables", label: nav.tables, Icon: TableIcon };
 type NavItem = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode; exact?: boolean; badge?: boolean };
 
 function isActive(pathname: string, href: string, exact?: boolean) {
@@ -41,39 +42,40 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 
 /** Page title for the phone top bar. */
 function titleFor(pathname: string): string {
-  const match = [...NAV, MENU_ITEM as NavItem, KITCHEN_ITEM as NavItem, TABLES_ITEM as NavItem].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
+  const match = [...NAV, MENU_ITEM as NavItem].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
   return match?.label ?? nav.home;
 }
 
+/** Live's link opens the tab with the oldest waiting item. */
+const liveHref = (tab: Needs["tab"]) => (tab ? `/dashboard/live?tab=${tab}` : "/dashboard/live");
+type Needs = { total: number; tab: "orders" | "tables" | null };
+
 /**
  * Back-office frame: dark sidebar (computer) or top bar + bottom tabs
- * (phone, under 768px). Shows the unconfirmed-orders count, refreshed on
+ * (phone, under 768px). Shows the "needs you" count on Live, refreshed on
  * every page change and every 60 seconds.
  */
 export function AppShell({
   shop,
   shops,
-  initialUnconfirmed,
+  initialNeeds,
   restaurantOn = false,
-  tablesOn = false,
   children,
 }: {
   shop: ShopInfo;
   shops: { id: string; name: string }[];
-  initialUnconfirmed: number;
+  initialNeeds: Needs;
   /** Restaurant mode on → the Menu page in the menu. */
   restaurantOn?: boolean;
-  /** Restaurant + Dine-in on → the Tables board in the menu. */
-  tablesOn?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const rest: NavItem[] = restaurantOn ? [KITCHEN_ITEM, ...(tablesOn ? [TABLES_ITEM] : []), MENU_ITEM] : [];
-  const navItems: readonly NavItem[] = restaurantOn ? [...NAV.slice(0, 3), ...rest, ...NAV.slice(3)] : NAV;
-  const moreItems: readonly NavItem[] = restaurantOn ? [...rest, ...MORE_ITEMS] : MORE_ITEMS;
+  const navItems: readonly NavItem[] = restaurantOn ? [...NAV.slice(0, 4), MENU_ITEM, ...NAV.slice(4)] : NAV;
+  const moreItems: readonly NavItem[] = restaurantOn ? [MENU_ITEM, ...MORE_ITEMS] : MORE_ITEMS;
   // (The layout gives AppShell a new `key` per shop, so this starts fresh
   // after a shop switch.)
-  const [unconfirmed, setUnconfirmed] = useState(initialUnconfirmed);
+  const [needs, setNeeds] = useState<Needs>(initialNeeds);
+  const hrefOf = (item: NavItem) => (item.badge ? liveHref(needs.tab) : item.href);
   // The "More" sheet remembers the page it was opened on, so it closes by
   // itself when the user goes to another page.
   const [moreOpenOn, setMoreOpenOn] = useState<string | null>(null);
@@ -87,8 +89,8 @@ export function AppShell({
   useEffect(() => {
     let alive = true;
     const refresh = () =>
-      getUnconfirmedCountAction(shop.id)
-        .then((n) => alive && setUnconfirmed(n))
+      getLiveNeedsAction(shop.id)
+        .then((n) => alive && setNeeds({ total: n.total, tab: n.tab }))
         .catch(() => {});
     refresh();
     const timer = setInterval(refresh, 60_000);
@@ -133,10 +135,10 @@ export function AppShell({
               }
               return (
                 <li key={item.href}>
-                  <Link href={item.href} aria-current={active && pathname === item.href ? "page" : undefined} className={rowClass}>
+                  <Link href={hrefOf(item)} aria-current={active && pathname === item.href ? "page" : undefined} className={rowClass}>
                     <item.Icon />
                     <span className="flex-1">{item.label}</span>
-                    {"badge" in item && item.badge && <CountBadge count={unconfirmed} />}
+                    {"badge" in item && item.badge && <CountBadge count={needs.total} />}
                   </Link>
                 </li>
               );
@@ -180,7 +182,8 @@ export function AppShell({
         </header>
 
         <main className="flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8 print:p-0">
-          <div className="mx-auto w-full max-w-5xl">{children}</div>
+          {/* Live is a wide board (tablet landscape first). */}
+          <div className={`mx-auto w-full ${isActive(pathname, "/dashboard/live") ? "max-w-none" : "max-w-5xl"}`}>{children}</div>
         </main>
 
         {/* Phone: bottom tabs */}
@@ -194,7 +197,7 @@ export function AppShell({
               return (
                 <li key={item.href}>
                   <Link
-                    href={item.href}
+                    href={hrefOf(item)}
                     aria-current={active ? "page" : undefined}
                     className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
                       active ? "text-bo-accent" : "text-bo-muted"
@@ -202,9 +205,9 @@ export function AppShell({
                   >
                     <span className="relative">
                       <item.Icon className="h-6 w-6" />
-                      {"badge" in item && item.badge && unconfirmed > 0 && (
+                      {"badge" in item && item.badge && needs.total > 0 && (
                         <span className="absolute -right-3 -top-1.5">
-                          <CountBadge count={unconfirmed} small />
+                          <CountBadge count={needs.total} small />
                         </span>
                       )}
                     </span>
@@ -242,7 +245,7 @@ function CountBadge({ count, small = false }: { count: number; small?: boolean }
   if (count <= 0) return null;
   return (
     <span
-      aria-label={fill(nav.unconfirmedBadge, { count })}
+      aria-label={fill(nav.needsBadge, { count })}
       className={`inline-flex items-center justify-center rounded-full bg-bo-attention font-bold text-bo-ink ${
         small ? "h-4 min-w-4 px-1 text-[10px]" : "h-6 min-w-6 px-1.5 text-xs"
       }`}

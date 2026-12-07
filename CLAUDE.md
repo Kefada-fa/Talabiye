@@ -60,7 +60,7 @@ FEATURES only, never for product rules.**
   `YYYYMMDDHHMMSS_description.sql`). Never edit a migration that has
   already been run — add a new one instead. The user runs them in the
   Supabase SQL Editor.
-- `supabase/seed.sql` creates the 5 DEMO shops (re-runnable; menu-demo also has tables T1–T8, an open bill on T5 and a round waiting for an OK on T3 — it expires 15 min after seeding): `kefada-demo`
+- `supabase/seed.sql` creates the 5 DEMO shops (re-runnable; menu-demo also has tables T1–T8, an open bill on T5, a round waiting for an OK on T3 — it expires 15 min after seeding — and 2 delivery orders; glow-demo has 11 orders across the Live columns + one phone refused elsewhere): `kefada-demo`
   (Atelier), `glow-demo`, `pulse-demo`, `menu-demo`, `bloom-demo` — one per
   theme, mixed items, filled sections. It deletes/changes ONLY those exact
   slugs (a fingerprint check at the end aborts if any other shop or item
@@ -763,6 +763,33 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     photos and from each photo's Adjust button; saved by
     `setPhotoFocusAction` (members). Full view: `photo-viewer.tsx`
     (whole photo, swipe/arrows, pinch/double-tap zoom, X/Esc/Back).
+- **Live (Step 11 A1, migration 20261213100000):** `/dashboard/live?tab=orders|kitchen|tables`
+  (`/dashboard/kitchen` and `/dashboard/tables` redirect there). Orders = delivery + pickup
+  (never table rounds); Kitchen tab only with `shop_restaurant_settings.kitchen_screen_on`
+  (default OFF; then order cards / table rounds get Preparing → Ready and
+  `kitchen_print_on_confirm` opens the ticket(s): `/dashboard/kitchen/tickets?ids=…`);
+  Tables tab with dine-in. Non-restaurant shops: Orders only, no tab bar.
+  - **`orders.stage`** (where the order IS) next to `status` (money): new → confirmed →
+    preparing → ready → in_transit (company) / out_for_delivery (own) → delivered;
+    picked_up; served; returned (Part B); null = off the board (cancelled / refused).
+    Trigger `private.sync_order_stage` keeps it in step (confirm → confirmed, kitchen
+    preparing/ready, Mark paid → final stage unless `app.keep_stage`, dine-in kitchen
+    done → served); history rows by `write_stage_history`. Members move it ONLY via
+    `order_stage(order, stage, prep)` / `orders_bulk(shop, ids, confirm|ready|handed|out|delivered)`
+    (all or nothing, ≤ 200, own shop) → `private.move_order`. Cash rules: picked up or
+    own-driver delivered = paid; company delivered = stays pending ("Cash with the
+    delivery company") until Mark paid. Paid orders can't be cancelled from the board.
+    `delivery_outcomes` counts stage delivered/picked_up as delivered.
+  - `shops.delivery_by` company | own | both (Settings → Delivery, saved with the delivery
+    card; restaurants were backfilled to own). Board rules in ONE file
+    `lib/orders/stages.ts` (columns, `movesFor`, `bulkFor`, unit-tested), words in
+    `lib/orders/labels.ts`, data `lib/orders/live.ts`, actions `app/dashboard/live/actions.ts`.
+  - "Needs you" badge on Live = `live_needs(shop)` (new orders + held rounds + bills asked +
+    waiters; `tab` = where the oldest is). "Refused N× elsewhere" = `orders_risk`
+    (other shops, orders older than 24 h, counts only).
+  - ONE sound switch `LiveSoundProvider` (`components/backoffice/live/live-sound.tsx`,
+    remembered in localStorage `bo:live-sound`; first tap brings it back): order / round /
+    bill sounds from the needs poll; the kitchen tab plays "order" for new dishes.
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

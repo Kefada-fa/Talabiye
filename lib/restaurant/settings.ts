@@ -33,6 +33,10 @@ export type RestaurantSettings = {
   /** Dine-in from the normal shop page with a typed table number (off = only from table QR links, 10b+). */
   dineInNoQr: boolean;
   kitchenSoundOn: boolean;
+  /** Live → Kitchen tab (off: Orders cards / table rounds get Preparing → Ready). */
+  kitchenScreenOn: boolean;
+  /** Kitchen screen off: print the kitchen ticket when an order is confirmed. */
+  kitchenPrintOnConfirm: boolean;
   cartUpsell: string[];
   // Table ordering (QR links, Part B)
   tableOkFirst: boolean; // the first round from each phone waits for a staff OK
@@ -65,6 +69,8 @@ export const DEFAULT_RESTAURANT: RestaurantSettings = {
   dineInOn: false,
   dineInNoQr: false,
   kitchenSoundOn: true,
+  kitchenScreenOn: false,
+  kitchenPrintOnConfirm: true,
   cartUpsell: [],
   tableOkFirst: true,
   tableRoundsMax: 3,
@@ -79,7 +85,8 @@ export const DEFAULT_RESTAURANT: RestaurantSettings = {
 export const RESTAURANT_COLUMNS =
   "restaurant_on, addons_on, badges_on, upsells_on, deals_on, hours_ordering_on, closed_mode, later_on, slot_minutes, " +
   "slot_max_orders, prep_min, prep_max, busy_minutes, busy_until, dine_in_on, dine_in_no_qr, kitchen_sound_on, cart_upsell, " +
-  "table_ok_first, table_rounds_max, table_idle_hours, table_hold_minutes, service_pct, table_ordering_paused, book_button_on";
+  "table_ok_first, table_rounds_max, table_idle_hours, table_hold_minutes, service_pct, table_ordering_paused, book_button_on, " +
+  "kitchen_screen_on, kitchen_print_on_confirm";
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
 
@@ -105,6 +112,8 @@ export function readRestaurantSettings(row: Record<string, unknown> | null | und
     dineInOn: row.dine_in_on === true,
     dineInNoQr: row.dine_in_no_qr === true,
     kitchenSoundOn: row.kitchen_sound_on !== false,
+    kitchenScreenOn: row.kitchen_screen_on === true,
+    kitchenPrintOnConfirm: row.kitchen_print_on_confirm !== false,
     cartUpsell: Array.isArray(row.cart_upsell) ? row.cart_upsell.filter((x): x is string => typeof x === "string") : [],
     tableOkFirst: row.table_ok_first !== false,
     tableRoundsMax: num(row.table_rounds_max) ?? 3,
@@ -160,6 +169,8 @@ export function restaurantRow(f: RestaurantForm): Record<string, unknown> {
     dine_in_on: f.dineInOn,
     dine_in_no_qr: f.dineInNoQr,
     kitchen_sound_on: f.kitchenSoundOn,
+    kitchen_screen_on: f.kitchenScreenOn,
+    kitchen_print_on_confirm: f.kitchenPrintOnConfirm,
     cart_upsell: [...new Set(f.cartUpsell)].slice(0, CART_UPSELL_MAX),
     table_ok_first: f.tableOkFirst,
     table_rounds_max: f.tableRoundsMax,

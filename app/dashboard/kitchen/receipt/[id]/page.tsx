@@ -51,7 +51,7 @@ async function Receipt({ params }: { params: PageProps<"/dashboard/kitchen/recei
     <div className="flex flex-col items-start gap-4">
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <PrintNow label={k.ticket.printNow} />
-        <Link href="/dashboard/kitchen" className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-4 font-semibold">{k.ticket.back}</Link>
+        <Link href="/dashboard/live" className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-4 font-semibold">{k.ticket.back}</Link>
         <p className="text-sm text-bo-muted">{r.hint}</p>
       </div>
       {/* 80 mm roll: about 72 mm printable. */}

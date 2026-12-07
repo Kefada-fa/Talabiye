@@ -1,0 +1,84 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { t } from "@/lib/i18n";
+import { getDashboardContext } from "@/lib/backoffice/context";
+import { getRestaurantSettings } from "@/lib/restaurant/data";
+import { getKitchenOrders } from "@/lib/restaurant/kitchen";
+import { getShopBySlug } from "@/lib/storefront/data";
+import { getTablePicker, getTableQrs, getTablesBoard } from "@/lib/backoffice/tables";
+import { getLiveBoard, getLiveNeeds, getLiveSetup } from "@/lib/orders/live";
+import { Card, PageTitle } from "@/components/backoffice/ui";
+import { LiveView, type LiveTab } from "@/components/backoffice/live/live-view";
+
+const L = t.backoffice.live;
+
+export const metadata: Metadata = { title: L.title };
+
+/**
+ * Live (every member): Orders (delivery + pickup) · Kitchen (kitchen screen
+ * on) · Tables (dine-in on). Invoices stays the full history.
+ */
+export default function LivePage({ searchParams }: PageProps<"/dashboard/live">) {
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle title={L.title} subtitle={L.intro} />
+      <Suspense fallback={<p className="py-10 text-center text-bo-muted">{t.common.loading}</p>}>
+        <LiveLoader searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboard/live">["searchParams"] }) {
+  const ctx = await getDashboardContext();
+  if (!ctx.current) return null;
+  const shopId = ctx.current.id;
+  const wanted = (await searchParams).tab;
+  const [{ settings }, setup, board, needs] = await Promise.all([
+    getRestaurantSettings(shopId),
+    getLiveSetup(shopId),
+    getLiveBoard(shopId),
+    getLiveNeeds(shopId),
+  ]);
+  if (!board) return <Card><p className="text-bo-muted">{L.errors.generic}</p></Card>;
+
+  const kitchenOn = settings.restaurantOn && settings.kitchenScreenOn;
+  const tablesOn = settings.restaurantOn && settings.dineInOn;
+  const tabs: LiveTab[] = ["orders", ...(kitchenOn ? (["kitchen"] as const) : []), ...(tablesOn ? (["tables"] as const) : [])];
+  const tab: LiveTab = tabs.find((x) => x === wanted) ?? "orders";
+
+  const [kitchenOrders, tables] = await Promise.all([
+    kitchenOn ? getKitchenOrders(shopId) : null,
+    tablesOn
+      ? (async () => {
+          const shop = await getShopBySlug(ctx.current!.slug);
+          const [tb, picker, qrs] = await Promise.all([
+            getTablesBoard(shopId, ctx.current!.role === "owner"),
+            getTablePicker(shopId, shop?.defaultLanguage ?? "en"),
+            getTableQrs(shopId, ctx.current!.slug),
+          ]);
+          return tb ? { board: tb, picker, qrs } : undefined;
+        })()
+      : undefined,
+  ]);
+
+  return (
+    <LiveView
+      tab={tab}
+      tabs={tabs.filter((x) => x !== "tables" || tables)}
+      needs={needs}
+      orders={{
+        board,
+        setup: {
+          by: setup.by,
+          kitchenOn,
+          printOnConfirm: settings.restaurantOn && settings.kitchenPrintOnConfirm,
+          restaurant: settings.restaurantOn,
+          defaultPrep: settings.prepMax ?? settings.prepMin ?? 20,
+        },
+      }}
+      kitchen={kitchenOn ? { orders: kitchenOrders ?? [], soundOn: settings.kitchenSoundOn } : undefined}
+      tables={tables ?? undefined}
+    />
+  );
+}

@@ -279,12 +279,17 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
               ))}
             </div>
             {sec.errors.tables && <p className="text-sm font-medium text-status-refused-fg">{sec.errors.tables}</p>}
-            <Link href="/dashboard/tables" className="text-sm font-semibold text-bo-accent underline">{tset.open}</Link>
+            <Link href="/dashboard/live?tab=tables" className="text-sm font-semibold text-bo-accent underline">{tset.open}</Link>
           </Group>
         )}
 
         <Group title={r.groups.kitchen}>
-          <Toggle label={sw.kitchenSound} hint={sw.kitchenSoundHint} checked={v.kitchenSoundOn} onChange={(x) => sec.update("kitchenSoundOn", x)} />
+          <Toggle label={sw.kitchenScreen} hint={sw.kitchenScreenHint} checked={v.kitchenScreenOn} onChange={(x) => sec.update("kitchenScreenOn", x)} />
+          {v.kitchenScreenOn ? (
+            <Toggle label={sw.kitchenSound} hint={sw.kitchenSoundHint} checked={v.kitchenSoundOn} onChange={(x) => sec.update("kitchenSoundOn", x)} />
+          ) : (
+            <Toggle label={sw.kitchenPrint} hint={sw.kitchenPrintHint} checked={v.kitchenPrintOnConfirm} onChange={(x) => sec.update("kitchenPrintOnConfirm", x)} />
+          )}
         </Group>
 
         <Group title={r.groups.book}>

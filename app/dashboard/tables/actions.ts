@@ -46,6 +46,12 @@ export async function getTablesBoardAction(): Promise<BoardResult> {
   return fresh();
 }
 
+/** Kitchen screen off: a round's Preparing / Ready; Served when it reached the table. */
+export async function roundStageAction(orderId: string, move: "preparing" | "ready" | "served") {
+  if (!id(orderId) || !["preparing", "ready", "served"].includes(move)) return { ok: false as const, error: e.generic };
+  return run("order_stage", { p_order_id: orderId, p_stage: move, p_prep: null });
+}
+
 export async function confirmRoundAction(orderId: string) {
   return id(orderId) ? run("table_round_confirm", { p_order: orderId }) : { ok: false as const, error: e.generic };
 }
