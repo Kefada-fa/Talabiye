@@ -15,28 +15,30 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
  * and the screenshot upload (shrunk in the browser first, max 300 KB).
  */
 export function WhishPay({
-  amount, dueAt, name, number, note, upload,
+  amount, dueAt, name, number, orderNumber, note, upload,
 }: {
   amount: number;
+  /** The order's number (KF-0012): customers write it in the Whish note. */
+  orderNumber: string;
   dueAt: string | null;
   name: string;
   number: string;
   note: string | null;
   upload: (form: FormData) => Promise<ProofResult>;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"number" | "order" | null>(null);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const fileId = useId();
   const shown = formatLebanesePhone(number);
 
-  const copy = async () => {
+  const copy = async (what: "number" | "order") => {
     try {
-      await navigator.clipboard.writeText(shown.replace(/\s/g, ""));
-      setCopied(true);
+      await navigator.clipboard.writeText(what === "number" ? shown.replace(/\s/g, "") : orderNumber);
+      setCopied(what);
     } catch {
-      // no clipboard: the number is on screen
+      // no clipboard: it is on screen
     }
   };
 
@@ -64,8 +66,15 @@ export function WhishPay({
         <dt className="text-sf-muted">{w.number}</dt>
         <dd className="flex flex-wrap items-center gap-2">
           <span className="font-semibold tabular-nums" dir="ltr">{shown}</span>
-          <button type="button" onClick={() => void copy()} className="min-h-11 rounded-full border border-sf-border px-3 text-sm font-semibold">
-            {copied ? w.copied : w.copy}
+          <button type="button" onClick={() => void copy("number")} aria-label={w.copyNumberLabel} className="min-h-11 rounded-full border border-sf-border px-3 text-sm font-semibold">
+            {copied === "number" ? w.copied : w.copy}
+          </button>
+        </dd>
+        <dt className="text-sf-muted">{w.orderNumber}</dt>
+        <dd className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold tabular-nums" dir="ltr">{orderNumber}</span>
+          <button type="button" onClick={() => void copy("order")} aria-label={w.copyOrderLabel} className="min-h-11 rounded-full border border-sf-border px-3 text-sm font-semibold">
+            {copied === "order" ? w.copied : w.copy}
           </button>
         </dd>
       </dl>

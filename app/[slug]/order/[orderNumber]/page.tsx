@@ -81,6 +81,7 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           dueAt={receipt.whishDueAt ?? null}
           name={whish.name}
           number={whish.number}
+          orderNumber={receipt.displayNumber}
           note={whish.note}
           upload={uploadWhishProofAction.bind(null, slug, receipt.orderNumber)}
         />
