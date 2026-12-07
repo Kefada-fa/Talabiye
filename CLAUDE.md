@@ -790,6 +790,28 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - ONE sound switch `LiveSoundProvider` (`components/backoffice/live/live-sound.tsx`,
     remembered in localStorage `bo:live-sound`; first tap brings it back): order / round /
     bill sounds from the needs poll; the kitchen tab plays "order" for new dishes.
+- **Whish + deposits + WhatsApp messages (Step 11 A2, migration 20261214100000):**
+  - Whish settings on `shops` (whish_on/name/number (+961 mobile)/note/minutes 15–120;
+    Settings → "Whish & deposits", `validateWhish`). Checkout radio Cash / Whish (never
+    dine-in) → hidden `payment` field → the checkout calls **`place_order_pay(p_payment, …same
+    params as place_order)`** (server-only): it sets `app.order_payment` and the BEFORE INSERT
+    trigger `private.apply_order_payment` makes the order whish / `whish_status 'waiting'` /
+    `whish_due_at` (or refuses `whish_off`). place_order itself is unchanged.
+  - Order page: `WhishPay` ("Now send $X on Whish", copy number, due time, screenshot upload).
+    The upload is allowed only by the signed httpOnly `sf_whish` cookie (`lib/checkout/whish-token.ts`,
+    order page path, 6 h) → `uploadWhishProofAction` (admin key) → PRIVATE bucket `payment-proofs`
+    `<shop>/<order>/<uuid>.webp` (no upload policy for anyone; members of the shop can SELECT
+    → 2-minute signed link) → `whish_proof_saved` (server-only) = `whish_status 'proof'`.
+  - Members: `whish_received` (= paid at once, `app.keep_stage`, a new order becomes confirmed),
+    `whish_to_cash`, `request_deposit(order, amount)`, `deposit_paid`, `order_review_token`.
+    Late Whish = only "overdue" on the card. "Needs you" adds Whish screenshots to check.
+    Cash to collect = total − a paid deposit (`cashToCollect`).
+  - Messages: 6 templates (confirm, deposit, whish, onway_own, onway_company, review;
+    columns in `TEMPLATE_COLUMNS`), placeholders incl. shop / to_pay / whish_name /
+    whish_number / pay_by. ONE builder `lib/whatsapp-messages.ts` (+ `lib/orders/messages.ts`:
+    which messages fit the order, wa.me link): the ORDER's language; Arabic = built-in
+    `AR_MESSAGES` (owners edit English only for now). The customer never sees the company's
+    name. Panel: Payment box + WhatsApp box; after a bulk hand-over "Tell customers".
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.
@@ -855,8 +877,6 @@ Plan (no redesign needed):
   lines lose `variant_id`; cancelling such an order can't return that stock.
 - **Photos:** `product-photos` and `shop-assets` buckets are set up. The shop
   page doesn't switch photos per option value yet (Step 10).
-- **Deposits / WhatsApp templates** are settings only; the invoice buttons
-  (Request deposit, Mark deposit paid, send messages) come in Step 11.
 - **Unsaved-changes warning** covers tab close and in-app links, not the
   browser's Back button.
 - **Before going live:** remove or protect the `/health` page.

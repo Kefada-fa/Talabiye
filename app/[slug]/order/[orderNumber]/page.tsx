@@ -13,6 +13,9 @@ import { ClearCart } from "@/components/storefront/clear-cart";
 import { OrderTotals } from "@/components/storefront/cart-view";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { shopBaseFor } from "@/lib/storefront/shop-base";
+import { getShopBySlug } from "@/lib/storefront/data";
+import { WhishPay } from "@/components/storefront/whish-pay";
+import { uploadWhishProofAction } from "./actions";
 
 type Props = PageProps<"/[slug]/order/[orderNumber]">;
 
@@ -57,6 +60,8 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
   }
 
   const whatsappLink = buildWhatsappLink(receipt);
+  // Whish: who to send the money to (the shop's current Whish details).
+  const whish = receipt.paymentMethod === "whish" ? (await getShopBySlug(slug))?.whish ?? null : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,6 +74,17 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
         <h1 className="font-sf-heading text-3xl font-semibold">{fill(t.order.title, { number: receipt.displayNumber })}</h1>
         <p className="text-sf-muted">{fill(t.order.thanks, { name: receipt.customerName })}</p>
       </div>
+
+      {whish && (
+        <WhishPay
+          amount={receipt.total}
+          dueAt={receipt.whishDueAt ?? null}
+          name={whish.name}
+          number={whish.number}
+          note={whish.note}
+          upload={uploadWhishProofAction.bind(null, slug, receipt.orderNumber)}
+        />
+      )}
 
       {whatsappLink ? (
         <section className="flex flex-col gap-3 rounded-2xl border-2 border-sf-accent bg-sf-surface p-4">

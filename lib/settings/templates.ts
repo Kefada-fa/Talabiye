@@ -1,7 +1,7 @@
 /**
  * WhatsApp message templates: placeholders, preview and checks.
- * The real sending (buttons on the invoice page) comes in Step 11, using
- * renderTemplate() with the order's real data.
+ * Sent from Live → an order's panel (lib/whatsapp-messages.ts: the order's
+ * language; Arabic = built-in text for now).
  */
 import { t } from "@/lib/i18n";
 import type { TemplateKey } from "./validate";
@@ -14,6 +14,11 @@ export const TEMPLATE_PLACEHOLDERS = [
   "address",
   "deposit",
   "review_link",
+  "shop",
+  "to_pay",
+  "whish_name",
+  "whish_number",
+  "pay_by",
 ] as const;
 export type TemplatePlaceholder = (typeof TEMPLATE_PLACEHOLDERS)[number];
 

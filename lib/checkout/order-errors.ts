@@ -11,7 +11,7 @@ export const ORDER_ERROR_STATE = "P0010";
 const CODES = [
   "paused", "closed_now", "no_later", "slot_invalid", "slot_full", "dine_in_off", "table_number",
   "item_sold_out", "item_not_now", "addon_required", "addon_max", "addon_sold_out", "choices_changed",
-  "deal_incomplete", "deal_item_unavailable", "deals_off", "area_choose", "area_invalid", "location_invalid", "dine_in_qr", "item_not_for_type",
+  "deal_incomplete", "deal_item_unavailable", "deals_off", "area_choose", "area_invalid", "location_invalid", "dine_in_qr", "item_not_for_type", "whish_off",
   // Table rounds (10b+ Part B)
   "table_code_invalid", "table_paused", "device_blocked", "table_session_ended", "table_rounds_limit", "table_waiting_limit",
 ] as const;

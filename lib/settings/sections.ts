@@ -30,7 +30,7 @@ export const SETTINGS_SECTIONS = [
   { slug: "ordering", group: "selling", label: s.ordering.title, intro: s.ordering.intro },
   { slug: "delivery", group: "selling", label: s.delivery.title, intro: s.delivery.intro },
   { slug: "checkout-options", group: "selling", label: s.checkoutOptions.title, intro: s.checkoutOptions.intro },
-  { slug: "deposits", group: "selling", label: s.deposits.title, intro: s.deposits.intro },
+  { slug: "deposits", group: "selling", label: s.paymentsTitle, intro: s.whish.intro },
   { slug: "taxes", group: "selling", label: s.taxes.title, intro: s.taxes.intro },
   // Shop page
   { slug: "theme", group: "shopPage", label: s.theme.title, intro: s.theme.intro },

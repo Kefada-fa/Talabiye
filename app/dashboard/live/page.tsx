@@ -75,6 +75,8 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
           printOnConfirm: settings.restaurantOn && settings.kitchenPrintOnConfirm,
           restaurant: settings.restaurantOn,
           defaultPrep: settings.prepMax ?? settings.prepMin ?? 20,
+          msg: { shopName: setup.shopName, templates: setup.templates, whish: setup.whish, deposit: { instructions: setup.deposit.instructions } },
+          deposit: { type: setup.deposit.type, amount: setup.deposit.amount },
         },
       }}
       kitchen={kitchenOn ? { orders: kitchenOrders ?? [], soundOn: settings.kitchenSoundOn } : undefined}

@@ -1,5 +1,6 @@
 "use server";
 
+import { signWhishToken, WHISH_COOKIE, WHISH_COOKIE_MAX_AGE } from "@/lib/checkout/whish-token";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -125,6 +126,7 @@ type PlaceOrderReply =
       lat?: number | null;
       lng?: number | null;
       payment_method: "cod" | "whish";
+      whish_due_at?: string | null;
       extra_fees?: { label: string; amount: number }[];
       gift_wrap?: boolean;
       gift_message?: string | null;
@@ -220,7 +222,10 @@ export async function placeOrderAction(
   }
 
   const isDelivery = method === "delivery";
-  const { data, error } = await admin.rpc("place_order", {
+  // Cash or Whish (the database refuses Whish when the shop has it off / for dine-in).
+  const payment = formData.get("payment") === "whish" ? "whish" : "cod";
+  const { data, error } = await admin.rpc("place_order_pay", {
+    p_payment: payment,
     p_shop_slug: slug,
     p_customer_name: name,
     p_customer_phone: phone,
@@ -312,6 +317,7 @@ export async function placeOrderAction(
       : null,
     pin: reply.lat != null && reply.lng != null ? { lat: Number(reply.lat), lng: Number(reply.lng) } : null,
     paymentMethod: reply.payment_method,
+    whishDueAt: reply.payment_method === "whish" ? reply.whish_due_at ?? null : null,
     extraFees: (reply.extra_fees ?? []).map((x) => ({ label: x.label, amount: Number(x.amount) })),
     giftWrap: Boolean(reply.gift_wrap),
     giftMessage: reply.gift_message ?? null,
@@ -332,6 +338,21 @@ export async function placeOrderAction(
     path,
     maxAge: RECEIPT_MAX_AGE_SECONDS,
   });
+
+  // Whish: this browser may upload the payment screenshot for THIS order only
+  // (signed, httpOnly, only on the order page — the order id never reaches the page).
+  if (reply.payment_method === "whish" && reply.order_id) {
+    const token = signWhishToken({ order: reply.order_id, shop: shop.id, number: reply.order_number });
+    if (token) {
+      (await cookies()).set(WHISH_COOKIE, token, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path,
+        maxAge: WHISH_COOKIE_MAX_AGE,
+      });
+    }
+  }
 
   // Send the shop's notifications AFTER the customer gets their page.
   // If sending fails, the order is already saved and the outbox keeps the

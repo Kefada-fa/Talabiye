@@ -16,6 +16,7 @@ import {
   hasErrors,
   validateDelivery,
   validateDeposits,
+  validateWhish,
   validateLabelName,
   validateLinkPreview,
   validateNotifications,
@@ -127,6 +128,12 @@ export async function saveDepositsAction(input: unknown): Promise<SaveResult> {
   const r = validateDeposits((input ?? {}) as never);
   const v = validated(r);
   return v ? updateTable("shop_private_settings", v) : invalid(r.errors);
+}
+
+export async function saveWhishAction(input: unknown): Promise<SaveResult> {
+  const r = validateWhish((input ?? {}) as never);
+  const v = validated(r);
+  return v ? updateTable("shops", v) : invalid(r.errors);
 }
 
 export async function saveTemplatesAction(input: unknown): Promise<SaveResult> {

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getKitchenOrders, type KitchenOrder } from "@/lib/restaurant/kitchen";
 import { getLiveBoard, getLiveDetail, getLiveNeeds, NO_NEEDS, type LiveBoard, type LiveDetail, type LiveNeeds } from "@/lib/orders/live";
 import type { BulkAction, Move } from "@/lib/orders/stages";
+import { shopUrl } from "@/lib/storefront/shop-url";
 
 /*
  * Live area actions (members). The shop always comes from the server's
@@ -86,6 +87,60 @@ export async function cancelOrderAction(orderId: string, reason: string): Promis
 export async function getOrderDetailAction(orderId: string): Promise<LiveDetail | null> {
   if (!UUID.test(orderId)) return null;
   return getLiveDetail(orderId);
+}
+
+// ---------------------------------------------------------------------
+// Money: Whish + deposits (Step 11 A2)
+// ---------------------------------------------------------------------
+async function orderRpc(fn: string, args: Record<string, unknown>): Promise<BoardResult> {
+  const { error } = await (await createClient()).rpc(fn, args);
+  if (error) return { ok: false, error: friendly(error) };
+  return board();
+}
+
+/** "Whish received": paid at once, the order keeps moving. */
+export async function whishReceivedAction(orderId: string): Promise<BoardResult> {
+  return UUID.test(orderId) ? orderRpc("whish_received", { p_order_id: orderId }) : { ok: false, error: L.errors.generic };
+}
+
+/** The customer will pay cash instead. */
+export async function whishToCashAction(orderId: string): Promise<BoardResult> {
+  return UUID.test(orderId) ? orderRpc("whish_to_cash", { p_order_id: orderId }) : { ok: false, error: L.errors.generic };
+}
+
+/** Ask for a deposit (USD, more than 0, at most the total — the database checks too). */
+export async function requestDepositAction(orderId: string, amount: number): Promise<BoardResult> {
+  if (!UUID.test(orderId) || !Number.isFinite(amount) || amount <= 0 || amount > 100000 || Math.round(amount * 100) !== amount * 100) {
+    return { ok: false, error: L.money.depositBad };
+  }
+  return orderRpc("request_deposit", { p_order_id: orderId, p_amount: amount });
+}
+
+export async function depositPaidAction(orderId: string): Promise<BoardResult> {
+  return UUID.test(orderId) ? orderRpc("deposit_paid", { p_order_id: orderId }) : { ok: false, error: L.errors.generic };
+}
+
+/**
+ * The customer's Whish screenshot: a link that works for 2 minutes. Made with
+ * the member's OWN session — storage only lets members of the order's shop see it.
+ */
+export async function proofUrlAction(orderId: string): Promise<string | null> {
+  if (!UUID.test(orderId)) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.from("orders").select("whish_proof_path").eq("id", orderId).maybeSingle();
+  const path = data?.whish_proof_path as string | null | undefined;
+  if (!path) return null;
+  const { data: signed } = await supabase.storage.from("payment-proofs").createSignedUrl(path, 120);
+  return signed?.signedUrl ?? null;
+}
+
+/** The "Ask for a review" link of a paid order (null until the order is paid). */
+export async function reviewLinkAction(orderId: string): Promise<string | null> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !UUID.test(orderId)) return null;
+  const { data, error } = await (await createClient()).rpc("order_review_token", { p_order_id: orderId });
+  if (error || typeof data !== "string" || !data) return null;
+  return shopUrl(ctx.current.slug, `/review/${data}`);
 }
 
 // ---------------------------------------------------------------------

@@ -4538,7 +4538,8 @@ insert into sec_results (who, test, result) values
                              'table_set_table', 'table_close_bill', 'table_reopen_bill', 'table_clear_call',
                              'table_expire_held', 'block_device', 'unblock_device', 'set_table_ordering_paused',
                              'save_tables', 'new_table_code',
-                             'order_stage', 'orders_bulk', 'live_needs', 'orders_risk')$q$, 'empty')),
+                             'order_stage', 'orders_bulk', 'live_needs', 'orders_risk',
+                             'whish_received', 'whish_to_cash', 'request_deposit', 'deposit_paid', 'order_review_token')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),
@@ -4566,6 +4567,10 @@ insert into sec_results (who, test, result) values
 ('config', 'only the server can write notification_outbox',
   pg_temp.sec_check(null, null, $q$select r from unnest(array['anon', 'authenticated']) r
      where has_table_privilege(r, 'public.notification_outbox', 'INSERT, UPDATE, DELETE')$q$, 'empty')),
+('config', 'only the server can run place_order_pay / whish_proof_saved',
+  pg_temp.sec_check(null, null, $q$select r, p.proname from unnest(array['anon', 'authenticated']) r
+     cross join pg_proc p where p.proname in ('place_order_pay', 'whish_proof_saved') and p.pronamespace = 'public'::regnamespace
+       and has_function_privilege(r, p.oid, 'EXECUTE')$q$, 'empty')),
 ('config', 'only the server can run place_order',
   pg_temp.sec_check(null, null, $q$select r from unnest(array['anon', 'authenticated']) r
      where exists (select 1 from pg_proc p where p.proname = 'place_order' and p.pronamespace = 'public'::regnamespace
@@ -4730,6 +4735,168 @@ insert into sec_results (who, test, result) values
     $q$update public.shops set delivery_by = 'both' where id = pg_temp.demo_id();
        update public.shop_restaurant_settings set kitchen_screen_on = true, kitchen_print_on_confirm = false where shop_id = pg_temp.demo_id() returning 1$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$));
+
+-- =====================================================================
+-- G2. STEP 11 A2: Whish, deposits, payment screenshots
+-- =====================================================================
+create or replace function pg_temp.whish_on()
+returns void language sql as $f$
+  update public.shops set whish_on = true, whish_name = 'Demo Shop', whish_number = '+96170000000', pickup_on = true
+   where slug = 'kefada-demo';
+$f$;
+-- A Whish (or cash) order for Building Blocks Set, delivery or pickup, placed as the server does.
+create or replace function pg_temp.pay_order(p_payment text, p_method text default 'delivery')
+returns jsonb language sql as $f$
+  select public.place_order_pay(p_payment, 'kefada-demo', 'Test', '70123456', p_method,
+    case when p_method = 'delivery' then 'Beirut' end, case when p_method = 'delivery' then 'Beirut' end,
+    case when p_method = 'delivery' then 'Achrafieh' end, null, case when p_method = 'delivery' then 'Street 1' end, null, null,
+    jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
+                                         'variant_id', null, 'quantity', 1)),
+    true, case when p_method = 'dine_in' then '{"table": "5"}'::jsonb else '{}'::jsonb end)
+$f$;
+create or replace function pg_temp.proof_path()
+returns text language sql as $f$ select shop_id || '/' || id || '/abc123.webp' from public.orders where id = pg_temp.last_order_id() $f$;
+
+insert into sec_results (who, test, result) values
+('server', 'whish: refused while the shop has Whish off',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.pay_order('whish')$q$, 'error', 'whish_off')),
+('server', 'whish: an order waits for the payment, with a due time (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select pg_temp.pay_order('whish');
+       select 1 from public.orders where id = pg_temp.last_order_id() and payment_method = 'whish' and whish_status = 'waiting'
+         and whish_due_at between now() + interval '29 minutes' and now() + interval '31 minutes'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on()$q$)),
+('server', 'whish: the reply says whish (the receipt shows the right payment) (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where pg_temp.pay_order('whish', 'pickup') ->> 'payment_method' = 'whish'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on()$q$)),
+('server', 'whish: never for dine-in',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.pay_order('whish', 'dine_in')$q$, 'error', 'whish_off',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.rest_on();
+      update public.shop_restaurant_settings set dine_in_on = true, dine_in_no_qr = true where shop_id = pg_temp.demo_id()$q$)),
+('server', 'whish: an unknown payment method is refused',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.pay_order('card')$q$, 'error', 'Unknown payment')),
+('server', 'cash orders through place_order_pay stay cash (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select pg_temp.pay_order('cod'); select 1 from public.orders where id = pg_temp.last_order_id() and payment_method = 'cod' and whish_status is null$q$, 'rows')),
+('anon', 'whish: the public can''t place orders through place_order_pay',
+  pg_temp.sec_check('anon', null, $q$select pg_temp.pay_order('cod')$q$, 'denied')),
+('staff', 'whish: staff can''t call place_order_pay either',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select pg_temp.pay_order('cod')$q$, 'denied', p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'whish received = paid, the order is confirmed and stays on the board (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.whish_received(pg_temp.last_order_id());
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and whish_status = 'received' and stage = 'confirmed'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff()$q$)),
+('staff', 'whish received on a packed order keeps its stage (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.whish_received(pg_temp.last_order_id());
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and stage = 'in_transit'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff();
+      select public.order_stage(pg_temp.last_order_id(), 'confirmed'); select public.order_stage(pg_temp.last_order_id(), 'in_transit')$q$)),
+('staff', 'whish: a delivered Whish order is not "cash with the company" — it was paid (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_stage(pg_temp.last_order_id(), 'delivered');
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and stage = 'delivered'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff();
+      select public.whish_received(pg_temp.last_order_id());
+      select public.order_stage(pg_temp.last_order_id(), 'in_transit')$q$)),
+('other shop', 'whish: another shop can''t mark our Whish received',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.whish_received(pg_temp.last_order_id())$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
+('anon', 'whish: the public can''t mark a payment received',
+  pg_temp.sec_check('anon', null, $q$select public.whish_received(gen_random_uuid())$q$, 'denied')),
+('staff', 'whish: staff can''t change the Whish state directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.orders set whish_status = 'received' where id = pg_temp.last_order_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff()$q$)),
+('staff', 'whish → cash: the customer pays cash instead (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.whish_to_cash(pg_temp.last_order_id());
+       select 1 from public.orders where id = pg_temp.last_order_id() and payment_method = 'cod' and whish_status is null$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff()$q$)),
+('server', 'whish screenshot: saved for the order, needs a check (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path());
+       select 1 from public.orders where id = pg_temp.last_order_id() and whish_status = 'proof' and whish_proof_path = pg_temp.proof_path()$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
+('server', 'whish screenshot: a file of another order / shop is refused',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), gen_random_uuid() || '/' || pg_temp.last_order_id() || '/abc.webp')$q$, 'error', 'Bad file name',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
+('server', 'whish screenshot: not for cash orders',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path())$q$, 'error', 'not waiting',
+    p_setup => $q$select pg_temp.pay_order('cod')$q$)),
+('anon', 'whish screenshot: the public can''t save one through the database',
+  pg_temp.sec_check('anon', null, $q$select public.whish_proof_saved(gen_random_uuid(), 'x')$q$, 'denied')),
+('staff', 'whish screenshot: staff can''t save one either (server only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path())$q$, 'denied',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff()$q$)),
+('staff', 'needs you: a Whish screenshot to check counts (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.live_needs(pg_temp.demo_id()) @> '{"whish": 1, "tab": "orders"}'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish');
+      select public.whish_proof_saved(pg_temp.last_order_id(), pg_temp.proof_path()); select pg_temp.as_staff()$q$)),
+('staff', 'payment screenshots: members of the shop can see them (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where private.can_view_payment_proof(pg_temp.proof_path())$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff()$q$)),
+('other shop', 'payment screenshots: another shop''s staff can''t see ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 where private.can_view_payment_proof(pg_temp.proof_path())$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
+('config', 'payment screenshots: the bucket is private and only readable (no upload policy)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from storage.buckets where id = 'payment-proofs' and public
+       union all select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+         and policyname ilike '%payment screenshot%' and cmd <> 'SELECT'$q$, 'empty')),
+('staff', 'deposit: ask, then mark received (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.request_deposit(pg_temp.last_order_id(), 5); select public.deposit_paid(pg_temp.last_order_id());
+       select 1 from public.orders where id = pg_temp.last_order_id() and deposit_status = 'paid' and deposit_amount = 5$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order()$q$)),
+('staff', 'deposit: more than the order total is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.request_deposit(pg_temp.last_order_id(), 1000)$q$, 'error', 'at most the order total',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order()$q$)),
+('staff', 'deposit: not for Whish orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.request_deposit(pg_temp.last_order_id(), 5)$q$, 'error', 'can''t be asked',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish'); select pg_temp.as_staff()$q$)),
+('staff', 'deposit: staff can''t set it directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.orders set deposit_status = 'paid' where id = pg_temp.last_order_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order()$q$)),
+('other shop', 'deposit: another shop can''t ask for a deposit on our order',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.request_deposit(pg_temp.last_order_id(), 5)$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.demo_order()$q$)),
+('staff', 'money moves are written to the order history (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (select count(*) from public.order_history where order_id = pg_temp.last_order_id()
+                       and text in ('Deposit of $5.00 requested', 'Deposit of $5.00 received')) = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.demo_order(); select public.request_deposit(pg_temp.last_order_id(), 5);
+      select public.deposit_paid(pg_temp.last_order_id())$q$)),
+('other shop', 'review link: another shop can''t read our order''s review token',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.order_review_token(pg_temp.last_order_id())$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.demo_order()$q$)),
+('anon', 'review link: the public can''t read review tokens',
+  pg_temp.sec_check('anon', null, $q$select public.order_review_token(gen_random_uuid())$q$, 'denied')),
+('owner', 'owner turns on Whish with a name and number (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set whish_on = true, whish_name = 'Rana', whish_number = '+96171123456', whish_minutes = 45 where id = pg_temp.demo_id() returning 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'Whish can''t be on without a number',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set whish_on = true, whish_name = 'Rana' where id = pg_temp.demo_id()$q$, 'error', 'shops_whish_complete',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'staff can''t change the Whish settings',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.shops set whish_minutes = 60 where id = pg_temp.demo_id() returning 1$q$, 'empty',
+    p_setup => $q$select pg_temp.as_staff()$q$));
 
 -- =====================================================================
 -- RESULTS

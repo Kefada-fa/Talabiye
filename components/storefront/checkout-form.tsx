@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLebanesePhone } from "@/lib/phone";
 import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useState } from "react";
@@ -85,6 +86,10 @@ export function CheckoutForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the cart is ready
   }, [hydrated]);
   const [table, setTable] = useState("");
+  // Whish (Step 11 A2): only when the shop turned it on, never for dine-in.
+  const [payChoice, setPayChoice] = useState<"cod" | "whish">("cod");
+  const whishHere = shop.whish !== null && method !== "dine_in";
+  const payment = whishHere ? payChoice : "cod";
   // Own delivery areas + building / floor / apartment + optional map pin.
   const ownAreas = shop.deliveryMode === "areas";
   const [areaId, setAreaIdState] = useState<string | null>(() => (ownAreas ? readArea(slug, shopAreas) : null));
@@ -479,10 +484,28 @@ export function CheckoutForm({
       {/* ---- Payment ---- */}
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t.checkout.payment}</h2>
-        <div className="rounded-xl border-2 border-sf-accent bg-sf-surface p-4">
-          <span className="block font-medium">{paymentText(method)}</span>
-          <span className="block text-sm text-sf-muted">{paymentHint(method)}</span>
-        </div>
+        <input type="hidden" name="payment" value={payment} />
+        {whishHere && shop.whish ? (
+          <>
+            <div role="radiogroup" aria-label={t.checkout.payment} className="grid gap-2 sm:grid-cols-2">
+              <Choice name="payment_choice" value="cod" checked={payment === "cod"} onChange={() => setPayChoice("cod")}
+                title={paymentText(method)} hint={paymentHint(method)} />
+              <Choice name="payment_choice" value="whish" checked={payment === "whish"} onChange={() => setPayChoice("whish")}
+                title={t.checkout.whish.title} hint={t.checkout.whish.hint} />
+            </div>
+            <details className="rounded-xl border border-sf-border bg-sf-surface px-4 text-sm" open={payment === "whish"}>
+              <summary className="min-h-11 cursor-pointer content-center font-semibold">{t.checkout.whish.how}</summary>
+              <p className="whitespace-pre-line pb-4 text-sf-muted">
+                {fill(t.checkout.whish.steps, { name: shop.whish.name, number: formatLebanesePhone(shop.whish.number), n: shop.whish.minutes })}
+              </p>
+            </details>
+          </>
+        ) : (
+          <div className="rounded-xl border-2 border-sf-accent bg-sf-surface p-4">
+            <span className="block font-medium">{paymentText(method)}</span>
+            <span className="block text-sm text-sf-muted">{paymentHint(method)}</span>
+          </div>
+        )}
       </section>
 
       {/* ---- Summary ---- */}

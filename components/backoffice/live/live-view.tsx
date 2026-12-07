@@ -45,7 +45,7 @@ function LiveInner({ tab: first, tabs, needs: firstNeeds, orders, kitchen, table
       try {
         const n = await getLiveNeedsAction();
         const was = last.current;
-        if (n.orders > was.orders) sound.play("order");
+        if (n.orders > was.orders || n.whish > was.whish) sound.play("order");
         else if (n.rounds > was.rounds) sound.play("round");
         else if (n.bills + n.waiters > was.bills + was.waiters) sound.play("bill");
         last.current = n;
@@ -68,7 +68,7 @@ function LiveInner({ tab: first, tabs, needs: firstNeeds, orders, kitchen, table
     }
   };
 
-  const dot = (x: LiveTab) => (x === "orders" ? needs.orders : x === "tables" ? needs.rounds + needs.bills + needs.waiters : 0);
+  const dot = (x: LiveTab) => (x === "orders" ? needs.orders + needs.whish : x === "tables" ? needs.rounds + needs.bills + needs.waiters : 0);
 
   return (
     <div className="flex flex-col gap-4">

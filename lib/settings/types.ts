@@ -85,7 +85,13 @@ export type ShopSettings = {
   depositType: "fixed" | "delivery_fee";
   depositAmount: number | null;
   depositInstructions: string | null;
-  templates: { confirm: string | null; deposit: string | null; review: string | null };
+  templates: Record<import("./validate").TemplateKey, string | null>;
+  /** Whish payments (Step 11 A2): shown to customers at checkout + after ordering. */
+  whishOn: boolean;
+  whishName: string | null;
+  whishNumber: string | null;
+  whishNote: string | null;
+  whishMinutes: number;
   emailEnabled: boolean;
   orderEmails: string[];
   // gifts & checkout (Step 10.1)

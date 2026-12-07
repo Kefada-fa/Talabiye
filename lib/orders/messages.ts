@@ -1,0 +1,75 @@
+/**
+ * Live → the WhatsApp messages for ONE order (Step 11 A2): which ones fit
+ * the order right now, and the ready text in the order's language.
+ * Pure (no server code): used by the order panel and "Tell customers".
+ */
+import { formatPrice } from "@/lib/format";
+import { formatLebanesePhone } from "@/lib/phone";
+import { waLink } from "@/lib/whatsapp";
+import type { TemplateKey } from "@/lib/settings/validate";
+import { amountToPay, itemsText, MSG_WORDS, orderMessage, type MsgLang, type MsgLine } from "@/lib/whatsapp-messages";
+import { DONE_STAGES, type Stage } from "./stages";
+
+export type MsgSetup = {
+  shopName: string;
+  templates: Record<TemplateKey, string | null>;
+  whish: { name: string; number: string; note: string | null } | null;
+  deposit: { instructions: string | null };
+};
+
+export type MsgOrder = {
+  number: string;
+  name: string | null;
+  phone: string | null;
+  lang: MsgLang;
+  stage: Stage | null;
+  status: string;
+  method: "delivery" | "pickup" | "dine_in";
+  total: number;
+  whish: { status: string; dueAt: string | null } | null;
+  deposit: { status: string; amount: number };
+  /** Only in the panel (full order): lines + address. */
+  lines?: MsgLine[];
+  address?: string[];
+};
+
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
+
+/** The messages that make sense for this order now (in order of use). */
+export function messagesFor(o: MsgOrder, hasWhish: boolean): TemplateKey[] {
+  const open = o.status === "unconfirmed" || o.status === "pending";
+  const out: TemplateKey[] = [];
+  if (o.stage && o.stage !== "new" && !DONE_STAGES.includes(o.stage)) out.push("confirm");
+  if (open && o.deposit.status === "requested") out.push("deposit");
+  if (open && hasWhish && o.whish && (o.whish.status === "waiting" || o.whish.status === "proof")) out.push("whish");
+  if (o.stage === "out_for_delivery") out.push("onway_own");
+  if (o.stage === "in_transit") out.push("onway_company");
+  if (o.status === "paid" && o.stage && DONE_STAGES.includes(o.stage)) out.push("review");
+  return out;
+}
+
+/** The ready text. `reviewLink` only for "review". */
+export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, reviewLink = ""): string {
+  const depositPaid = o.deposit.status === "paid" ? o.deposit.amount : 0;
+  const values = {
+    name: o.name ?? "",
+    order_number: o.number,
+    total: formatPrice(o.total),
+    items: o.lines ? itemsText(o.lines) : "",
+    address: o.method === "delivery" ? (o.address ?? []).join(", ") : MSG_WORDS[o.lang].pickup,
+    deposit: formatPrice(o.deposit.amount),
+    review_link: reviewLink,
+    shop: setup.shopName,
+    to_pay: amountToPay({ total: o.total, paid: o.status === "paid", depositPaid }, o.lang),
+    whish_name: setup.whish?.name ?? "",
+    whish_number: setup.whish ? formatLebanesePhone(setup.whish.number) : "",
+    pay_by: o.whish?.dueAt ? clock.format(Date.parse(o.whish.dueAt)) : "",
+  };
+  const extra = key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null;
+  return orderMessage(key, o.lang, setup.templates[key], values, extra);
+}
+
+/** wa.me link with the message, or null without a phone number. */
+export function messageLink(key: TemplateKey, o: MsgOrder, setup: MsgSetup, reviewLink = ""): string | null {
+  return o.phone ? waLink(o.phone, messageFor(key, o, setup, reviewLink)) : null;
+}

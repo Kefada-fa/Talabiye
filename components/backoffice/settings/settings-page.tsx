@@ -11,7 +11,7 @@ import { FiltersSection } from "./filters-section";
 import { AccountSection } from "./account-section";
 import { Note, SettingsProvider } from "./kit";
 import { CatalogListsSection, PresetsSection } from "./list-sections";
-import { DepositsSection, InvoicesSection, NotificationsSection, TemplatesSection } from "./order-sections";
+import { InvoicesSection, NotificationsSection, PaymentsSection, TemplatesSection } from "./order-sections";
 import { CheckoutOptionsSection, ShopInfoSection } from "./info-sections";
 import { ProfileSection } from "./profile-section";
 import { LinkBioSection } from "./link-bio-section";
@@ -54,7 +54,7 @@ const VIEWS: Record<Exclude<SettingsSectionSlug, "account" | RestaurantSlug>, Re
   "link-bio": LinkBioPage,
   policy: PolicySection,
   reviews: ReviewsSection,
-  deposits: DepositsSection,
+  deposits: PaymentsSection,
   whatsapp: TemplatesSection,
   notifications: NotificationsSection,
   invoices: InvoicesSection,

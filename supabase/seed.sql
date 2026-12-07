@@ -537,7 +537,11 @@ declare
   r       jsonb;
   o       record;
 begin
-  update public.shops set pickup_on = true, pickup_note = 'Pick up from our studio in Achrafieh.', delivery_by = 'company' where id = v_shop;
+  update public.shops set pickup_on = true, pickup_note = 'Pick up from our studio in Achrafieh.', delivery_by = 'company',
+         whish_on = true, whish_name = 'Glow Beauty Demo', whish_number = '+96170000000', whish_minutes = 30,
+         whish_note = 'Write your order number in the Whish note.' where id = v_shop;
+  update public.shop_private_settings set deposit_on = true, deposit_type = 'fixed', deposit_amount = 5,
+         deposit_instructions = 'Send it on Whish to 70 000 000 (Glow Beauty Demo).' where shop_id = v_shop;
 
   -- A phone that refused an order at ANOTHER demo shop 3 days ago → "Refused 1× elsewhere" on glow-demo.
   r := public.place_order('kefada-demo', 'Rita', '70999001', 'delivery', 'Beirut', 'Beirut', 'Hamra', null, 'Street 9', null, null,
@@ -581,7 +585,17 @@ begin
         update public.orders set stage = 'delivered' where id = (r ->> 'order_id')::uuid;
       end if;
     end if;
+    if o.name = 'Hadi' then
+      -- A deposit asked from this customer (not paid yet).
+      update public.orders set deposit_status = 'requested', deposit_amount = 5 where id = (r ->> 'order_id')::uuid;
+    end if;
   end loop;
+
+  -- A Whish order that wasn't paid in time (Arabic customer): "Whish · overdue".
+  r := public.place_order_pay('whish', 'glow-demo', 'Maya', '70111012', 'delivery', 'Beirut', 'Beirut', 'Achrafieh', null, 'Street 4', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', v_serum, 'variant_id', null, 'quantity', 1)), true, '{"language": "ar"}'::jsonb);
+  update public.orders set created_at = now() - interval '45 minutes', whish_due_at = now() - interval '15 minutes', customer_language = 'ar'
+   where id = (r ->> 'order_id')::uuid;
 end $$;
 
 -- ===================== bloom-demo · Bloom (gifts) =====================

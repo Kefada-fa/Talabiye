@@ -1,0 +1,99 @@
+"use client";
+
+import { useId, useState, useTransition } from "react";
+import { fill, t } from "@/lib/i18n";
+import { formatPrice } from "@/lib/format";
+import { formatLebanesePhone } from "@/lib/phone";
+import { ACCEPT_ATTR, ImageError, prepareImage } from "@/lib/settings/image";
+import type { ProofResult } from "@/app/[slug]/order/[orderNumber]/actions";
+
+const w = t.order.whish;
+const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });
+
+/**
+ * After a Whish order: "Now send $X on Whish" — who to send to, by when,
+ * and the screenshot upload (shrunk in the browser first, max 300 KB).
+ */
+export function WhishPay({
+  amount, dueAt, name, number, note, upload,
+}: {
+  amount: number;
+  dueAt: string | null;
+  name: string;
+  number: string;
+  note: string | null;
+  upload: (form: FormData) => Promise<ProofResult>;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const fileId = useId();
+  const shown = formatLebanesePhone(number);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shown.replace(/\s/g, ""));
+      setCopied(true);
+    } catch {
+      // no clipboard: the number is on screen
+    }
+  };
+
+  const send = (file: File) =>
+    start(async () => {
+      setError(null);
+      try {
+        const img = await prepareImage(file, "product");
+        const form = new FormData();
+        form.set("file", new File([img.blob], `proof.${img.ext}`, { type: img.type }));
+        const r = await upload(form);
+        if (r.ok) setDone(true);
+        else setError(r.error);
+      } catch (e) {
+        setError(e instanceof ImageError ? e.message : w.error);
+      }
+    });
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border-2 border-sf-accent bg-sf-surface p-4" aria-labelledby={`${fileId}-t`}>
+      <h2 id={`${fileId}-t`} className="font-sf-heading text-xl font-semibold">{fill(w.title, { amount: formatPrice(amount) })}</h2>
+      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-sm">
+        <dt className="text-sf-muted">{w.to}</dt>
+        <dd className="font-semibold">{name}</dd>
+        <dt className="text-sf-muted">{w.number}</dt>
+        <dd className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold tabular-nums" dir="ltr">{shown}</span>
+          <button type="button" onClick={() => void copy()} className="min-h-11 rounded-full border border-sf-border px-3 text-sm font-semibold">
+            {copied ? w.copied : w.copy}
+          </button>
+        </dd>
+      </dl>
+      {dueAt && <p className="text-sm font-semibold">{fill(w.due, { time: clock.format(Date.parse(dueAt)) })}</p>}
+      {note && <p className="whitespace-pre-line text-sm text-sf-muted">{note}</p>}
+
+      {done ? (
+        <p role="status" className="sf-notice text-sm font-semibold">{w.done}</p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <label htmlFor={fileId} className="text-sm font-semibold">{w.upload}</label>
+          <input
+            id={fileId}
+            type="file"
+            accept={ACCEPT_ATTR}
+            disabled={pending}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) send(f);
+              e.target.value = "";
+            }}
+            className="min-h-11 text-sm file:me-3 file:min-h-11 file:rounded-full file:border-0 file:bg-sf-accent file:px-4 file:font-semibold file:text-sf-on-accent"
+          />
+          {pending && <p role="status" className="text-sm text-sf-muted">{w.uploading}</p>}
+          {error && <p role="alert" className="w-fit rounded-md bg-red-50 px-2 py-0.5 text-sm text-red-800">{error}</p>}
+          <p className="text-xs text-sf-muted">{w.orWhatsapp}</p>
+        </div>
+      )}
+    </section>
+  );
+}

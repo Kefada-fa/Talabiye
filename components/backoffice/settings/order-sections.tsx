@@ -7,7 +7,10 @@ import {
   saveNotificationsAction,
   savePrefixAction,
   saveTemplatesAction,
+  saveWhishAction,
 } from "@/app/dashboard/settings/actions";
+import { AR_MESSAGES } from "@/lib/whatsapp-messages";
+import { formatLebanesePhone } from "@/lib/phone";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { renderTemplate, TEMPLATE_PLACEHOLDERS, templateText, unknownPlaceholders } from "@/lib/settings/templates";
@@ -19,6 +22,8 @@ import {
   validateNotifications,
   validatePrefix,
   validateTemplates,
+  validateWhish,
+  WHISH_MINUTES,
   type TemplateKey,
 } from "@/lib/settings/validate";
 import {
@@ -35,6 +40,57 @@ import {
 } from "./kit";
 
 const s = t.backoffice.settings;
+
+// ------------------------------------------------------ Whish + deposits
+/** Settings → Whish & deposits: two cards, each with its own Save. */
+export function PaymentsSection({ settings }: { settings: ShopSettings }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <WhishSection settings={settings} />
+      <DepositsSection settings={settings} />
+    </div>
+  );
+}
+
+export function WhishSection({ settings }: { settings: ShopSettings }) {
+  const w = s.whish;
+  const sec = useSection({
+    whishOn: settings.whishOn,
+    name: settings.whishName ?? "",
+    number: settings.whishNumber ? formatLebanesePhone(settings.whishNumber) : "",
+    note: settings.whishNote ?? "",
+    minutes: String(settings.whishMinutes),
+  });
+  const v = sec.value;
+  return (
+    <SectionCard
+      id="whish"
+      title={w.title}
+      intro={w.intro}
+      dirty={sec.dirty}
+      pending={sec.pending}
+      error={sec.error}
+      savedAt={sec.savedAt}
+      onSave={() => sec.save(saveWhishAction, (x) => validateWhish(x).errors)}
+    >
+      <Toggle label={w.on} checked={v.whishOn} onChange={(x) => sec.update("whishOn", x)} />
+      {v.whishOn && (
+        <div className="flex flex-col gap-5 border-l-4 border-bo-border pl-4">
+          <TextField label={w.name} placeholder={w.namePlaceholder} value={v.name} onChange={(x) => sec.update("name", x)} error={sec.errors.name} max={60} />
+          <TextField label={w.number} hint={w.numberHint} value={v.number} onChange={(x) => sec.update("number", x)} error={sec.errors.number} inputMode="tel" className="max-w-60" />
+          <label className="flex flex-col gap-1.5 text-sm font-semibold">
+            {w.minutes}
+            <select value={v.minutes} onChange={(e) => sec.update("minutes", e.target.value)} className={`${inputClass} max-w-48`}>
+              {WHISH_MINUTES.map((n) => <option key={n} value={String(n)}>{fill(w.minutesOption, { n })}</option>)}
+            </select>
+            <span className="text-sm font-normal text-bo-muted">{w.minutesHint}</span>
+          </label>
+          <TextField label={w.note} placeholder={w.notePlaceholder} value={v.note} onChange={(x) => sec.update("note", x)} error={sec.errors.note} max={300} multiline rows={2} />
+        </div>
+      )}
+    </SectionCard>
+  );
+}
 
 // ---------------------------------------------------------------- deposits
 export function DepositsSection({ settings }: { settings: ShopSettings }) {
@@ -92,11 +148,9 @@ export function DepositsSection({ settings }: { settings: ShopSettings }) {
 // -------------------------------------------------------------- templates
 export function TemplatesSection({ settings }: { settings: ShopSettings }) {
   const tp = s.templates;
-  const sec = useSection<Record<TemplateKey, string>>({
-    confirm: templateText("confirm", settings.templates.confirm),
-    deposit: templateText("deposit", settings.templates.deposit),
-    review: templateText("review", settings.templates.review),
-  });
+  const sec = useSection<Record<TemplateKey, string>>(
+    Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, templateText(k, settings.templates[k])])) as Record<TemplateKey, string>,
+  );
 
   // Example data for the preview.
   const amount = settings.depositType === "fixed" ? (settings.depositAmount ?? 5) : 3;
@@ -108,8 +162,15 @@ export function TemplatesSection({ settings }: { settings: ShopSettings }) {
     address: tp.sample.address,
     deposit: formatPrice(amount),
     review_link: `https://${brand.domain}/${settings.slug}/review/…`,
+    shop: settings.name || tp.sample.shop,
+    to_pay: formatPrice(48),
+    whish_name: settings.whishName ?? tp.sample.whishName,
+    whish_number: settings.whishNumber ? formatLebanesePhone(settings.whishNumber) : tp.sample.whishNumber,
+    pay_by: tp.sample.payBy,
   };
-  const labels: Record<TemplateKey, string> = { confirm: tp.confirm, deposit: tp.deposit, review: tp.review };
+  const labels: Record<TemplateKey, string> = {
+    confirm: tp.confirm, deposit: tp.deposit, whish: tp.whish, onway_own: tp.onway_own, onway_company: tp.onway_company, review: tp.review,
+  };
 
   return (
     <SectionCard
@@ -135,6 +196,7 @@ export function TemplatesSection({ settings }: { settings: ShopSettings }) {
         const isDefault = text === tp.defaults[key];
         let preview = renderTemplate(text, sample);
         if (key === "deposit" && settings.depositInstructions) preview += `\n\n${settings.depositInstructions}`;
+        if (key === "whish" && settings.whishNote) preview += `\n\n${settings.whishNote}`;
         return (
           <div key={key} className="flex flex-col gap-3 rounded-xl border border-bo-border p-4">
             <TextField
@@ -158,6 +220,12 @@ export function TemplatesSection({ settings }: { settings: ShopSettings }) {
                 {preview}
               </p>
             </div>
+            <details className="text-sm">
+              <summary className="min-h-11 cursor-pointer content-center font-semibold text-bo-muted">{tp.arabic}</summary>
+              <p dir="rtl" lang="ar" className="max-w-md whitespace-pre-line rounded-xl bg-[#dcf8c6] p-3 text-zinc-900 shadow-sm">
+                {renderTemplate(AR_MESSAGES[key], sample)}
+              </p>
+            </details>
           </div>
         );
       })}

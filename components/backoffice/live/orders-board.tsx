@@ -9,7 +9,11 @@ import { waLink } from "@/lib/whatsapp";
 import type { LiveBoard, LiveCard, LiveDetail } from "@/lib/orders/live";
 import { boardColumns, bulkFits, bulkFor, cashToCollect, columnOf, DONE_STAGES, inKitchen, movesFor, type BulkAction, type ColumnId, type DeliveryBy, type Move, type MoveCtx } from "@/lib/orders/stages";
 import { bulkLabel, columnLabel, moveLabel, stageLabel } from "@/lib/orders/labels";
-import { bulkOrdersAction, cancelOrderAction, getLiveBoardAction, getOrderDetailAction, moveOrderAction, type BoardResult } from "@/app/dashboard/live/actions";
+import {
+  bulkOrdersAction, cancelOrderAction, depositPaidAction, getLiveBoardAction, getOrderDetailAction, moveOrderAction, proofUrlAction,
+  requestDepositAction, reviewLinkAction, whishReceivedAction, whishToCashAction, type BoardResult,
+} from "@/app/dashboard/live/actions";
+import { messageLink, messagesFor, type MsgOrder, type MsgSetup } from "@/lib/orders/messages";
 
 const L = t.backoffice.live;
 const POLL_MS = 8000;
@@ -24,7 +28,18 @@ export type BoardSetup = {
   printOnConfirm: boolean;
   restaurant: boolean;
   defaultPrep: number;
+  /** WhatsApp texts, shop name, Whish details, deposit "how to pay" (Step 11 A2). */
+  msg: MsgSetup;
+  /** The deposit amount offered first: the shop's fixed amount, or the order's delivery fee. */
+  deposit: { type: "fixed" | "delivery_fee"; amount: number | null };
 };
+
+const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });
+
+const cardMsg = (o: LiveCard): MsgOrder => ({
+  number: o.number, name: o.name, phone: o.phone, lang: o.lang, stage: o.stage, status: o.status, method: o.method,
+  total: o.total, whish: o.whish, deposit: o.deposit,
+});
 
 function ago(from: string, now: number): string {
   const m = Math.max(0, Math.floor((now - Date.parse(from)) / 60_000));
@@ -33,10 +48,18 @@ function ago(from: string, now: number): string {
   return fill(L.card.agoH, { h: Math.floor(m / 60), m: m % 60 });
 }
 
-function paymentChip(o: { status: string; stage: string | null; payment: "cod" | "whish"; method: string }): { text: string; tone: string } {
+function paymentChip(
+  o: { status: string; stage: string | null; payment: "cod" | "whish"; method: string; whish?: { status: string; dueAt: string | null } | null },
+  now: number,
+): { text: string; tone: string } {
   if (o.status === "paid") return { text: L.card.paid, tone: "bg-status-paid-bg text-status-paid-fg" };
-  if (o.stage === "delivered" && o.method === "delivery" && o.payment === "cod") return { text: L.card.cashWithCompany, tone: "bg-status-pending-bg text-status-pending-fg" };
-  return o.payment === "whish" ? { text: L.card.whish, tone: "bg-status-pending-bg text-status-pending-fg" } : { text: L.card.cash, tone: "bg-bo-page text-bo-ink" };
+  if (o.payment === "whish") {
+    if (o.whish?.status === "proof") return { text: L.money.whishCheck, tone: "bg-bo-attention text-bo-ink" };
+    if (o.whish?.dueAt && Date.parse(o.whish.dueAt) < now) return { text: L.money.whishOverdue, tone: "bg-status-refused-bg text-status-refused-fg" };
+    return { text: L.money.whishWaiting, tone: "bg-status-pending-bg text-status-pending-fg" };
+  }
+  if (o.stage === "delivered" && o.method === "delivery") return { text: L.card.cashWithCompany, tone: "bg-status-pending-bg text-status-pending-fg" };
+  return { text: L.card.cash, tone: "bg-bo-page text-bo-ink" };
 }
 
 /** Kitchen tickets open in a new tab: the window is opened during the tap (pop-up blockers), filled after the save. */
@@ -59,6 +82,8 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
   const [picked, setPicked] = useState<{ col: ColumnId; ids: Set<string> } | null>(null);
   const [pending, startTransition] = useTransition();
   const [panelVersion, setPanelVersion] = useState(0);
+  /** After "Handed to…" / "Out for delivery" in bulk: the orders to tell (optional). */
+  const [tell, setTell] = useState<string[] | null>(null);
   const ctx: MoveCtx = { by: setup.by, kitchenOn: setup.kitchenOn };
   const cols = boardColumns(setup.by);
 
@@ -210,7 +235,11 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
           onRun={(a) => {
             const ids = pickedOrders.map((o) => o.id);
             const print = a === "confirm" ? pickedOrders.filter((o) => o.kitchen).map((o) => o.id) : [];
-            void run(() => bulkOrdersAction(ids, a), print).then((ok) => ok && setPicked(null));
+            void run(() => bulkOrdersAction(ids, a), print).then((ok) => {
+              if (!ok) return;
+              setPicked(null);
+              if (a === "handed" || a === "out") setTell(ids);
+            });
           }}
         />
       )}
@@ -227,7 +256,13 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
           onClose={() => setOpen(null)}
           onMove={(o, m, prep) => move(o, m, prep)}
           onCancel={(why) => run(() => cancelOrderAction(open, why))}
+          onRun={(fn) => run(fn)}
+          now={now}
         />
+      )}
+
+      {tell && (
+        <TellCustomers orders={board.orders.filter((o) => tell.includes(o.id))} setup={setup} onClose={() => setTell(null)} />
       )}
     </div>
   );
@@ -249,7 +284,7 @@ function Card({
   onMove: (m: Move) => void;
 }) {
   const main = movesFor(o, ctx)[0];
-  const pay = paymentChip(o);
+  const pay = paymentChip(o, now);
   const kitchenOwns = inKitchen(o, ctx);
   // A merged column (e.g. Ready inside Preparing) says where the order is.
   const showStage = !DONE_STAGES.includes(o.stage) ? columnOf(o.stage, setup.by) !== o.stage && o.stage !== "in_transit" && o.stage !== "out_for_delivery" : col === "done";
@@ -279,6 +314,9 @@ function Card({
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="font-semibold tabular-nums">{formatPrice(o.total)}</span>
             <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${pay.tone}`}>{pay.text}</span>
+            {o.deposit.status !== "none" && o.status !== "paid" && (
+              <span className="rounded-full bg-bo-page px-2 py-0.5 text-xs font-bold">{o.deposit.status === "paid" ? L.money.depositPaidChip : L.money.depositChip}</span>
+            )}
             {o.refused > 0 && (
               <span className="rounded-full bg-status-refused-bg px-2 py-0.5 text-xs font-bold text-status-refused-fg">{fill(L.card.refused, { n: o.refused })}</span>
             )}
@@ -341,7 +379,7 @@ function BulkBar({
 }
 
 function OrderPanel({
-  orderId, card, version, ctx, setup, busy, onClose, onMove, onCancel,
+  orderId, card, version, ctx, setup, busy, onClose, onMove, onCancel, onRun, now,
 }: {
   orderId: string;
   card: LiveCard | null;
@@ -352,6 +390,8 @@ function OrderPanel({
   onClose: () => void;
   onMove: (o: { id: string; kitchen: boolean }, m: Move, prep?: number) => Promise<boolean>;
   onCancel: (why: string) => Promise<boolean>;
+  onRun: (fn: () => Promise<BoardResult>) => Promise<boolean>;
+  now: number;
 }) {
   const [d, setD] = useState<LiveDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -399,8 +439,8 @@ function OrderPanel({
             {d.stage && (
               <p className="flex flex-wrap gap-1.5">
                 <span className="rounded-full bg-bo-page px-2.5 py-1 text-xs font-bold">{stageLabel(d.stage, { method: d.method, kitchen: d.kitchen }, setup.by)}</span>
-                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method }).tone}`}>
-                  {paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method }).text}
+                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, whish: d.whish }, now).tone}`}>
+                  {paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, whish: d.whish }, now).text}
                 </span>
               </p>
             )}
@@ -454,6 +494,9 @@ function OrderPanel({
               <p className="text-sm"><span className="text-bo-muted">{L.panel.payment}:</span> {d.payment}</p>
               {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(L.panel.notes, { text: d.notes })}</p>}
             </section>
+
+            <MoneyBox d={d} setup={setup} now={now} busy={busy} onRun={onRun} />
+            <WaBox d={d} setup={setup} />
 
             {/* The next step(s): the main one first. */}
             {o && moves.length > 0 && (
@@ -512,6 +555,179 @@ function OrderPanel({
           </div>
         )}
       </aside>
+    </div>
+  );
+}
+
+/** Whish (received / to cash) or the cash order's deposit (ask / received). */
+function MoneyBox({
+  d, setup, now, busy, onRun,
+}: {
+  d: LiveDetail;
+  setup: BoardSetup;
+  now: number;
+  busy: boolean;
+  onRun: (fn: () => Promise<BoardResult>) => Promise<boolean>;
+}) {
+  const M = L.money;
+  const first = setup.deposit.type === "delivery_fee" ? d.deliveryFee : setup.deposit.amount;
+  const [asking, setAsking] = useState(false);
+  const [amount, setAmount] = useState(first ? String(first) : "");
+  const open = d.statusValue === "unconfirmed" || d.statusValue === "pending";
+  if (!open) return null;
+
+  if (d.whish && d.whish.status !== "received") {
+    const late = d.whish.dueAt !== null && Date.parse(d.whish.dueAt) < now;
+    return (
+      <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
+        <h3 className="text-xs font-bold uppercase text-bo-muted">{M.title}</h3>
+        {d.whish.dueAt && !late && <p className="text-sm">{fill(M.whishDue, { time: clock.format(Date.parse(d.whish.dueAt)) })}</p>}
+        {late && d.whish.dueAt && <p className="rounded-lg bg-status-refused-bg p-2 text-sm font-semibold text-status-refused-fg">{fill(M.whishLate, { time: clock.format(Date.parse(d.whish.dueAt)) })}</p>}
+        <p className="text-sm">{d.whish.hasProof ? M.whishProof : M.whishNoProof}</p>
+        {d.whish.hasProof && (
+          <button
+            type="button"
+            className={btn}
+            onClick={() => {
+              const win = window.open("about:blank", "_blank");
+              void proofUrlAction(d.id).then((url) => {
+                if (url && win) win.location.href = url;
+                else win?.close();
+              });
+            }}
+          >
+            {M.seeProof}
+          </button>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy} className={btnMain} onClick={() => void onRun(() => whishReceivedAction(d.id))}>{M.whishReceived}</button>
+          <button type="button" disabled={busy} className={btn} onClick={() => void onRun(() => whishToCashAction(d.id))}>{M.toCash}</button>
+        </div>
+      </section>
+    );
+  }
+  if (d.paymentMethod !== "cod") return null;
+
+  return (
+    <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
+      <h3 className="text-xs font-bold uppercase text-bo-muted">{M.title}</h3>
+      {d.deposit.status === "paid" && (
+        <p className="text-sm font-semibold">
+          {fill(M.depositPaid, { amount: formatPrice(d.deposit.amount), rest: formatPrice(Math.max(0, d.total - d.deposit.amount)) })}
+        </p>
+      )}
+      {d.deposit.status === "requested" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm">{fill(M.depositAsked, { amount: formatPrice(d.deposit.amount) })}</p>
+          <button type="button" disabled={busy} className={btnMain} onClick={() => void onRun(() => depositPaidAction(d.id))}>{M.depositPaidBtn}</button>
+        </div>
+      )}
+      {d.deposit.status === "none" && !asking && (
+        <button type="button" className={btn} onClick={() => setAsking(true)}>{M.depositAsk}</button>
+      )}
+      {d.deposit.status === "none" && asking && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onRun(() => requestDepositAction(d.id, Number(amount.replace(",", ".")))).then((ok) => ok && setAsking(false));
+          }}
+        >
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            {M.depositAmount}
+            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" required className="min-h-11 w-32 rounded-xl border border-bo-border px-3 font-normal" />
+          </label>
+          <button type="submit" disabled={busy} className={btnMain}>{M.depositSend}</button>
+          <button type="button" onClick={() => setAsking(false)} className={btn}>{M.cancel}</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+/** The WhatsApp messages that fit this order now, in the customer's language. */
+function WaBox({ d, setup }: { d: LiveDetail; setup: BoardSetup }) {
+  const W = L.wa;
+  const [note, setNote] = useState<string | null>(null);
+  const o: MsgOrder = {
+    number: d.number, name: d.customer, phone: d.phone, lang: d.lang, stage: d.stage, status: d.statusValue, method: d.method,
+    total: d.total, whish: d.whish, deposit: d.deposit,
+    lines: d.priced.map((l) => ({ quantity: l.quantity, name: l.name, option: l.option, total: l.total })),
+    address: d.fullAddress,
+  };
+  const keys = messagesFor(o, setup.msg.whish !== null);
+  if (keys.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-xs font-bold uppercase text-bo-muted">{W.title} · {W.lang[d.lang]}</h3>
+      {!d.phone ? (
+        <p className="text-sm text-bo-muted">{W.noPhone}</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {keys.map((k) =>
+            k === "review" ? (
+              <button
+                key={k}
+                type="button"
+                className={btn}
+                onClick={() => {
+                  const win = window.open("about:blank", "_blank");
+                  void reviewLinkAction(d.id).then((link) => {
+                    const href = link ? messageLink("review", o, setup.msg, link) : null;
+                    if (href && win) win.location.href = href;
+                    else {
+                      win?.close();
+                      setNote(W.reviewNotYet);
+                    }
+                  });
+                }}
+              >
+                {W.review}
+              </button>
+            ) : (
+              <a key={k} href={messageLink(k, o, setup.msg) ?? "#"} target="_blank" rel="noopener noreferrer" className={btn}>
+                {W[k]}
+              </a>
+            ),
+          )}
+        </div>
+      )}
+      {note && <p role="status" className="text-sm text-bo-muted">{note}</p>}
+    </section>
+  );
+}
+
+/** After a bulk hand-over: one "On its way" WhatsApp button per customer (optional). */
+function TellCustomers({ orders, setup, onClose }: { orders: LiveCard[]; setup: BoardSetup; onClose: () => void }) {
+  const T = L.tell;
+  const [sent, setSent] = useState<Set<string>>(new Set());
+  const titleId = useId();
+  return (
+    <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <button type="button" aria-label={L.panel.close} onClick={onClose} className="absolute inset-0 bg-black/30" />
+      <div className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-bo-card p-4 shadow-xl sm:inset-auto sm:start-1/2 sm:top-1/2 sm:w-[440px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl rtl:sm:translate-x-1/2">
+        <h2 id={titleId} className="font-bo-heading text-lg font-semibold">{T.title}</h2>
+        <p className="mt-1 text-sm text-bo-muted">{T.intro}</p>
+        <ul className="mt-3 flex flex-col gap-2">
+          {orders.map((o) => {
+            const key = o.stage === "in_transit" ? "onway_company" : "onway_own";
+            const href = messageLink(key, cardMsg(o), setup.msg);
+            return (
+              <li key={o.id} className="flex items-center justify-between gap-2 rounded-xl border border-bo-border p-2">
+                <span className="min-w-0 truncate text-sm"><strong>{o.number}</strong>{o.name ? ` · ${o.name}` : ""}</span>
+                {href ? (
+                  <a href={href} target="_blank" rel="noopener noreferrer" onClick={() => setSent((s) => new Set(s).add(o.id))} className={sent.has(o.id) ? btn : btnMain}>
+                    {sent.has(o.id) ? T.sent : fill(T.send, { name: o.name ?? o.number })}
+                  </a>
+                ) : (
+                  <span className="text-xs text-bo-muted">{L.wa.noPhone}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <button type="button" onClick={onClose} className={`${btn} mt-3 w-full`}>{T.done}</button>
+      </div>
     </div>
   );
 }

@@ -130,9 +130,12 @@ export function bulkFits(action: BulkAction, o: OrderForMoves, ctx: MoveCtx): bo
  * Cash the driver (or the delivery company) should hand back for these
  * orders: unpaid cash-on-delivery orders only, to the cent.
  */
-export function cashToCollect(orders: { total: number; status: string; payment: string }[]): { amount: number; count: number } {
+export function cashToCollect(
+  orders: { total: number; status: string; payment: string; deposit?: { status: string; amount: number } }[],
+): { amount: number; count: number } {
   const cash = orders.filter((o) => o.payment === "cod" && (o.status === "unconfirmed" || o.status === "pending"));
-  const cents = cash.reduce((a, o) => a + Math.round(o.total * 100), 0);
+  // A deposit already paid (e.g. on Whish) is not collected again.
+  const cents = cash.reduce((a, o) => a + Math.max(0, Math.round(o.total * 100) - (o.deposit?.status === "paid" ? Math.round(o.deposit.amount * 100) : 0)), 0);
   return { amount: cents / 100, count: cash.length };
 }
 

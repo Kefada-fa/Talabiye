@@ -38,6 +38,8 @@ export type Receipt = {
   method: "pickup" | "delivery" | "dine_in";
   place: string | null; // "Beirut, Beirut, Achrafieh"
   paymentMethod: "cod" | "whish";
+  /** Whish: when the money should be sent by (ISO). */
+  whishDueAt?: string | null;
   // Step 10.1 (older receipts don't have them)
   extraFees?: { label: string; amount: number }[];
   giftWrap?: boolean;

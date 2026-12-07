@@ -3,8 +3,8 @@
  * order page, WhatsApp message, new-order email, kitchen ticket):
  *   delivery → "Cash on delivery"   pickup → "Cash on pickup"
  *   dine-in  → "Pay at your table when you ask for the bill"
- * Dine-in never says "cash on delivery". Whish texts are ready for when
- * Whish is turned on (a later step). All texts in en.ts.
+ * Dine-in never says "cash on delivery"; Whish is never offered for dine-in.
+ * All texts in en.ts.
  */
 import { t } from "../i18n";
 

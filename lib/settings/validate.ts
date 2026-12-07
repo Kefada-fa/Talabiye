@@ -271,8 +271,39 @@ export function validateDeposits(input: Partial<DepositInput>) {
   };
 }
 
-export type TemplateKey = "confirm" | "deposit" | "review";
-export const TEMPLATE_KEYS: TemplateKey[] = ["confirm", "deposit", "review"];
+export type WhishInput = { whishOn: boolean; name: string; number: string; note: string; minutes: number | string };
+export const WHISH_MINUTES = [15, 20, 30, 45, 60, 90, 120] as const;
+export function validateWhish(input: Partial<WhishInput>) {
+  const errors: FieldErrors = {};
+  const on = bool(input.whishOn);
+  const name = optText(input.name);
+  const note = optText(input.note);
+  const rawNumber = str(input.number).trim();
+  const number = rawNumber ? normalizeLebanesePhone(rawNumber) : null;
+  const minutes = Number(input.minutes);
+  if (name && (name.length > 60 || hasHtmlTag(name))) errors.name = s.whish.errors.name;
+  if (on && !name) errors.name = s.whish.errors.name;
+  if ((rawNumber && !number) || (on && !number)) errors.number = s.whish.errors.number;
+  maxLen(errors, "note", note, 300);
+  if (note && hasHtmlTag(note)) errors.note = s.errors.html;
+  if (!Number.isInteger(minutes) || minutes < 15 || minutes > 120) errors.minutes = s.whish.errors.minutes;
+  return {
+    value: { whish_on: on, whish_name: name, whish_number: number, whish_note: note, whish_minutes: minutes },
+    errors,
+  };
+}
+
+export type TemplateKey = "confirm" | "deposit" | "whish" | "onway_own" | "onway_company" | "review";
+export const TEMPLATE_KEYS: TemplateKey[] = ["confirm", "deposit", "whish", "onway_own", "onway_company", "review"];
+/** Template → its column in shop_private_settings (null there = the default text). */
+export const TEMPLATE_COLUMNS: Record<TemplateKey, string> = {
+  confirm: "wa_confirm_template",
+  deposit: "wa_deposit_template",
+  whish: "wa_whish_template",
+  onway_own: "wa_onway_template",
+  onway_company: "wa_onway_company_template",
+  review: "wa_review_template",
+};
 export function validateTemplates(input: Partial<Record<TemplateKey, string>>) {
   const errors: FieldErrors = {};
   const out: Record<string, string | null> = {};
@@ -285,7 +316,7 @@ export function validateTemplates(input: Partial<Record<TemplateKey, string>>) {
     out[key] = text === s.templates.defaults[key] ? null : text || null;
   }
   return {
-    value: { wa_confirm_template: out.confirm, wa_deposit_template: out.deposit, wa_review_template: out.review },
+    value: Object.fromEntries(TEMPLATE_KEYS.map((k) => [TEMPLATE_COLUMNS[k], out[k]])) as Record<string, string | null>,
     errors,
   };
 }

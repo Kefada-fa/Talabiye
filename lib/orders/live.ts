@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/i18n";
 import { getReceiptOrder, type ReceiptOrder } from "@/lib/restaurant/kitchen";
 import { beirutDayStart, DONE_STAGES, isDeliveryBy, isStage, type DeliveryBy, type Method, type Stage } from "./stages";
+import { TEMPLATE_COLUMNS, TEMPLATE_KEYS, type TemplateKey } from "@/lib/settings/validate";
+import { msgLang, type MsgLang } from "@/lib/whatsapp-messages";
 
 /*
  * Live → Orders: the board's cards and one order's side panel. Read with
@@ -28,23 +30,31 @@ export type LiveCard = {
   area: string | null;
   /** Refusals of this phone at OTHER shops (older than 24 h). */
   refused: number;
+  phone: string | null;
+  /** The customer's language (WhatsApp messages). */
+  lang: MsgLang;
+  /** Whish (null = cash): waiting / proof (screenshot to check) / received, and when it was due. */
+  whish: { status: "waiting" | "proof" | "received"; dueAt: string | null } | null;
+  deposit: { status: "none" | "requested" | "paid"; amount: number };
 };
 
 export type LiveBoard = { at: string; orders: LiveCard[] };
 
-export type LiveNeeds = { orders: number; rounds: number; bills: number; waiters: number; total: number; tab: "orders" | "tables" | null };
+/** orders = new to confirm; whish = Whish screenshots to check; rounds / bills / waiters = tables. */
+export type LiveNeeds = { orders: number; whish: number; rounds: number; bills: number; waiters: number; total: number; tab: "orders" | "tables" | null };
 
-export const NO_NEEDS: LiveNeeds = { orders: 0, rounds: 0, bills: 0, waiters: 0, total: 0, tab: null };
+export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, waiters: 0, total: 0, tab: null };
 
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
-  "area_name, governorate, city, customers (name)";
+  "area_name, governorate, city, customer_language, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone)";
 
 const OPEN_STAGES = ["new", "confirmed", "preparing", "ready", "in_transit", "out_for_delivery"];
 
 function readCard(o: Record<string, unknown>): LiveCard | null {
   if (!isStage(o.stage)) return null;
-  const customer = o.customers as { name?: string } | null;
+  const customer = o.customers as { name?: string; phone?: string } | null;
+  const ws = o.whish_status;
   return {
     id: String(o.id),
     number: String(o.display_number ?? ""),
@@ -61,6 +71,13 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
     name: customer?.name ?? null,
     area: o.method === "delivery" ? ((o.area_name ?? o.city ?? o.governorate) as string | null) ?? null : null,
     refused: 0,
+    phone: customer?.phone ?? null,
+    lang: msgLang(o.customer_language),
+    whish: ws === "waiting" || ws === "proof" || ws === "received" ? { status: ws, dueAt: typeof o.whish_due_at === "string" ? o.whish_due_at : null } : null,
+    deposit: {
+      status: o.deposit_status === "requested" || o.deposit_status === "paid" ? o.deposit_status : "none",
+      amount: Number(o.deposit_amount ?? 0),
+    },
   };
 }
 
@@ -103,6 +120,7 @@ export async function getLiveNeeds(shopId: string): Promise<LiveNeeds> {
   const n = (k: string) => Math.max(0, Number(d[k]) || 0);
   return {
     orders: n("orders"),
+    whish: n("whish"),
     rounds: n("rounds"),
     bills: n("bills"),
     waiters: n("waiters"),
@@ -111,14 +129,47 @@ export async function getLiveNeeds(shopId: string): Promise<LiveNeeds> {
   };
 }
 
-/** Who delivers + the kitchen switches (board columns and buttons). */
-export async function getLiveSetup(shopId: string): Promise<{ by: DeliveryBy }> {
+export type LiveSetup = {
+  by: DeliveryBy;
+  shopName: string;
+  /** The shop's own English WhatsApp texts (null = default). */
+  templates: Record<TemplateKey, string | null>;
+  whish: { name: string; number: string; note: string | null } | null;
+  deposit: { type: "fixed" | "delivery_fee"; amount: number | null; instructions: string | null };
+};
+
+/** Who delivers, the shop's WhatsApp texts, Whish + deposit details (board buttons and messages). */
+export async function getLiveSetup(shopId: string): Promise<LiveSetup> {
   const supabase = await createClient();
-  const { data } = await supabase.from("shops").select("delivery_by").eq("id", shopId).maybeSingle();
-  return { by: isDeliveryBy(data?.delivery_by) ? data.delivery_by : "company" };
+  const [{ data: s }, { data: p }] = await Promise.all([
+    supabase.from("shops").select("name, delivery_by, whish_on, whish_name, whish_number, whish_note").eq("id", shopId).maybeSingle(),
+    supabase
+      .from("shop_private_settings")
+      .select(`deposit_type, deposit_amount, deposit_instructions, ${TEMPLATE_KEYS.map((k) => TEMPLATE_COLUMNS[k]).join(", ")}`)
+      .eq("shop_id", shopId)
+      .maybeSingle(),
+  ]);
+  const shop = (s ?? {}) as Record<string, unknown>;
+  const priv = (p ?? {}) as Record<string, unknown>;
+  return {
+    by: isDeliveryBy(shop.delivery_by) ? shop.delivery_by : "company",
+    shopName: String(shop.name ?? ""),
+    templates: Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, (priv[TEMPLATE_COLUMNS[k]] as string | null) ?? null])) as LiveSetup["templates"],
+    whish: shop.whish_on && shop.whish_name && shop.whish_number
+      ? { name: String(shop.whish_name), number: String(shop.whish_number), note: (shop.whish_note as string | null) ?? null }
+      : null,
+    deposit: {
+      type: priv.deposit_type === "delivery_fee" ? "delivery_fee" : "fixed",
+      amount: priv.deposit_amount === null || priv.deposit_amount === undefined ? null : Number(priv.deposit_amount),
+      instructions: (priv.deposit_instructions as string | null) ?? null,
+    },
+  };
 }
 
 export type LiveDetail = ReceiptOrder & {
+  lang: MsgLang;
+  whish: { status: "waiting" | "proof" | "received"; dueAt: string | null; hasProof: boolean } | null;
+  deposit: { status: "none" | "requested" | "paid"; amount: number };
   stage: Stage | null;
   statusValue: LiveCard["status"];
   paymentMethod: "cod" | "whish";
@@ -135,7 +186,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone)")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone)")
       .eq("id", orderId)
       .maybeSingle(),
   ]);
@@ -157,8 +208,17 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     const { data: risk } = await supabase.rpc("orders_risk", { p_shop_id: o.shop_id, p_ids: [orderId] });
     refused = Number(((risk ?? []) as { refused: number }[])[0]?.refused) || 0;
   }
+  const ws = o.whish_status;
   return {
     ...receipt,
+    lang: msgLang(o.customer_language),
+    whish: ws === "waiting" || ws === "proof" || ws === "received"
+      ? { status: ws, dueAt: typeof o.whish_due_at === "string" ? o.whish_due_at : null, hasProof: typeof o.whish_proof_path === "string" }
+      : null,
+    deposit: {
+      status: o.deposit_status === "requested" || o.deposit_status === "paid" ? o.deposit_status : "none",
+      amount: Number(o.deposit_amount ?? 0),
+    },
     stage: isStage(o.stage) ? o.stage : null,
     statusValue: o.status as LiveCard["status"],
     paymentMethod: o.payment_method === "whish" ? "whish" : "cod",
