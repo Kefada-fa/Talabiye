@@ -52,7 +52,7 @@ function alerts(b: TablesBoard): Set<string> {
   return out;
 }
 
-export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard; picker: Picker; qrs: QrCard[] }) {
+export function TablesBoardView({ initial, picker, qrs, active = true }: { initial: TablesBoard; picker: Picker; qrs: QrCard[]; active?: boolean }) {
   const [board, setBoard] = useState(initial);
   const [tab, setTab] = useState<"tables" | "qr">("tables");
   const [selected, setSelected] = useState<string | null>(null);
@@ -82,8 +82,10 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
     return true;
   }, []);
 
+  // Refresh at once when this tab is shown (another tab may have moved orders), then every few seconds.
   useEffect(() => {
-    const id = window.setInterval(async () => {
+    if (!active) return;
+    const refresh = async () => {
       setNow(Date.now());
       try {
         const r = await getTablesBoardAction();
@@ -92,9 +94,14 @@ export function TablesBoardView({ initial, picker, qrs }: { initial: TablesBoard
       } catch {
         setOffline(true);
       }
-    }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [take]);
+    };
+    const first = window.setTimeout(refresh, 0);
+    const id = window.setInterval(refresh, POLL_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+  }, [take, active]);
 
   /** Runs an action, shows its error, returns true when it worked. */
   const act = (fn: () => Promise<BoardResult>, after?: () => void) =>

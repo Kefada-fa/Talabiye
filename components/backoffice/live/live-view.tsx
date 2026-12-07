@@ -94,11 +94,21 @@ function LiveInner({ tab: first, tabs, needs: firstNeeds, orders, kitchen, table
           ))}
         </div>
       )}
-      <div role={tabs.length > 1 ? "tabpanel" : undefined} id={`live-panel-${tab}`} aria-labelledby={tabs.length > 1 ? `live-tab-${tab}` : undefined}>
-        {tab === "orders" && <OrdersBoard initial={orders.board} setup={orders.setup} />}
-        {tab === "kitchen" && kitchen && <KitchenTab initial={kitchen.orders} soundOn={kitchen.soundOn} />}
-        {tab === "tables" && tables && <TablesBoardView initial={tables.board} picker={tables.picker} qrs={tables.qrs} />}
-      </div>
+      {/* Every tab stays loaded (only hidden), so a tab never falls back to the data the page first opened with;
+          the shown tab refreshes at once. */}
+      {tabs.map((x) => (
+        <div
+          key={x}
+          hidden={tab !== x}
+          role={tabs.length > 1 ? "tabpanel" : undefined}
+          id={`live-panel-${x}`}
+          aria-labelledby={tabs.length > 1 ? `live-tab-${x}` : undefined}
+        >
+          {x === "orders" && <OrdersBoard initial={orders.board} setup={orders.setup} active={tab === "orders"} />}
+          {x === "kitchen" && kitchen && <KitchenTab initial={kitchen.orders} soundOn={kitchen.soundOn} active={tab === "kitchen"} />}
+          {x === "tables" && tables && <TablesBoardView initial={tables.board} picker={tables.picker} qrs={tables.qrs} active={tab === "tables"} />}
+        </div>
+      ))}
     </div>
   );
 }

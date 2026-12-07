@@ -50,7 +50,7 @@ function ticketWindow(ids: string[]): Window | null {
 }
 const ticketUrl = (ids: string[]) => (ids.length === 1 ? `/dashboard/kitchen/ticket/${ids[0]}` : `/dashboard/kitchen/tickets?ids=${ids.join(",")}`);
 
-export function OrdersBoard({ initial, setup }: { initial: LiveBoard; setup: BoardSetup }) {
+export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBoard; setup: BoardSetup; active?: boolean }) {
   const [board, setBoard] = useState(initial);
   const [now, setNow] = useState(() => Date.parse(initial.at));
   const [error, setError] = useState<string | null>(null);
@@ -84,8 +84,10 @@ export function OrdersBoard({ initial, setup }: { initial: LiveBoard; setup: Boa
     return true;
   }, [setup.by]);
 
+  // Refresh at once when this tab is shown (another tab may have moved orders), then every few seconds.
   useEffect(() => {
-    const id = window.setInterval(async () => {
+    if (!active) return;
+    const refresh = async () => {
       setNow(Date.now());
       try {
         const r = await getLiveBoardAction();
@@ -94,9 +96,14 @@ export function OrdersBoard({ initial, setup }: { initial: LiveBoard; setup: Boa
       } catch {
         setOffline(true);
       }
-    }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [take]);
+    };
+    const first = window.setTimeout(refresh, 0);
+    const id = window.setInterval(refresh, POLL_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+  }, [take, active]);
 
   /** Runs an action; opens kitchen tickets for confirmed restaurant orders when the setting asks for it. */
   const run = (fn: () => Promise<BoardResult>, printIds: string[] = []) =>

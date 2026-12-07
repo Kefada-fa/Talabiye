@@ -16,7 +16,7 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
  * delivery, pickup and table rounds — with no prices or phone numbers.
  * ONE button: Ready (the order moves on on the Orders / Tables boards too).
  */
-export function KitchenTab({ initial, soundOn }: { initial: KitchenOrder[]; soundOn: boolean }) {
+export function KitchenTab({ initial, soundOn, active = true }: { initial: KitchenOrder[]; soundOn: boolean; active?: boolean }) {
   const [orders, setOrders] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -41,9 +41,10 @@ export function KitchenTab({ initial, soundOn }: { initial: KitchenOrder[]; soun
     setOrders(r.orders);
   }, [soundOn, sound]);
 
+  // Refresh at once when this tab is shown (another tab may have moved orders), then every few seconds.
   useEffect(() => {
-    const first = window.setTimeout(() => setNow(Date.now()), 0);
-    const id = window.setInterval(async () => {
+    if (!active) return;
+    const refresh = async () => {
       setNow(Date.now());
       try {
         const r = await getKitchenAction();
@@ -52,12 +53,14 @@ export function KitchenTab({ initial, soundOn }: { initial: KitchenOrder[]; soun
       } catch {
         setOffline(true);
       }
-    }, POLL_MS);
+    };
+    const first = window.setTimeout(refresh, 0);
+    const id = window.setInterval(refresh, POLL_MS);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(id);
     };
-  }, [take]);
+  }, [take, active]);
 
   const act = (fn: () => Promise<KitchenResult>) =>
     startTransition(async () => {
