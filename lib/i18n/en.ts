@@ -2578,13 +2578,13 @@ export const en = {
           confirm:
             "Hello {name}! ✅ Your order {order_number} is confirmed.\n\n{items}\n\nTotal: {total}\nDelivery to: {address}\n\nThank you for ordering from {shop}!",
           whish:
-            "Hello {name}! To complete your order {order_number}, please send {total} on Whish to {whish_name} ({whish_number}) before {pay_by}, then send us a screenshot. Thank you!",
+            "Hello {name}! To complete your order {order_number}, please send {to_pay} on Whish to {whish_name} ({whish_number}) before {pay_by}, then send us a screenshot. Thank you!",
           onway_own:
             "Hello {name}! 🛵 Your order {order_number} is on its way with our driver. To pay on delivery: {to_pay}. See you soon!",
           onway_company:
-            "Hello {name}! 📦 Your order {order_number} is with our delivery partner and on its way to you. To pay on delivery: {to_pay}. Thank you!",
+            "Hello {name}! 📦 Your order {order_number} is with our delivery partner and on its way to you. They'll call you before delivering. To pay on delivery: {to_pay}. Thank you!",
           deposit:
-            "Hello {name}! To confirm your order {order_number} ({total}), we kindly ask for a deposit of {deposit}. We'll send your order as soon as we receive it. Thank you!",
+            "Hello {name}! To confirm your order {order_number} ({total}), we kindly ask for a deposit of {deposit}. We'll send your order as soon as we receive the deposit. Thank you!",
           review:
             "Hello {name}! We hope you love your order {order_number} ❤️\nCould you tell us what you think? It takes one minute: {review_link}",
         },

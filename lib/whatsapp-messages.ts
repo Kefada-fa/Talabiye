@@ -16,18 +16,30 @@ export const msgLang = (x: unknown): MsgLang => (x === "ar" ? "ar" : "en");
 /** Built-in Arabic texts (same placeholders as the English ones). */
 export const AR_MESSAGES: Record<TemplateKey, string> = {
   confirm: "مرحباً {name}! ✅ تم تأكيد طلبك {order_number}.\n\n{items}\n\nالمجموع: {total}\nالتوصيل إلى: {address}\n\nشكراً لطلبك من {shop}!",
-  deposit: "مرحباً {name}! لتأكيد طلبك {order_number} ({total})، نرجو دفع عربون بقيمة {deposit}. سنرسل طلبك فور استلامه. شكراً!",
-  whish: "مرحباً {name}! لإتمام طلبك {order_number}، يرجى إرسال {total} عبر Whish إلى {whish_name} ({whish_number}) قبل الساعة {pay_by}، ثم أرسل لنا صورة التحويل. شكراً!",
+  deposit: "مرحباً {name}! لتأكيد طلبك {order_number} ({total})، نرجو دفع عربون بقيمة {deposit}، وسنرسل طلبك فور استلام العربون. شكراً!",
+  whish: "مرحباً {name}! لإتمام طلبك {order_number}، يرجى إرسال {to_pay} عبر Whish إلى {whish_name} ({whish_number}) قبل الساعة {pay_by}، مع كتابة رقم الطلب في ملاحظة التحويل، ثم إرسال صورة التحويل لنا. شكراً!",
   onway_own: "مرحباً {name}! 🛵 طلبك {order_number} في الطريق إليك مع سائقنا. المبلغ المطلوب عند الاستلام: {to_pay}. نراك قريباً!",
-  onway_company: "مرحباً {name}! 📦 طلبك {order_number} مع شركة التوصيل وفي الطريق إليك. المبلغ المطلوب عند الاستلام: {to_pay}. شكراً!",
-  review: "مرحباً {name}! نتمنى أن يعجبك طلبك {order_number} ❤️\nهل تخبرنا برأيك؟ يستغرق دقيقة واحدة: {review_link}",
+  onway_company: "مرحباً {name}! 📦 طلبك {order_number} مع شركة التوصيل وفي الطريق إليك، وسيتصلون بك قبل التسليم. المبلغ المطلوب عند الاستلام: {to_pay}. شكراً!",
+  review: "مرحباً {name}! نتمنى أن يكون طلبك {order_number} قد أعجبك ❤️\nشاركنا رأيك، لن يستغرق أكثر من دقيقة: {review_link}",
 };
 
-/** Small words inside the messages. */
-export const MSG_WORDS: Record<MsgLang, { paid: string; pickup: string }> = {
-  en: { paid: "nothing (already paid ✓)", pickup: "Pickup from the shop" },
-  ar: { paid: "لا شيء (مدفوع ✓)", pickup: "استلام من المحل" },
+/** Small words and sentences inside the messages. */
+export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; asap: string; depositWhish: string | null }> = {
+  en: {
+    paidSentence: "Already paid — nothing to pay on delivery.",
+    pickup: "Pickup from the shop",
+    asap: "as soon as possible",
+    depositWhish: null, // English gets the shop's own "how to pay" text instead
+  },
+  ar: {
+    paidSentence: "طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام.",
+    pickup: "استلام من المحل",
+    asap: "في أقرب وقت",
+    depositWhish: "يمكنك إرساله عبر Whish إلى {whish_number} ({whish_name}).",
+  },
 };
+
+const ON_THE_WAY: TemplateKey[] = ["onway_own", "onway_company"];
 
 /** The text to fill: Arabic orders get the Arabic text; English = the shop's own or the default. */
 export function messageText(key: TemplateKey, lang: MsgLang, saved: string | null | undefined): string {
@@ -42,23 +54,52 @@ export function itemsText(lines: MsgLine[]): string {
   return lines.map((l) => `• ${l.quantity} × ${l.name}${l.option ? ` (${l.option})` : ""} — ${formatPrice(l.total)}`).join("\n");
 }
 
-/** What the customer still pays at the door: total − a paid deposit; nothing once paid. */
-export function amountToPay(o: { total: number; paid: boolean; depositPaid: number }, lang: MsgLang): string {
-  if (o.paid) return MSG_WORDS[lang].paid;
-  return formatPrice(Math.max(0, Math.round((o.total - o.depositPaid) * 100) / 100));
+/** What the customer still pays at the door: total − a paid deposit; 0 once paid. */
+export function leftToPay(o: { total: number; paid: boolean; depositPaid: number }): number {
+  if (o.paid) return 0;
+  return Math.max(0, Math.round((o.total - o.depositPaid) * 100) / 100);
 }
 
 /**
- * The full message. The deposit request ends with the shop's "how to pay"
- * text; the Whish reminder with the shop's Whish note (both as typed).
+ * Nothing left to pay: the sentence holding {to_pay} ("To pay on delivery:
+ * {to_pay}.") becomes "Already paid — nothing to pay on delivery." Works on
+ * the shop's own English text too (whatever sentence holds {to_pay}).
  */
+export function paidInstead(text: string, lang: MsgLang): string {
+  return text.replace(/(^|[.!?؟\n]\s*)[^.!?؟\n]*\{to_pay\}[^.!?؟\n]*[.!?؟]?/, (_m, lead: string) => lead + MSG_WORDS[lang].paidSentence);
+}
+
+/** Whish time already passed: "before {pay_by}" → "as soon as possible". */
+export function overdueInstead(text: string, lang: MsgLang): string {
+  const asap = MSG_WORDS[lang].asap;
+  return text.replace(lang === "ar" ? /قبل الساعة \{pay_by\}/g : /before \{pay_by\}/gi, asap).replace(/\{pay_by\}/g, asap);
+}
+
+export type MessageOptions = {
+  /** The shop's own text added at the end (deposit "how to pay", Whish note). English only: owners type English for now. */
+  extra?: string | null;
+  /** Nothing to pay at the door (paid by Whish, or the deposit covers it all). */
+  nothingToPay?: boolean;
+  /** The Whish time has passed. */
+  overdue?: boolean;
+  /** The shop takes Whish (adds the Arabic "send it on Whish" line to a deposit request). */
+  whishOn?: boolean;
+};
+
+/** The full message, in the order's language. */
 export function orderMessage(
   key: TemplateKey,
   lang: MsgLang,
   saved: string | null | undefined,
   values: Partial<Record<TemplatePlaceholder, string>>,
-  extra?: string | null,
+  opts: MessageOptions = {},
 ): string {
-  const text = renderTemplate(messageText(key, lang, saved), values);
-  return extra && extra.trim() ? `${text}\n\n${extra.trim()}` : text;
+  let text = messageText(key, lang, saved);
+  if (opts.nothingToPay && ON_THE_WAY.includes(key)) text = paidInstead(text, lang);
+  if (opts.overdue && key === "whish") text = overdueInstead(text, lang);
+  const line = MSG_WORDS[lang].depositWhish;
+  if (key === "deposit" && opts.whishOn && line) text = `${text} ${line}`;
+  const out = renderTemplate(text, values);
+  const extra = lang === "en" ? opts.extra?.trim() : null; // never English owner text inside an Arabic message
+  return extra ? `${out}\n\n${extra}` : out;
 }

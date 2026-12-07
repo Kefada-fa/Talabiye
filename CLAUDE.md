@@ -812,6 +812,11 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     which messages fit the order, wa.me link): the ORDER's language; Arabic = built-in
     `AR_MESSAGES` (owners edit English only for now). The customer never sees the company's
     name. Panel: Payment box + WhatsApp box; after a bulk hand-over "Tell customers".
+  - Message rules (`orderMessage`, unit-tested): nothing left to pay → the sentence with
+    {to_pay} in "On its way" becomes "Already paid — nothing to pay on delivery." (EN/AR);
+    Whish overdue → "before {pay_by}" becomes "as soon as possible" / "في أقرب وقت"; the
+    owner's English notes (Whish note, deposit "how to pay") are NEVER added to Arabic
+    messages (Arabic deposit gets a built-in Whish line when Whish is on) until Step 18b.
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

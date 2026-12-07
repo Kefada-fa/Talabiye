@@ -7,7 +7,7 @@ import { formatPrice } from "@/lib/format";
 import { formatLebanesePhone } from "@/lib/phone";
 import { waLink } from "@/lib/whatsapp";
 import type { TemplateKey } from "@/lib/settings/validate";
-import { amountToPay, itemsText, MSG_WORDS, orderMessage, type MsgLang, type MsgLine } from "@/lib/whatsapp-messages";
+import { itemsText, leftToPay, MSG_WORDS, orderMessage, type MsgLang, type MsgLine } from "@/lib/whatsapp-messages";
 import { DONE_STAGES, type Stage } from "./stages";
 
 export type MsgSetup = {
@@ -49,8 +49,9 @@ export function messagesFor(o: MsgOrder, hasWhish: boolean): TemplateKey[] {
 }
 
 /** The ready text. `reviewLink` only for "review". */
-export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, reviewLink = ""): string {
+export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, reviewLink = "", now = Date.now()): string {
   const depositPaid = o.deposit.status === "paid" ? o.deposit.amount : 0;
+  const left = leftToPay({ total: o.total, paid: o.status === "paid", depositPaid });
   const values = {
     name: o.name ?? "",
     order_number: o.number,
@@ -60,13 +61,17 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     deposit: formatPrice(o.deposit.amount),
     review_link: reviewLink,
     shop: setup.shopName,
-    to_pay: amountToPay({ total: o.total, paid: o.status === "paid", depositPaid }, o.lang),
+    to_pay: formatPrice(left),
     whish_name: setup.whish?.name ?? "",
     whish_number: setup.whish ? formatLebanesePhone(setup.whish.number) : "",
     pay_by: o.whish?.dueAt ? clock.format(Date.parse(o.whish.dueAt)) : "",
   };
-  const extra = key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null;
-  return orderMessage(key, o.lang, setup.templates[key], values, extra);
+  return orderMessage(key, o.lang, setup.templates[key], values, {
+    extra: key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null,
+    nothingToPay: left === 0,
+    overdue: !!o.whish?.dueAt && Date.parse(o.whish.dueAt) < now,
+    whishOn: !!setup.whish,
+  });
 }
 
 /** wa.me link with the message, or null without a phone number. */

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { messageFor, messageLink, messagesFor, type MsgOrder, type MsgSetup } from "../lib/orders/messages";
-import { AR_MESSAGES, amountToPay, itemsText } from "../lib/whatsapp-messages";
+import { AR_MESSAGES, itemsText, leftToPay } from "../lib/whatsapp-messages";
 import { TEMPLATE_KEYS, validateTemplates, validateWhish } from "../lib/settings/validate";
 import { unknownPlaceholders } from "../lib/settings/templates";
 import { cashToCollect } from "../lib/orders/stages";
@@ -51,27 +51,66 @@ test("pickup orders say pickup (in the order's language)", () => {
   assert.ok(messageFor("confirm", { ...base, method: "pickup", lang: "ar" }, setup).includes("استلام من المحل"));
 });
 
-test("Whish reminder: name, number, time to pay, then the shop's note", () => {
+const BEFORE = Date.UTC(2026, 11, 11, 12, 0); // 14:00 Beirut, before the 14:30 due time
+const AFTER = Date.UTC(2026, 11, 11, 13, 0);
+
+test("Whish reminder: name, number, time to pay, then the shop's note (English only)", () => {
   const o = { ...base, whish: { status: "waiting", dueAt: "2026-12-11T12:30:00Z" } };
-  const en = messageFor("whish", o, setup);
+  const en = messageFor("whish", o, setup, "", BEFORE);
   assert.ok(en.includes("send $45.00 on Whish to Glow Beauty (70 123 456) before 14:30"));
   assert.ok(en.endsWith("\n\nWrite your order number."));
-  assert.ok(messageFor("whish", { ...o, lang: "ar" }, setup).includes("قبل الساعة 14:30"));
+  const ar = messageFor("whish", { ...o, lang: "ar" }, setup, "", BEFORE);
+  assert.ok(ar.includes("إرسال $45.00 عبر Whish إلى Glow Beauty (70 123 456) قبل الساعة 14:30، مع كتابة رقم الطلب في ملاحظة التحويل"));
+  assert.ok(!ar.includes("Write your order number"), "no English owner note inside an Arabic message");
+  assert.ok(ar.endsWith("شكراً!"));
 });
 
-test("Deposit request ends with the shop's 'how to pay' text", () => {
+test("Whish reminder after the due time: 'as soon as possible', no time", () => {
+  const o = { ...base, whish: { status: "waiting", dueAt: "2026-12-11T12:30:00Z" } };
+  const en = messageFor("whish", o, setup, "", AFTER);
+  assert.ok(en.includes("(70 123 456) as soon as possible, then") && !en.includes("14:30"));
+  const ar = messageFor("whish", { ...o, lang: "ar" }, setup, "", AFTER);
+  assert.ok(ar.includes("(70 123 456) في أقرب وقت،") && !ar.includes("قبل الساعة"));
+});
+
+test("Deposit request: English ends with the shop's 'how to pay' text; Arabic gets the built-in Whish line", () => {
   const o = { ...base, deposit: { status: "requested", amount: 5 } };
   const m = messageFor("deposit", o, setup);
-  assert.ok(m.includes("a deposit of $5.00") && m.endsWith("Send it on Whish."));
+  assert.ok(m.includes("a deposit of $5.00") && m.includes("as soon as we receive the deposit") && m.endsWith("Send it on Whish."));
+  const ar = messageFor("deposit", { ...o, lang: "ar" }, setup);
+  assert.ok(ar.endsWith("شكراً! يمكنك إرساله عبر Whish إلى 70 123 456 (Glow Beauty)."));
+  assert.ok(!ar.includes("Send it on Whish"));
+  assert.ok(messageFor("deposit", { ...o, lang: "ar" }, { ...setup, whish: null }).endsWith("شكراً!"));
 });
 
-test("On its way: what's left to pay (minus a paid deposit; nothing when paid); never the company's name", () => {
+test("On its way: what's left to pay (minus a paid deposit); never the company's name", () => {
   const own = messageFor("onway_own", { ...base, stage: "out_for_delivery", deposit: { status: "paid", amount: 5 } }, setup);
   assert.ok(own.includes("To pay on delivery: $40.00"));
-  const company = messageFor("onway_company", { ...base, stage: "in_transit", status: "paid" }, setup);
-  assert.ok(company.includes("with our delivery partner") && company.includes("nothing (already paid ✓)"));
-  assert.ok(messageFor("onway_company", { ...base, stage: "in_transit", lang: "ar" }, setup).includes("مع شركة التوصيل"));
-  assert.equal(amountToPay({ total: 10, paid: false, depositPaid: 12 }, "en"), "$0.00");
+  const company = messageFor("onway_company", { ...base, stage: "in_transit" }, setup);
+  assert.ok(company.includes("with our delivery partner") && company.includes("They'll call you before delivering. To pay on delivery: $45.00."));
+  const ar = messageFor("onway_company", { ...base, stage: "in_transit", lang: "ar" }, setup);
+  assert.ok(ar.includes("مع شركة التوصيل وفي الطريق إليك، وسيتصلون بك قبل التسليم. المبلغ المطلوب عند الاستلام: $45.00."));
+  assert.equal(leftToPay({ total: 10, paid: false, depositPaid: 12 }), 0);
+});
+
+test("On its way with nothing to pay (paid, or the deposit covers it): 'Already paid' sentence, EN + AR", () => {
+  const paid = { ...base, stage: "in_transit" as const, status: "paid" };
+  assert.equal(messageFor("onway_company", paid, setup),
+    "Hello Rana! 📦 Your order GL-0007 is with our delivery partner and on its way to you. They'll call you before delivering. Already paid — nothing to pay on delivery. Thank you!");
+  const covered = { ...base, stage: "out_for_delivery" as const, deposit: { status: "paid", amount: 45 } };
+  const own = messageFor("onway_own", covered, setup);
+  assert.ok(own.includes("with our driver. Already paid — nothing to pay on delivery. See you soon!") && !own.includes("$0.00"));
+  assert.equal(messageFor("onway_company", { ...paid, lang: "ar" }, setup),
+    "مرحباً Rana! 📦 طلبك GL-0007 مع شركة التوصيل وفي الطريق إليك، وسيتصلون بك قبل التسليم. طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام. شكراً!");
+  assert.ok(messageFor("onway_own", { ...covered, lang: "ar" }, setup).includes("مع سائقنا. طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام. نراك قريباً!"));
+  // the shop's own English text: whatever sentence holds {to_pay} is replaced
+  const own2 = { ...setup, templates: { ...setup.templates, onway_own: "Hi {name}! Coming today. Please pay {to_pay} cash. Bye!" } };
+  assert.equal(messageFor("onway_own", covered, own2), "Hi Rana! Coming today. Already paid — nothing to pay on delivery. Bye!");
+});
+
+test("Review request (Arabic)", () => {
+  assert.equal(messageFor("review", { ...base, lang: "ar", stage: "delivered", status: "paid" }, setup, "https://x.test/r/1"),
+    "مرحباً Rana! نتمنى أن يكون طلبك GL-0007 قد أعجبك ❤️\nشاركنا رأيك، لن يستغرق أكثر من دقيقة: https://x.test/r/1");
 });
 
 test("the shop's own English text is used; Arabic customers still get Arabic", () => {
