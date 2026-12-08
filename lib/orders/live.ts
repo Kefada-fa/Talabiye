@@ -5,6 +5,8 @@ import { getReceiptOrder, type ReceiptOrder } from "@/lib/restaurant/kitchen";
 import { beirutDayStart, DONE_STAGES, isDeliveryBy, isStage, type DeliveryBy, type Method, type Stage } from "./stages";
 import { TEMPLATE_COLUMNS, TEMPLATE_KEYS, type TemplateKey } from "@/lib/settings/validate";
 import { msgLang, type MsgLang } from "@/lib/whatsapp-messages";
+import { addressLines } from "./address";
+import { getCashWithCompanies, type CashOrder } from "./delivery";
 
 /*
  * Live → Orders: the board's cards and one order's side panel. Read with
@@ -36,9 +38,15 @@ export type LiveCard = {
   /** Whish (null = cash): waiting / proof (screenshot to check) / received, and when it was due. */
   whish: { status: "waiting" | "proof" | "received"; dueAt: string | null } | null;
   deposit: { status: "none" | "requested" | "paid"; amount: number };
+  /** Who took it (Step 11 B1): the company or the driver's name, the tracking number, the hand-over. */
+  partner: string | null;
+  partnerKind: "company" | "driver" | null;
+  tracking: string | null;
+  handover: { id: string; number: number } | null;
 };
 
-export type LiveBoard = { at: string; orders: LiveCard[] };
+/** cash = delivered orders whose cash a company still holds (any day). */
+export type LiveBoard = { at: string; orders: LiveCard[]; cash: CashOrder[] };
 
 /** orders = new to confirm; whish = Whish screenshots to check; rounds / bills / waiters = tables. */
 export type LiveNeeds = { orders: number; whish: number; rounds: number; bills: number; waiters: number; total: number; tab: "orders" | "tables" | null };
@@ -47,7 +55,8 @@ export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, w
 
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
-  "area_name, governorate, city, customer_language, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone)";
+  "area_name, governorate, city, customer_language, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone), " +
+  "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number)";
 
 const OPEN_STAGES = ["new", "confirmed", "preparing", "ready", "in_transit", "out_for_delivery"];
 
@@ -78,6 +87,19 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
       status: o.deposit_status === "requested" || o.deposit_status === "paid" ? o.deposit_status : "none",
       amount: Number(o.deposit_amount ?? 0),
     },
+    ...partnerOf(o),
+  };
+}
+
+function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover"> {
+  const h = o.order_handovers as { id?: string; number?: number } | null;
+  const company = (o.delivery_companies as { name?: string } | null)?.name ?? null;
+  const driver = (o.delivery_drivers as { name?: string } | null)?.name ?? null;
+  return {
+    partner: company ?? driver,
+    partnerKind: company ? "company" : driver ? "driver" : null,
+    tracking: (o.tracking_number as string | null) ?? null,
+    handover: h?.id ? { id: String(h.id), number: Number(h.number) } : null,
   };
 }
 
@@ -88,7 +110,8 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
 export async function getLiveBoard(shopId: string): Promise<LiveBoard | null> {
   const supabase = await createClient();
   const today = beirutDayStart(Date.now()).toISOString();
-  const { data, error } = await supabase
+  const [{ data, error }, cash] = await Promise.all([
+    supabase
     .from("orders")
     .select(CARD_SELECT)
     .eq("shop_id", shopId)
@@ -96,7 +119,9 @@ export async function getLiveBoard(shopId: string): Promise<LiveBoard | null> {
     .not("stage", "is", null)
     .or(`stage.in.(${OPEN_STAGES.join(",")}),stage_at.gte.${today}`)
     .order("created_at", { ascending: true })
-    .limit(300);
+    .limit(300),
+    getCashWithCompanies(shopId),
+  ]);
   if (error) {
     console.error("[live]", error.message);
     return null;
@@ -108,7 +133,7 @@ export async function getLiveBoard(shopId: string): Promise<LiveBoard | null> {
     const byId = new Map(((risk ?? []) as { order_id: string; refused: number }[]).map((r) => [r.order_id, Number(r.refused) || 0]));
     for (const o of orders) o.refused = byId.get(o.id) ?? 0;
   }
-  return { at: new Date().toISOString(), orders };
+  return { at: new Date().toISOString(), orders, cash };
 }
 
 /** The "needs you" counts (Live badge) — zeros when not allowed / not set up yet. */
@@ -177,6 +202,10 @@ export type LiveDetail = ReceiptOrder & {
   phone: string | null;
   fullAddress: string[];
   refused: number;
+  partner: string | null;
+  partnerKind: "company" | "driver" | null;
+  tracking: string | null;
+  handover: { id: string; number: number } | null;
 };
 
 /** One order for the side panel (RLS: only the member's shops). */
@@ -186,23 +215,14 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone)")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number)")
       .eq("id", orderId)
       .maybeSingle(),
   ]);
   const o = extra.data as Record<string, unknown> | null;
   if (!receipt || !o) return null;
   const customer = o.customers as { phone?: string } | null;
-  const fullAddress =
-    o.method === "delivery"
-      ? [
-          [o.area_name, o.city, o.district !== o.city ? o.district : null, o.governorate].filter(Boolean).join(", "),
-          [o.neighbourhood, o.street].filter(Boolean).join(", "),
-          [o.building, o.floor && `${t.backoffice.restaurant.kitchen.floor} ${o.floor}`, o.apartment].filter(Boolean).join(", "),
-          o.details,
-          o.landmark,
-        ].filter((x): x is string => typeof x === "string" && x.trim() !== "")
-      : [];
+  const fullAddress = o.method === "delivery" ? addressLines(o, t.backoffice.restaurant.kitchen.floor) : [];
   let refused = 0;
   if (o.method !== "dine_in" && !DONE_STAGES.includes(o.stage as Stage)) {
     const { data: risk } = await supabase.rpc("orders_risk", { p_shop_id: o.shop_id, p_ids: [orderId] });
@@ -226,5 +246,6 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     phone: customer?.phone ?? null,
     fullAddress,
     refused,
+    ...partnerOf(o),
   };
 }

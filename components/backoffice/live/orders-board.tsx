@@ -12,7 +12,10 @@ import { bulkLabel, columnLabel, moveLabel, stageLabel } from "@/lib/orders/labe
 import {
   bulkOrdersAction, cancelOrderAction, depositPaidAction, getLiveBoardAction, getOrderDetailAction, moveOrderAction, proofUrlAction,
   requestDepositAction, reviewLinkAction, whishReceivedAction, whishToCashAction, type BoardResult,
+  handoverAction, markPaidAction, setTrackingAction,
 } from "@/app/dashboard/live/actions";
+import type { Partner } from "@/lib/orders/delivery";
+import { CashBanner, CashBox, CashSheet, DeliveryBox, HandoverDialog, type HandKind } from "./delivery-bits";
 import { messageLink, messagesFor, type MsgOrder, type MsgSetup } from "@/lib/orders/messages";
 
 const L = t.backoffice.live;
@@ -32,7 +35,13 @@ export type BoardSetup = {
   msg: MsgSetup;
   /** The deposit amount offered first: the shop's fixed amount, or the order's delivery fee. */
   deposit: { type: "fixed" | "delivery_fee"; amount: number | null };
+  /** The shop's ACTIVE delivery companies and drivers (Step 11 B1). */
+  partners: { companies: Partner[]; drivers: Partner[] };
 };
+
+/** Handing over opens the dialog (who takes it + tracking) instead of moving at once. */
+const handKind = (m: Move | BulkAction): HandKind | null =>
+  m === "in_transit" || m === "handed" ? "company" : m === "out_for_delivery" || m === "out" ? "driver" : null;
 
 const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });
 
@@ -84,6 +93,8 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
   const [panelVersion, setPanelVersion] = useState(0);
   /** After "Handed to…" / "Out for delivery" in bulk: the orders to tell (optional). */
   const [tell, setTell] = useState<string[] | null>(null);
+  const [hand, setHand] = useState<{ kind: HandKind; ids: string[] } | null>(null);
+  const [cashOpen, setCashOpen] = useState(false);
   const ctx: MoveCtx = { by: setup.by, kitchenOn: setup.kitchenOn };
   const cols = boardColumns(setup.by);
 
@@ -151,8 +162,14 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
       });
     });
 
-  const move = (o: { id: string; kitchen: boolean }, m: Move, prep?: number) =>
-    run(() => moveOrderAction(o.id, m, m === "confirmed" && o.kitchen ? prep ?? setup.defaultPrep : undefined), m === "confirmed" && o.kitchen ? [o.id] : []);
+  const move = (o: { id: string; kitchen: boolean }, m: Move, prep?: number) => {
+    const kind = handKind(m);
+    if (kind) {
+      setHand({ kind, ids: [o.id] });
+      return Promise.resolve(true);
+    }
+    return run(() => moveOrderAction(o.id, m, m === "confirmed" && o.kitchen ? prep ?? setup.defaultPrep : undefined), m === "confirmed" && o.kitchen ? [o.id] : []);
+  };
 
   const byCol = (c: ColumnId) => board.orders.filter((o) => columnOf(o.stage, setup.by) === c);
   const toggle = (c: ColumnId, id: string) =>
@@ -170,6 +187,7 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
     <div className="flex flex-col gap-3">
       {offline && <p role="status" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{L.offline}</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{error}</p>}
+      <CashBanner cash={board.cash} onOpen={() => setCashOpen(true)} />
       {board.orders.length === 0 && <p className="rounded-bo-card bg-bo-card p-6 text-center text-bo-muted">{L.none}</p>}
 
       {/* Tablet landscape first: the columns side by side; narrower screens swipe sideways. */}
@@ -234,6 +252,8 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
           onClear={() => setPicked(null)}
           onRun={(a) => {
             const ids = pickedOrders.map((o) => o.id);
+            const kind = handKind(a);
+            if (kind) return setHand({ kind, ids });
             const print = a === "confirm" ? pickedOrders.filter((o) => o.kitchen).map((o) => o.id) : [];
             void run(() => bulkOrdersAction(ids, a), print).then((ok) => {
               if (!ok) return;
@@ -258,6 +278,37 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
           onCancel={(why) => run(() => cancelOrderAction(open, why))}
           onRun={(fn) => run(fn)}
           now={now}
+        />
+      )}
+
+      {hand && (
+        <HandoverDialog
+          orders={board.orders.filter((o) => hand.ids.includes(o.id))}
+          kind={hand.kind}
+          partners={(hand.kind === "company" ? setup.partners.companies : setup.partners.drivers).filter((p) => p.active)}
+          onSubmit={async (partner, tracking) => {
+            const r = await handoverAction(hand.ids, hand.kind, partner, tracking);
+            if (r.ok) {
+              take({ ok: true, board: r.board });
+              setPicked(null);
+              setPanelVersion((v) => v + 1);
+            }
+            return r;
+          }}
+          onTell={(ids) => {
+            setHand(null);
+            setTell(ids);
+          }}
+          onClose={() => setHand(null)}
+        />
+      )}
+
+      {cashOpen && (
+        <CashSheet
+          cash={board.cash}
+          busy={pending}
+          onMarkPaid={(ids, note) => run(() => markPaidAction(ids, note))}
+          onClose={() => setCashOpen(false)}
         />
       )}
 
@@ -321,6 +372,12 @@ function Card({
               <span className="rounded-full bg-status-refused-bg px-2 py-0.5 text-xs font-bold text-status-refused-fg">{fill(L.card.refused, { n: o.refused })}</span>
             )}
             {kitchenOwns && <span className="rounded-full bg-bo-ink px-2 py-0.5 text-xs font-bold text-white">{L.card.inKitchen}</span>}
+            {o.partner && (o.stage === "in_transit" || o.stage === "out_for_delivery" || o.stage === "delivered") && (
+              <span className="max-w-full truncate rounded-full bg-bo-page px-2 py-0.5 text-xs font-bold">
+                {fill(o.partnerKind === "driver" ? L.delivery.withDriver : L.delivery.withCompany, { name: o.partner })}
+                {o.tracking ? ` · ${o.tracking}` : ""}
+              </span>
+            )}
             {showStage && !kitchenOwns && (
               <span className="rounded-full bg-bo-page px-2 py-0.5 text-xs font-bold">{stageLabel(o.stage, o, setup.by)}</span>
             )}
@@ -495,6 +552,12 @@ function OrderPanel({
               {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(L.panel.notes, { text: d.notes })}</p>}
             </section>
 
+            <DeliveryBox
+              key={d.tracking ?? ""}
+              d={{ ...d, company: d.partnerKind === "company" || (d.partnerKind === null && (d.stage === "in_transit" || d.stage === "delivered")) }}
+              busy={busy}
+              onSaveTracking={(v) => onRun(() => setTrackingAction(d.id, v))}
+            />
             <MoneyBox d={d} setup={setup} now={now} busy={busy} onRun={onRun} />
             <WaBox d={d} setup={setup} />
 
@@ -617,6 +680,12 @@ function MoneyBox({
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
       <h3 className="text-xs font-bold uppercase text-bo-muted">{M.title}</h3>
+      {d.stage === "delivered" && d.statusValue === "pending" && (
+        <>
+          <p className="text-sm font-semibold">{L.card.cashWithCompany}: {formatPrice(Math.max(0, d.total - (d.deposit.status === "paid" ? d.deposit.amount : 0)))}</p>
+          <CashBox busy={busy} onMarkPaid={(note) => onRun(() => markPaidAction([d.id], note))} />
+        </>
+      )}
       {d.deposit.status === "paid" && (
         <p className="text-sm font-semibold">
           {fill(M.depositPaid, { amount: formatPrice(d.deposit.amount), rest: formatPrice(Math.max(0, d.total - d.deposit.amount)) })}
@@ -628,7 +697,7 @@ function MoneyBox({
           <button type="button" disabled={busy} className={btnMain} onClick={() => void onRun(() => depositPaidAction(d.id))}>{M.depositPaidBtn}</button>
         </div>
       )}
-      {d.deposit.status === "none" && !asking && (
+      {d.deposit.status === "none" && !asking && d.stage !== "delivered" && (
         <button type="button" className={btn} onClick={() => setAsking(true)}>{M.depositAsk}</button>
       )}
       {d.deposit.status === "none" && asking && (

@@ -4539,7 +4539,8 @@ insert into sec_results (who, test, result) values
                              'table_expire_held', 'block_device', 'unblock_device', 'set_table_ordering_paused',
                              'save_tables', 'new_table_code',
                              'order_stage', 'orders_bulk', 'live_needs', 'orders_risk',
-                             'whish_received', 'whish_to_cash', 'request_deposit', 'deposit_paid', 'order_review_token')$q$, 'empty')),
+                             'whish_received', 'whish_to_cash', 'request_deposit', 'deposit_paid', 'order_review_token',
+                             'save_delivery_partners', 'orders_handover', 'order_set_tracking', 'orders_mark_paid')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),
@@ -5017,6 +5018,171 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
     $q$select 1 where private.can_view_payment_proof(pg_temp.proof_path_n('a1.jpg'))$q$, 'empty',
     p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$));
+
+-- =====================================================================
+-- G4. STEP 11 B1: delivery companies, drivers, hand-overs, cash with the company
+-- =====================================================================
+create or replace function pg_temp.as_owner()
+returns void language sql as $f$
+  select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner');
+  select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
+$f$;
+create or replace function pg_temp.add_company(p_name text default 'City Express')
+returns uuid language sql as $f$
+  insert into public.delivery_companies (shop_id, name) values (pg_temp.demo_id(), p_name) returning id
+$f$;
+create or replace function pg_temp.add_driver(p_name text default 'Karim')
+returns uuid language sql as $f$
+  insert into public.delivery_drivers (shop_id, name, phone) values (pg_temp.demo_id(), p_name, '+96170111222') returning id
+$f$;
+create or replace function pg_temp.co()
+returns uuid language sql as $f$ select id from public.delivery_companies where shop_id = pg_temp.demo_id() order by created_at, name limit 1 $f$;
+create or replace function pg_temp.drv()
+returns uuid language sql as $f$ select id from public.delivery_drivers where shop_id = pg_temp.demo_id() order by created_at, name limit 1 $f$;
+-- A delivery order confirmed by staff (the shop delivers both ways).
+create or replace function pg_temp.confirmed_order()
+returns void language sql as $f$
+  update public.shops set delivery_by = 'both' where id = pg_temp.demo_id();
+  select pg_temp.demo_order();
+  select pg_temp.as_staff();
+  select public.order_stage(pg_temp.last_order_id(), 'confirmed');
+$f$;
+-- Delivered by a company, the cash still with the company.
+create or replace function pg_temp.cash_with_company()
+returns void language sql as $f$
+  select pg_temp.confirmed_order();
+  select pg_temp.add_company();
+  select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb);
+  select public.order_stage(pg_temp.last_order_id(), 'delivered');
+$f$;
+
+insert into sec_results (who, test, result) values
+('owner', 'delivery lists: the owner saves companies and drivers (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', '[{"name": "City Express", "phone": "01 234 567"}, {"name": "Fast Lane"}]');
+       select public.save_delivery_partners(pg_temp.demo_id(), 'driver', '[{"name": "Karim", "phone": "70 111 222"}]');
+       select 1 where (select count(*) from public.delivery_companies where shop_id = pg_temp.demo_id()) = 2
+         and exists (select 1 from public.delivery_drivers where shop_id = pg_temp.demo_id() and phone = '+96170111222')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('staff', 'delivery lists: staff can read them (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.delivery_companies where shop_id = pg_temp.demo_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.add_company(); select pg_temp.as_staff()$q$)),
+('staff', 'delivery lists: staff can''t change them',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', '[{"name": "Mine"}]')$q$, 'denied',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'delivery lists: no direct writes, even by members',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$insert into public.delivery_companies (shop_id, name) values (pg_temp.demo_id(), 'Direct')$q$, 'denied',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('other shop', 'delivery lists: another shop can''t read ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 from public.delivery_companies where shop_id = pg_temp.demo_id()
+       union all select 1 from public.delivery_drivers where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.add_company(); select pg_temp.add_driver()$q$)),
+('other shop', 'delivery lists: another shop''s owner can''t save ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', '[]')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner()$q$)),
+('other shop', 'delivery lists: another shop''s company id can''t be taken over',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.save_delivery_partners((select id from public.shops where slug = 'other-test-shop'), 'company',
+         jsonb_build_array(jsonb_build_object('id', current_setting('test.co'), 'name', 'Stolen')))$q$, 'error', 'Not found',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select set_config('test.co', pg_temp.add_company()::text, true)$q$)),
+('anon', 'delivery lists: the public can''t read them',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.delivery_companies$q$, 'denied')),
+('owner', 'delivery lists: HTML in a name is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', '[{"name": "<script>x</script>"}]')$q$, 'error', 'delivery_companies_name_check',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('owner', 'delivery lists: a driver needs a mobile number (landline refused)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'driver', '[{"name": "Tony", "phone": "01 234 567"}]')$q$, 'error', 'valid Lebanese mobile',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('owner', 'delivery lists: a company used by orders is hidden, not deleted (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', '[]');
+       select 1 from public.delivery_companies where id = pg_temp.co() and not active$q$, 'rows',
+    p_setup => $q$select pg_temp.cash_with_company(); select pg_temp.as_owner()$q$)),
+('staff', 'hand-over: to a company with a tracking number = batch #1 (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(),
+         jsonb_build_object(pg_temp.last_order_id()::text, 'AB-123'));
+       select 1 from public.orders o join public.order_handovers h on h.id = o.handover_id
+        where o.id = pg_temp.last_order_id() and o.stage = 'in_transit' and o.company_id = pg_temp.co()
+          and o.tracking_number = 'AB-123' and h.number = 1 and h.partner_name = 'City Express'$q$, 'rows',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_company()$q$)),
+('staff', 'hand-over: to our own driver = out for delivery (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'driver', pg_temp.drv(), '{}'::jsonb);
+       select 1 from public.orders where id = pg_temp.last_order_id() and stage = 'out_for_delivery' and driver_id = pg_temp.drv()$q$, 'rows',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_driver()$q$)),
+('staff', 'hand-over: who takes them must be chosen when the shop has a list',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', null, '{}'::jsonb)$q$, 'error', 'Choose who takes',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_company()$q$)),
+('staff', 'hand-over: a driver can''t be used as a company',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.drv(), '{}'::jsonb)$q$, 'error', 'Choose one of your',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_driver()$q$)),
+('staff', 'hand-over: a hidden company can''t take new orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb)$q$, 'error', 'Choose one of your',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_company(); update public.delivery_companies set active = false$q$)),
+('staff', 'hand-over: a bad tracking number refuses the whole batch',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(),
+         jsonb_build_object(pg_temp.last_order_id()::text, '<b>1</b>'))$q$, 'error', 'Tracking number',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_company()$q$)),
+('staff', 'hand-over: a new (unconfirmed) order can''t be handed over',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb)$q$, 'error', 'Confirm order',
+    p_setup => $q$update public.shops set delivery_by = 'both' where id = pg_temp.demo_id(); select pg_temp.demo_order();
+      select pg_temp.add_company(); select pg_temp.as_staff()$q$)),
+('other shop', 'hand-over: another shop can''t hand over our orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.orders_handover((select id from public.shops where slug = 'other-test-shop'), array[pg_temp.last_order_id()], 'company', null, '{}'::jsonb)$q$, 'error', 'not from this shop',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.confirmed_order()$q$)),
+('anon', 'hand-over: the public can''t hand over orders',
+  pg_temp.sec_check('anon', null, $q$select public.orders_handover(gen_random_uuid(), array[gen_random_uuid()], 'company', null, '{}'::jsonb)$q$, 'denied')),
+('staff', 'hand-overs: members can''t write them directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$insert into public.order_handovers (shop_id, number, kind) values (pg_temp.demo_id(), 99, 'company')$q$, 'denied',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('other shop', 'hand-overs: another shop can''t read ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 from public.order_handovers where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.cash_with_company()$q$)),
+('staff', 'tracking number added later (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_set_tracking(pg_temp.last_order_id(), 'ZX/99');
+       select 1 from public.orders where id = pg_temp.last_order_id() and tracking_number = 'ZX/99'$q$, 'rows',
+    p_setup => $q$select pg_temp.cash_with_company()$q$)),
+('other shop', 'tracking number: another shop can''t change ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.order_set_tracking(pg_temp.last_order_id(), 'X1')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.cash_with_company()$q$)),
+('staff', 'cash with the company: Mark paid with a note (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_mark_paid(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'Envelope 12');
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'paid' and o.stage = 'delivered'
+         and exists (select 1 from public.order_history h where h.order_id = o.id and h.text = 'Cash received from City Express — Envelope 12')$q$, 'rows',
+    p_setup => $q$select pg_temp.cash_with_company()$q$)),
+('staff', 'cash with the company: an order not delivered yet is refused (whole batch)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_mark_paid(pg_temp.demo_id(), array[pg_temp.last_order_id()], null)$q$, 'error', 'not waiting for its cash',
+    p_setup => $q$select pg_temp.confirmed_order()$q$)),
+('staff', 'cash with the company: a note with HTML is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_mark_paid(pg_temp.demo_id(), array[pg_temp.last_order_id()], '<img src=x>')$q$, 'error', 'without HTML',
+    p_setup => $q$select pg_temp.cash_with_company()$q$)),
+('other shop', 'cash with the company: another shop can''t mark ours paid',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.orders_mark_paid((select id from public.shops where slug = 'other-test-shop'), array[pg_temp.last_order_id()], null)$q$, 'error', 'not from this shop',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.cash_with_company()$q$)),
+('anon', 'cash with the company: the public can''t mark orders paid',
+  pg_temp.sec_check('anon', null, $q$select public.orders_mark_paid(gen_random_uuid(), array[gen_random_uuid()], null)$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS

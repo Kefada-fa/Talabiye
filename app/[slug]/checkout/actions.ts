@@ -1,5 +1,6 @@
 "use server";
 
+import { uniqueParts } from "@/lib/orders/address";
 import { signWhishToken, WHISH_COOKIE, WHISH_COOKIE_MAX_AGE } from "@/lib/checkout/whish-token";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -312,8 +313,8 @@ export async function placeOrderAction(
     method: reply.method,
     place: reply.method === "delivery"
       ? reply.area
-        ? [street, reply.area].filter(Boolean).join(", ")
-        : [reply.city, reply.district, reply.governorate].filter(Boolean).join(", ")
+        ? uniqueParts([street, reply.area]).join(", ")
+        : uniqueParts([reply.city, reply.district, reply.governorate]).join(", ")
       : null,
     pin: reply.lat != null && reply.lng != null ? { lat: Number(reply.lat), lng: Number(reply.lng) } : null,
     paymentMethod: reply.payment_method,

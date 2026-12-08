@@ -173,3 +173,61 @@ export async function kitchenClearAction(orderId: string): Promise<KitchenResult
   if (error) return { ok: false, error: friendly(error) };
   return kitchen();
 }
+
+// ---------------------------------------------------------------------
+// Delivery companies, drivers, hand-overs, cash (Step 11 B1)
+// ---------------------------------------------------------------------
+const TRACKING = /^[A-Za-z0-9][A-Za-z0-9 ._/#-]{0,39}$/;
+const validIds = (ids: unknown): ids is string[] =>
+  Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && ids.every((i) => typeof i === "string" && UUID.test(i));
+
+export type HandoverResult = { ok: true; board: LiveBoard; handover: { id: string; number: number } } | { ok: false; error: string };
+
+/**
+ * Hand orders to a delivery company (with optional tracking numbers) or send
+ * them out with one of the shop's drivers — all or nothing.
+ */
+export async function handoverAction(
+  ids: string[],
+  kind: "company" | "driver",
+  partnerId: string | null,
+  tracking: Record<string, string>,
+): Promise<HandoverResult> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !validIds(ids) || (kind !== "company" && kind !== "driver") || (partnerId !== null && !UUID.test(partnerId))) {
+    return { ok: false, error: L.errors.generic };
+  }
+  const track: Record<string, string> = {};
+  for (const id of ids) {
+    const v = typeof tracking?.[id] === "string" ? tracking[id].trim() : "";
+    if (!v) continue;
+    if (kind !== "company" || !TRACKING.test(v)) return { ok: false, error: L.errors.tracking };
+    track[id] = v;
+  }
+  const { data, error } = await (await createClient()).rpc("orders_handover", {
+    p_shop_id: ctx.current.id, p_ids: ids, p_kind: kind, p_partner: partnerId, p_tracking: track,
+  });
+  if (error) return { ok: false, error: friendly(error) };
+  const h = data as { handover_id?: string; number?: number } | null;
+  const b = await board();
+  if (!b.ok || !h?.handover_id) return b.ok ? { ok: false, error: L.errors.generic } : b;
+  return { ok: true, board: b.board, handover: { id: String(h.handover_id), number: Number(h.number) } };
+}
+
+/** The tracking number of one delivery order (empty = remove it). */
+export async function setTrackingAction(orderId: string, tracking: string): Promise<BoardResult> {
+  const v = typeof tracking === "string" ? tracking.trim() : "";
+  if (!UUID.test(orderId) || (v !== "" && !TRACKING.test(v))) return { ok: false, error: L.errors.tracking };
+  return orderRpc("order_set_tracking", { p_order_id: orderId, p_tracking: v || null });
+}
+
+/** Cash a delivery company handed back: these delivered orders are paid (one or many, optional note). */
+export async function markPaidAction(ids: string[], note: string): Promise<BoardResult> {
+  const ctx = await getDashboardContext();
+  const n = typeof note === "string" ? note.trim() : "";
+  if (!ctx.current || !validIds(ids)) return { ok: false, error: L.errors.generic };
+  if (n.length > 200) return { ok: false, error: L.errors.noteLong };
+  const { error } = await (await createClient()).rpc("orders_mark_paid", { p_shop_id: ctx.current.id, p_ids: ids, p_note: n || null });
+  if (error) return { ok: false, error: friendly(error) };
+  return board();
+}

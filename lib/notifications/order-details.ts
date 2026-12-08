@@ -1,4 +1,5 @@
 import "server-only";
+import { uniqueParts } from "@/lib/orders/address";
 import { tvaLabel, tvaValue } from "@/lib/checkout/tva";
 import { googleMapsLink } from "@/lib/maps/config";
 import { formatDay } from "@/lib/checkout/days";
@@ -81,7 +82,7 @@ export async function loadOrderDetails(
 
   // Address in one line; older orders only had area + address.
   // Own-area orders: street, building, floor, apartment, area. Map pin = a Google Maps link.
-  const place = [o.street, o.building, o.floor, o.apartment, o.neighbourhood, o.area_name, o.city, o.district, o.governorate].filter(Boolean).join(", ");
+  const place = uniqueParts([o.street, o.building, o.floor, o.apartment, o.neighbourhood, o.area_name, o.city, o.district, o.governorate]).join(", ");
   const map = o.lat != null && o.lng != null ? ` — ${googleMapsLink({ lat: Number(o.lat), lng: Number(o.lng) })}` : "";
   const address =
     o.method !== "delivery"

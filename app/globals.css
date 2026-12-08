@@ -246,6 +246,9 @@ body {
 @media print {
   @page { size: 80mm auto; margin: 0; }
   body:has(.kitchen-ticket) { background: #fff; }
+  /* Hand-over sheets (pickup / run sheet): A4, a named page so the 80 mm rule above doesn't apply. */
+  @page a4sheet { size: A4; margin: 12mm; }
+  .a4-sheet { page: a4sheet; }
 }
 
 /* Checkout map pin (components/storefront/map-pin.tsx): a drawn pin. */

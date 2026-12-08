@@ -21,6 +21,8 @@ import { RestaurantSettingsForm } from "@/components/backoffice/restaurant/resta
 import { AddonGroupsManager } from "@/components/backoffice/restaurant/addon-groups";
 import { DealsList } from "@/components/backoffice/restaurant/deals-list";
 import { TablesEditor } from "@/components/backoffice/tables/tables-editor";
+import { PartnersEditor } from "./partners-editor";
+import type { Partners } from "@/lib/orders/delivery";
 import {
   DeliverySection,
   LinkPreviewSection,
@@ -70,6 +72,7 @@ export function SettingsSectionView({
   email,
   design,
   restaurant,
+  partners,
   now = 0,
 }: {
   section: SettingsSectionSlug;
@@ -79,6 +82,8 @@ export function SettingsSectionView({
   design?: DesignData;
   /** Settings → Restaurant / Add-on groups / Meal deals. */
   restaurant?: RestaurantData;
+  /** Settings → Delivery: companies + drivers (Step 11 B1). */
+  partners?: Partners;
   now?: number;
 }) {
   if (section === "account") return <AccountSection email={email} />;
@@ -111,6 +116,7 @@ export function SettingsSectionView({
       <div className="flex flex-col gap-4">
         {readOnly && <Note tone="warning">{s.readOnly}</Note>}
         <View settings={settings} design={design} />
+        {section === "delivery" && partners && <PartnersEditor initial={partners} isOwner={!readOnly} />}
       </div>
     </SettingsProvider>
   );

@@ -596,7 +596,41 @@ begin
     jsonb_build_array(jsonb_build_object('product_id', v_serum, 'variant_id', null, 'quantity', 1)), true, '{"language": "ar"}'::jsonb);
   update public.orders set created_at = now() - interval '45 minutes', whish_due_at = now() - interval '15 minutes', customer_language = 'ar'
    where id = (r ->> 'order_id')::uuid;
+
+  -- Step 11 B1: two delivery companies; the orders on the way went out in hand-over #1
+  -- (with tracking numbers); Tony's cash is still with City Express.
+  insert into public.delivery_companies (shop_id, name, phone, note, position) values
+    (v_shop, 'City Express', '01 555 100', 'Picks up at 4 pm', 1),
+    (v_shop, 'Fast Lane Delivery', '01 555 200', null, 2);
+  insert into public.order_handovers (shop_id, number, kind, company_id, partner_name, created_at)
+  values (v_shop, 1, 'company', (select id from public.delivery_companies where shop_id = v_shop and name = 'City Express'), 'City Express', now() - interval '4 hours');
+  update public.orders ord
+     set company_id = (select id from public.delivery_companies where shop_id = v_shop and name = 'City Express'),
+         handover_id = (select id from public.order_handovers where shop_id = v_shop and number = 1),
+         tracking_number = 'CE-' || (1000 + ord.order_number)
+   where ord.shop_id = v_shop and ord.stage in ('in_transit', 'delivered');
+
+  -- A Whish order already PAID, now with the company: its "On its way" message says
+  -- "Already paid — nothing to pay on delivery."
+  r := public.place_order_pay('whish', 'glow-demo', 'Zeina', '70111013', 'delivery', 'Beirut', 'Beirut', 'Achrafieh', null, 'Street 5', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', v_brush, 'variant_id', null, 'quantity', 1)), true, '{}'::jsonb);
+  update public.orders set status = 'pending' where id = (r ->> 'order_id')::uuid;
+  perform set_config('app.keep_stage', 'on', true);
+  update public.orders set status = 'paid', whish_status = 'received' where id = (r ->> 'order_id')::uuid;
+  perform set_config('app.keep_stage', '', true);
+  update public.orders
+     set stage = 'in_transit', created_at = now() - interval '3 hours',
+         company_id = (select id from public.delivery_companies where shop_id = v_shop and name = 'City Express'),
+         handover_id = (select id from public.order_handovers where shop_id = v_shop and number = 1),
+         tracking_number = 'CE-2001'
+   where id = (r ->> 'order_id')::uuid;
 end $$;
+
+-- ---- menu-demo: its own drivers (Step 11 B1) ----
+insert into public.delivery_drivers (shop_id, name, phone, position)
+select s.id, x.name, x.phone, x.pos
+from public.shops s, (values ('Ali', '+96170333001', 1), ('Sami', '+96171333002', 2)) as x(name, phone, pos)
+where s.slug = 'menu-demo';
 
 -- ===================== bloom-demo · Bloom (gifts) =====================
 do $$

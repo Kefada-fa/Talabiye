@@ -825,6 +825,27 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     Whish overdue → "before {pay_by}" becomes "as soon as possible" / "في أقرب وقت"; the
     owner's English notes (Whish note, deposit "how to pay") are NEVER added to Arabic
     messages (Arabic deposit gets a built-in Whish line when Whish is on) until Step 18b.
+- **Delivery companies, drivers, hand-overs (Step 11 B1, migration 20261216100000):**
+  - `delivery_companies` / `delivery_drivers` (name, phone — drivers Lebanese mobile —, note,
+    active, position; members READ, written ONLY by `save_delivery_partners(shop, kind, list)`,
+    owners; max 20 / 30; a name used by orders or hand-overs is hidden, never deleted). Editor
+    `PartnersEditor` under Settings → Delivery (`lib/orders/partners.ts` = same rules, unit-tested).
+  - Handing over ALWAYS goes through `HandoverDialog` (`components/backoffice/live/delivery-bits.tsx`):
+    card / panel / bulk "Handed to…" / "Out for delivery" → who takes them (required when the
+    shop has a list) + tracking numbers (company) → `orders_handover(shop, ids, kind, partner,
+    tracking)` (members, all or nothing, `private.move_order` checks each move) → one
+    `order_handovers` row (#N per shop, `partner_name` snapshot). Orders keep `company_id` /
+    `driver_id` / `handover_id` / `tracking_number` (`order_set_tracking`, members).
+  - Sheets (members, RLS): A4 `/dashboard/live/handover/<id>` (pickup sheet for a company,
+    run sheet with map links for a driver; named print page `a4sheet` in globals.css),
+    CSV `…/<id>/csv` (`toCsv`: BOM, every cell quoted, formulas neutralised),
+    list `/dashboard/live/handovers` (60 days). Data `lib/orders/delivery.ts`.
+  - Cash with the company = stage delivered + status pending (any day): banner on the Orders tab
+    → `CashSheet` grouped by company, tick, total, note → `orders_mark_paid(shop, ids, note)`
+    (members, all or nothing, history "Cash received from X — note"); single order: panel CashBox.
+  - ONE address formatter `lib/orders/address.ts` (`addressLines` / `addressLine` /
+    `uniqueParts`: never repeats a part, e.g. district = governorate) — panel, WhatsApp,
+    e-mail, receipt, kitchen ticket, sheets.
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

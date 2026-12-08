@@ -1,5 +1,6 @@
 "use server";
 
+import { validatePartners, type PartnerKind } from "@/lib/orders/partners";
 import { isDeliveryBy } from "@/lib/orders/stages";
 import { linkBioProblems, readLinkBio } from "@/lib/storefront/link-bio";
 import { cleanSizeGuide, readSizeGuide, sizeGuideProblems } from "@/lib/storefront/size-guide";
@@ -128,6 +129,19 @@ export async function saveDepositsAction(input: unknown): Promise<SaveResult> {
   const r = validateDeposits((input ?? {}) as never);
   const v = validated(r);
   return v ? updateTable("shop_private_settings", v) : invalid(r.errors);
+}
+
+/** Settings → Delivery: the delivery companies or the drivers (whole list, in order). */
+export async function savePartnersAction(kind: PartnerKind, rows: unknown): Promise<SaveResult> {
+  if (kind !== "company" && kind !== "driver") return { ok: false, error: s.errors.generic };
+  const r = validatePartners(kind, rows);
+  if ("error" in r) return { ok: false, error: r.error };
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  const { error } = await owner.supabase.rpc("save_delivery_partners", { p_shop_id: owner.shopId, p_kind: kind, p_list: r.value });
+  if (error) return dbError(error);
+  refresh();
+  return { ok: true };
 }
 
 export async function saveWhishAction(input: unknown): Promise<SaveResult> {

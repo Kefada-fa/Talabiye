@@ -7,6 +7,8 @@ import { getKitchenOrders } from "@/lib/restaurant/kitchen";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { getTablePicker, getTableQrs, getTablesBoard } from "@/lib/backoffice/tables";
 import { getLiveBoard, getLiveNeeds, getLiveSetup } from "@/lib/orders/live";
+import { getDeliveryPartners } from "@/lib/orders/delivery";
+import Link from "next/link";
 import { Card, PageTitle } from "@/components/backoffice/ui";
 import { LiveView, type LiveTab } from "@/components/backoffice/live/live-view";
 
@@ -21,7 +23,12 @@ export const metadata: Metadata = { title: L.title };
 export default function LivePage({ searchParams }: PageProps<"/dashboard/live">) {
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle title={L.title} subtitle={L.intro} />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <PageTitle title={L.title} subtitle={L.intro} />
+        <Link href="/dashboard/live/handovers" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+          {L.delivery.handovers}
+        </Link>
+      </div>
       <Suspense fallback={<p className="py-10 text-center text-bo-muted">{t.common.loading}</p>}>
         <LiveLoader searchParams={searchParams} />
       </Suspense>
@@ -34,11 +41,12 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
   if (!ctx.current) return null;
   const shopId = ctx.current.id;
   const wanted = (await searchParams).tab;
-  const [{ settings }, setup, board, needs] = await Promise.all([
+  const [{ settings }, setup, board, needs, partners] = await Promise.all([
     getRestaurantSettings(shopId),
     getLiveSetup(shopId),
     getLiveBoard(shopId),
     getLiveNeeds(shopId),
+    getDeliveryPartners(shopId),
   ]);
   if (!board) return <Card><p className="text-bo-muted">{L.errors.generic}</p></Card>;
 
@@ -77,6 +85,7 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
           defaultPrep: settings.prepMax ?? settings.prepMin ?? 20,
           msg: { shopName: setup.shopName, templates: setup.templates, whish: setup.whish, deposit: { instructions: setup.deposit.instructions } },
           deposit: { type: setup.deposit.type, amount: setup.deposit.amount },
+          partners,
         },
       }}
       kitchen={kitchenOn ? { orders: kitchenOrders ?? [], soundOn: settings.kitchenSoundOn } : undefined}

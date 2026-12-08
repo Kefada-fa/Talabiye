@@ -1,4 +1,5 @@
 import "server-only";
+import { uniqueParts } from "@/lib/orders/address";
 import { createClient } from "@/lib/supabase/server";
 import { fill, t } from "@/lib/i18n";
 import { paymentText } from "@/lib/checkout/payment";
@@ -83,9 +84,13 @@ export function readKitchenOrder(o: Record<string, unknown>): KitchenOrder {
     customer: customer?.name ?? (typeof o.guest_name === "string" ? o.guest_name : null),
     address:
       o.method === "delivery"
-        ? [o.area_name ?? o.city, [o.street, o.building, o.floor && `${t.backoffice.restaurant.kitchen.floor} ${o.floor}`, o.apartment].filter(Boolean).join(", ")]
-            .filter(Boolean)
-            .join(" · ") || null
+        ? (() => {
+            const seen = new Set<string>();
+            return [
+              uniqueParts([o.area_name ?? o.city], seen).join(""),
+              uniqueParts([o.street, o.building, o.floor && `${t.backoffice.restaurant.kitchen.floor} ${o.floor}`, o.apartment], seen).join(", "),
+            ].filter(Boolean).join(" · ") || null;
+          })()
         : null,
     extraMinutes: typeof o.area_extra_minutes === "number" && o.area_extra_minutes > 0 ? o.area_extra_minutes : null,
     payment: paymentText(String(o.method ?? "delivery"), o.payment_method === "whish" ? "whish" : "cod"),
