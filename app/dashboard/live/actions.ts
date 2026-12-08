@@ -7,6 +7,7 @@ import { getKitchenOrders, type KitchenOrder } from "@/lib/restaurant/kitchen";
 import { getLiveBoard, getLiveDetail, getLiveNeeds, NO_NEEDS, type LiveBoard, type LiveDetail, type LiveNeeds } from "@/lib/orders/live";
 import type { BulkAction, Move } from "@/lib/orders/stages";
 import { isReturnReason } from "@/lib/orders/returns";
+import { NO_COMPANY, parseFee } from "@/lib/orders/balances";
 import { shopUrl } from "@/lib/storefront/shop-url";
 
 /*
@@ -179,8 +180,8 @@ export async function kitchenClearAction(orderId: string): Promise<KitchenResult
 // Delivery companies, drivers, hand-overs, cash (Step 11 B1)
 // ---------------------------------------------------------------------
 const TRACKING = /^[A-Za-z0-9][A-Za-z0-9 ._/#-]{0,39}$/;
-const validIds = (ids: unknown): ids is string[] =>
-  Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && ids.every((i) => typeof i === "string" && UUID.test(i));
+const validIds = (ids: unknown, max = 200): ids is string[] =>
+  Array.isArray(ids) && ids.length > 0 && ids.length <= max && ids.every((i) => typeof i === "string" && UUID.test(i));
 
 export type HandoverResult = { ok: true; board: LiveBoard; handover: { id: string; number: number } } | { ok: false; error: string };
 
@@ -230,13 +231,40 @@ export async function returnOrderAction(orderId: string, reason: string, restock
   return orderRpc("order_return", { p_order_id: orderId, p_reason: reason, p_restock: restock, p_note: n || null });
 }
 
-/** Cash a delivery company handed back: these delivered orders are paid (one or many, optional note). */
-export async function markPaidAction(ids: string[], note: string): Promise<BoardResult> {
+/** The company fee of one order still open with its company (Step 11 B3). */
+export async function setCompanyFeeAction(orderId: string, fee: string): Promise<BoardResult> {
+  const v = typeof fee === "string" ? parseFee(fee) : undefined;
+  if (!UUID.test(orderId) || v === undefined || v === null) return { ok: false, error: L.balances.badFee };
+  return orderRpc("order_set_company_fee", { p_order_id: orderId, p_fee: v });
+}
+
+export type CollectResult = { ok: true; id: string } | { ok: false; error: string };
+
+/** Collect from a delivery company: these orders are settled (all or nothing). A different amount needs a note. */
+export async function collectAction(companyKey: string, ids: string[], received: string, note: string): Promise<CollectResult> {
   const ctx = await getDashboardContext();
   const n = typeof note === "string" ? note.trim() : "";
-  if (!ctx.current || !validIds(ids)) return { ok: false, error: L.errors.generic };
-  if (n.length > 200) return { ok: false, error: L.errors.noteLong };
-  const { error } = await (await createClient()).rpc("orders_mark_paid", { p_shop_id: ctx.current.id, p_ids: ids, p_note: n || null });
+  const r = typeof received === "string" ? received.trim().replace(",", ".") : "";
+  if (!ctx.current || !validIds(ids, 500) || (companyKey !== NO_COMPANY && !UUID.test(companyKey))) return { ok: false, error: L.errors.generic };
+  if (!/^-?\d{1,6}(\.\d{1,2})?$/.test(r)) return { ok: false, error: L.balances.badAmount };
+  if (n.length > 300) return { ok: false, error: L.errors.noteLong };
+  const { data, error } = await (await createClient()).rpc("company_collect", {
+    p_shop_id: ctx.current.id,
+    p_company_id: companyKey === NO_COMPANY ? null : companyKey,
+    p_ids: ids,
+    p_received: Number(r),
+    p_note: n || null,
+  });
   if (error) return { ok: false, error: friendly(error) };
-  return board();
+  return { ok: true, id: String((data as { collection_id?: string } | null)?.collection_id ?? "") };
+}
+
+/** Undo a collection made by mistake (owners, the same day, a reason): its orders are due again. */
+export async function undoCollectionAction(id: string, reason: string): Promise<{ ok: boolean; error?: string }> {
+  const n = typeof reason === "string" ? reason.trim() : "";
+  if (!UUID.test(id)) return { ok: false, error: L.errors.generic };
+  if (!n || n.length > 300) return { ok: false, error: L.balances.undoWhy };
+  const { error } = await (await createClient()).rpc("company_collection_delete", { p_collection_id: id, p_reason: n });
+  if (error) return { ok: false, error: friendly(error) };
+  return { ok: true };
 }

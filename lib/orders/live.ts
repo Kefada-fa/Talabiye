@@ -6,7 +6,7 @@ import { beirutDayStart, DONE_STAGES, isDeliveryBy, isStage, type DeliveryBy, ty
 import { TEMPLATE_COLUMNS, TEMPLATE_KEYS, type TemplateKey } from "@/lib/settings/validate";
 import { msgLang, type MsgLang } from "@/lib/whatsapp-messages";
 import { addressLines } from "./address";
-import { getCashWithCompanies, type CashOrder } from "./delivery";
+import { getBalanceBanner } from "./balances-data";
 import { isReturnReason, type ReturnReason } from "./returns";
 
 /*
@@ -48,10 +48,12 @@ export type LiveCard = {
   returned: { reason: ReturnReason; note: string | null } | null;
   refundOwed: number | null;
   depositKept: number | null;
+  /** Step 11 B3: still to settle with the company (fee = delivery fee, or the return fee once returned). */
+  balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null };
 };
 
-/** cash = delivered orders whose cash a company still holds (any day). */
-export type LiveBoard = { at: string; orders: LiveCard[]; cash: CashOrder[] };
+/** balances = what delivery companies still owe (Delivery balances page). */
+export type LiveBoard = { at: string; orders: LiveCard[]; balances: { due: number; count: number } };
 
 /** orders = new to confirm; whish = Whish screenshots to check; rounds / bills / waiters = tables. */
 export type LiveNeeds = { orders: number; whish: number; rounds: number; bills: number; waiters: number; total: number; tab: "orders" | "tables" | null };
@@ -62,7 +64,7 @@ const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
   "area_name, governorate, city, customer_language, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
-  "return_reason, return_note, refund_owed, deposit_kept";
+  "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id";
 
 const OPEN_STAGES = ["new", "confirmed", "preparing", "ready", "in_transit", "out_for_delivery"];
 
@@ -97,7 +99,7 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
   };
 }
 
-function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept"> {
+function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "balance"> {
   const h = o.order_handovers as { id?: string; number?: number } | null;
   const company = (o.delivery_companies as { name?: string } | null)?.name ?? null;
   const driver = (o.delivery_drivers as { name?: string } | null)?.name ?? null;
@@ -109,6 +111,15 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
     returned: isReturnReason(o.return_reason) ? { reason: o.return_reason, note: (o.return_note as string | null) ?? null } : null,
     refundOwed: o.refund_owed === null || o.refund_owed === undefined ? null : Number(o.refund_owed),
     depositKept: o.deposit_kept === null || o.deposit_kept === undefined ? null : Number(o.deposit_kept),
+    balance: {
+      open: o.balance_open === true,
+      companyId: (o.company_id as string | null) ?? null,
+      fee: (() => {
+        const f = o.stage === "returned" ? o.company_return_fee : o.company_fee;
+        return f === null || f === undefined ? null : Number(f);
+      })(),
+      collectionId: (o.collection_id as string | null) ?? null,
+    },
   };
 }
 
@@ -119,7 +130,7 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
 export async function getLiveBoard(shopId: string): Promise<LiveBoard | null> {
   const supabase = await createClient();
   const today = beirutDayStart(Date.now()).toISOString();
-  const [{ data, error }, cash] = await Promise.all([
+  const [{ data, error }, balances] = await Promise.all([
     supabase
     .from("orders")
     .select(CARD_SELECT)
@@ -129,7 +140,7 @@ export async function getLiveBoard(shopId: string): Promise<LiveBoard | null> {
     .or(`stage.in.(${OPEN_STAGES.join(",")}),stage_at.gte.${today}`)
     .order("created_at", { ascending: true })
     .limit(300),
-    getCashWithCompanies(shopId),
+    getBalanceBanner(shopId),
   ]);
   if (error) {
     console.error("[live]", error.message);
@@ -142,7 +153,7 @@ export async function getLiveBoard(shopId: string): Promise<LiveBoard | null> {
     const byId = new Map(((risk ?? []) as { order_id: string; refused: number }[]).map((r) => [r.order_id, Number(r.refused) || 0]));
     for (const o of orders) o.refused = byId.get(o.id) ?? 0;
   }
-  return { at: new Date().toISOString(), orders, cash };
+  return { at: new Date().toISOString(), orders, balances };
 }
 
 /** The "needs you" counts (Live badge) — zeros when not allowed / not set up yet. */
@@ -218,6 +229,8 @@ export type LiveDetail = ReceiptOrder & {
   returned: { reason: ReturnReason; note: string | null } | null;
   refundOwed: number | null;
   depositKept: number | null;
+  /** Step 11 B3: still to settle with the company (fee = delivery fee, or the return fee once returned). */
+  balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null };
 };
 
 /** One order for the side panel (RLS: only the member's shops). */
@@ -227,7 +240,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id")
       .eq("id", orderId)
       .maybeSingle(),
   ]);

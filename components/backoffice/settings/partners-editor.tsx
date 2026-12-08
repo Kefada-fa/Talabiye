@@ -11,11 +11,12 @@ import { dangerButton, inputClass, primaryButton, secondaryButton } from "./kit"
 
 const P = t.backoffice.live.partners;
 
-type Row = { key: string; id: string | null; name: string; phone: string; note: string; active: boolean };
+type Row = { key: string; id: string | null; name: string; phone: string; note: string; active: boolean; feeDelivery: string; feeReturn: string };
 let n = 0;
 const newKey = () => `new-${++n}`;
 const toRow = (p: Partner, kind: PartnerKind): Row => ({
   key: p.id, id: p.id, name: p.name, note: p.note ?? "", active: p.active,
+  feeDelivery: p.feeDelivery == null ? "" : String(p.feeDelivery), feeReturn: p.feeReturn == null ? "" : String(p.feeReturn),
   phone: p.phone ? (kind === "driver" ? formatLebanesePhone(p.phone) : p.phone) : "",
 });
 
@@ -89,12 +90,24 @@ function PartnerList({ kind, title, initial, isOwner }: { kind: PartnerKind; tit
               <button type="button" className={secondaryButton} aria-label={`${P.down}: ${x.name}`} onClick={() => move(i, 1)}>↓</button>
               <button type="button" className={dangerButton} aria-label={`${P.remove}: ${x.name}`} onClick={() => setRows((r) => r.filter((y) => y.key !== x.key))}>×</button>
             </div>
+            {kind === "company" && (
+              <div className="col-span-2 grid grid-cols-2 gap-2 md:col-span-5">
+                <label className="flex flex-col gap-1 text-xs font-semibold">
+                  {P.feeDelivery}
+                  <input className={inputClass} value={x.feeDelivery} inputMode="decimal" dir="ltr" maxLength={7} placeholder={P.feeDeliveryHint} onChange={(e) => set(x.key, { feeDelivery: e.target.value })} />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-semibold">
+                  {P.feeReturn}
+                  <input className={inputClass} value={x.feeReturn} inputMode="decimal" dir="ltr" maxLength={7} placeholder={P.feeReturnHint} onChange={(e) => set(x.key, { feeReturn: e.target.value })} />
+                </label>
+              </div>
+            )}
           </li>
         ))}
       </ul>
       {kind === "driver" && <p className="text-sm text-bo-muted">{P.phoneHint}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={secondaryButton} onClick={() => setRows((r) => [...r, { key: newKey(), id: null, name: "", phone: "", note: "", active: true }])}>
+        <button type="button" className={secondaryButton} onClick={() => setRows((r) => [...r, { key: newKey(), id: null, name: "", phone: "", note: "", active: true, feeDelivery: "", feeReturn: "" }])}>
           {P.add[kind]}
         </button>
         {isOwner && <button type="button" className={primaryButton} onClick={save}>{P.save}</button>}

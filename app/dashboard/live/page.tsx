@@ -25,9 +25,14 @@ export default function LivePage({ searchParams }: PageProps<"/dashboard/live">)
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <PageTitle title={L.title} subtitle={L.intro} />
-        <Link href="/dashboard/live/handovers" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
-          {L.delivery.handovers}
-        </Link>
+        <div className="flex flex-wrap gap-x-4">
+          <Link href="/dashboard/live/balances" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+            {L.balances.link}
+          </Link>
+          <Link href="/dashboard/live/handovers" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+            {L.delivery.handovers}
+          </Link>
+        </div>
       </div>
       <Suspense fallback={<p className="py-10 text-center text-bo-muted">{t.common.loading}</p>}>
         <LiveLoader searchParams={searchParams} />

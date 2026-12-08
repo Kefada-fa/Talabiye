@@ -5,11 +5,15 @@ import { addressLines } from "./address";
 
 /*
  * Step 11 B1: the shop's delivery companies + drivers, the hand-over sheets
- * and the orders whose cash is still with a company. Read with the member's
+ * (Step 11 B3: balances live in ./balances-data.ts). Read with the member's
  * OWN session (RLS: only their shops). Order lines: quantities only.
  */
 
-export type Partner = { id: string; name: string; phone: string | null; note: string | null; active: boolean };
+export type Partner = {
+  id: string; name: string; phone: string | null; note: string | null; active: boolean;
+  /** Companies only (Step 11 B3): null = the delivery fee the customer paid / free. */
+  feeDelivery: number | null; feeReturn: number | null;
+};
 export type Partners = { companies: Partner[]; drivers: Partner[] };
 
 const readPartner = (x: Record<string, unknown>): Partner => ({
@@ -18,12 +22,14 @@ const readPartner = (x: Record<string, unknown>): Partner => ({
   phone: (x.phone as string | null) ?? null,
   note: (x.note as string | null) ?? null,
   active: x.active !== false,
+  feeDelivery: x.fee_delivery == null ? null : Number(x.fee_delivery),
+  feeReturn: x.fee_return == null ? null : Number(x.fee_return),
 });
 
 export async function getDeliveryPartners(shopId: string): Promise<Partners> {
   const supabase = await createClient();
   const [c, d] = await Promise.all([
-    supabase.from("delivery_companies").select("id, name, phone, note, active").eq("shop_id", shopId).order("position"),
+    supabase.from("delivery_companies").select("id, name, phone, note, active, fee_delivery, fee_return").eq("shop_id", shopId).order("position"),
     supabase.from("delivery_drivers").select("id, name, phone, note, active").eq("shop_id", shopId).order("position"),
   ]);
   return {
@@ -37,45 +43,6 @@ export function toCollect(o: { status?: unknown; total?: unknown; deposit_status
   if (o.status === "paid") return 0;
   const dep = o.deposit_status === "paid" ? Number(o.deposit_amount ?? 0) : 0;
   return Math.max(0, Math.round((Number(o.total ?? 0) - dep) * 100) / 100);
-}
-
-export type CashOrder = {
-  id: string;
-  number: string;
-  name: string | null;
-  toCollect: number;
-  companyId: string | null;
-  company: string | null;
-  tracking: string | null;
-  deliveredAt: string;
-};
-
-/** Delivered orders whose cash is still with the company (any day), oldest first. */
-export async function getCashWithCompanies(shopId: string): Promise<CashOrder[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("orders")
-    .select("id, display_number, total, status, deposit_status, deposit_amount, stage_at, tracking_number, company_id, delivery_companies (name), customers (name)")
-    .eq("shop_id", shopId)
-    .eq("stage", "delivered")
-    .eq("status", "pending")
-    .is("table_bill_id", null)
-    .order("stage_at", { ascending: true })
-    .limit(300);
-  if (error) {
-    console.error("[cash]", error.message);
-    return [];
-  }
-  return ((data ?? []) as unknown as Record<string, unknown>[]).map((o) => ({
-    id: String(o.id),
-    number: String(o.display_number ?? ""),
-    name: (o.customers as { name?: string } | null)?.name ?? null,
-    toCollect: toCollect(o),
-    companyId: (o.company_id as string | null) ?? null,
-    company: (o.delivery_companies as { name?: string } | null)?.name ?? null,
-    tracking: (o.tracking_number as string | null) ?? null,
-    deliveredAt: String(o.stage_at),
-  }));
 }
 
 export type HandoverSummary = { id: string; number: number; kind: "company" | "driver"; partner: string | null; createdAt: string; count: number };
@@ -112,6 +79,9 @@ export type SheetLine = {
   items: number;
   toCollect: number;
   paid: boolean;
+  /** Companies (Step 11 B3): the fee kept on the order + what the company owes the shop (negative = you owe). */
+  fee: number;
+  due: number;
 };
 
 export type HandoverSheet = {
@@ -123,6 +93,8 @@ export type HandoverSheet = {
   shopName: string;
   lines: SheetLine[];
   total: number;
+  totalFee: number;
+  totalDue: number;
 };
 
 /** One hand-over with its orders (pickup sheet / run sheet / CSV). Null when not the member's. */
@@ -138,14 +110,17 @@ export async function getHandoverSheet(id: string): Promise<HandoverSheet | null
   const { data: rows } = await supabase
     .from("orders")
     .select(
-      "id, display_number, order_number, total, status, deposit_status, deposit_amount, tracking_number, lat, lng, " +
+      "id, display_number, order_number, total, status, deposit_status, deposit_amount, tracking_number, lat, lng, company_fee, " +
         "area_name, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, " +
         "customers (name, phone), order_items (quantity)",
     )
     .eq("handover_id", id)
     .order("order_number");
+  const kind = x.kind === "driver" ? "driver" : "company";
   const lines: SheetLine[] = ((rows ?? []) as unknown as Record<string, unknown>[]).map((o) => {
     const c = o.customers as { name?: string; phone?: string } | null;
+    const collect = toCollect(o);
+    const fee = kind === "company" ? Number(o.company_fee ?? 0) : 0;
     return {
       id: String(o.id),
       number: String(o.display_number ?? ""),
@@ -155,11 +130,13 @@ export async function getHandoverSheet(id: string): Promise<HandoverSheet | null
       pin: o.lat != null && o.lng != null ? { lat: Number(o.lat), lng: Number(o.lng) } : null,
       tracking: (o.tracking_number as string | null) ?? null,
       items: ((o.order_items as { quantity?: number }[] | null) ?? []).reduce((a, i) => a + Number(i.quantity ?? 0), 0),
-      toCollect: toCollect(o),
+      toCollect: collect,
       paid: o.status === "paid",
+      fee,
+      due: Math.round((collect - fee) * 100) / 100,
     };
   });
-  const kind = x.kind === "driver" ? "driver" : "company";
+  const sum = (f: (l: SheetLine) => number) => Math.round(lines.reduce((a, l) => a + f(l) * 100, 0)) / 100;
   const phone = kind === "company"
     ? ((x.delivery_companies as { phone?: string } | null)?.phone ?? null)
     : ((x.delivery_drivers as { phone?: string } | null)?.phone ?? null);
@@ -171,6 +148,8 @@ export async function getHandoverSheet(id: string): Promise<HandoverSheet | null
     createdAt: String(x.created_at),
     shopName: String((x.shops as { name?: string } | null)?.name ?? ""),
     lines,
-    total: Math.round(lines.reduce((a, l) => a + l.toCollect, 0) * 100) / 100,
+    total: sum((l) => l.toCollect),
+    totalFee: sum((l) => l.fee),
+    totalDue: sum((l) => l.due),
   };
 }

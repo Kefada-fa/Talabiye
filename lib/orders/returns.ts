@@ -10,8 +10,8 @@ export const isReturnReason = (x: unknown): x is ReturnReason => typeof x === "s
 /** "Put items back in stock" starts ticked — except for damaged items. */
 export const restockDefault = (r: ReturnReason): boolean => r !== "damaged";
 
-/** Only "refused at the door" goes on the phone's refusal record. */
-export const countsAsRefusal = (r: ReturnReason): boolean => r === "refused_door";
+/** Refused at the door and No answer go on the phone's refusal record. */
+export const countsAsRefusal = (r: ReturnReason): boolean => r === "refused_door" || r === "no_answer";
 
 /** Which orders can come back: delivery orders on their way or delivered, not cancelled / refused. */
 export const canReturn = (o: { method: string; stage: string | null; status: string }): boolean =>
@@ -28,7 +28,7 @@ export function returnOutcome(
 ): { status: "paid" | "refused" | "cancelled"; refundOwed: number | null; depositKept: number | null } {
   if (o.status === "paid") return { status: "paid", refundOwed: o.total, depositKept: null };
   return {
-    status: r === "refused_door" ? "refused" : "cancelled",
+    status: countsAsRefusal(r) ? "refused" : "cancelled",
     refundOwed: null,
     depositKept: o.deposit.status === "paid" && o.deposit.amount > 0 ? o.deposit.amount : null,
   };

@@ -840,9 +840,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     run sheet with map links for a driver; named print page `a4sheet` in globals.css),
     CSV `…/<id>/csv` (`toCsv`: BOM, every cell quoted, formulas neutralised),
     list `/dashboard/live/handovers` (60 days). Data `lib/orders/delivery.ts`.
-  - Cash with the company = stage delivered + status pending (any day): banner on the Orders tab
-    → `CashSheet` grouped by company, tick, total, note → `orders_mark_paid(shop, ids, note)`
-    (members, all or nothing, history "Cash received from X — note"); single order: panel CashBox.
+  - Cash with the company: see **Delivery balances (B3)** below (`orders_mark_paid` was replaced).
   - ONE address formatter `lib/orders/address.ts` (`addressLines` / `addressLine` /
     `uniqueParts`: never repeats a part, e.g. district = governorate) — panel, WhatsApp,
     e-mail, receipt, kitchen ticket, sheets.
@@ -850,7 +848,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   reason, restock, note)` (members; delivery orders in_transit / out_for_delivery / delivered,
   status pending or paid). Reasons refused_door | no_answer | wrong_address | damaged | other
   (other needs a note). Rules in `lib/orders/returns.ts` (unit-tested) = the SQL:
-  - unpaid → stage `returned` + status refused (refused_door) or cancelled (cancel_reason
+  - unpaid → stage `returned` + status refused (refused_door, no_answer — B3) or cancelled (cancel_reason
     "Returned: …"); a PAID deposit stays with the shop → `orders.deposit_kept` ("Deposit kept $X";
     **Step 15 money reports must count it**).
   - already PAID (Whish received / marked paid) → stays paid, stage returned, `refund_owed` = total
@@ -858,8 +856,31 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - "Put items back in stock" ticked by default, UNticked for damaged: `restocked`; unticked =
     `app.no_restock` skips the stock-back in `private.on_order_status_change`; paid returns give
     stock back with reason `order_returned` (`private.order_stock_back`).
-  - Refusal record (`delivery_outcomes`): a returned order counts as refused ONLY for refused_door.
+  - Refusal record (`delivery_outcomes`): a returned order counts as refused for refused_door AND
+    no_answer (B3); wrong address / damaged / other are not counted.
   - UI: panel `ReturnForm` + `ReturnChips` (cards, panel, invoice page) in `delivery-bits.tsx`.
+- **Company fees + Delivery balances (Step 11 B3, migration 20261218100000):**
+  - `delivery_companies.fee_delivery` (null = the delivery fee the customer paid) / `fee_return`
+    (null = free) — Settings → Delivery (`validatePartners` + `parseFee`). Snapshot on the order:
+    `orders.company_fee` at hand-over, `company_return_fee` at return; editable in the panel with
+    `order_set_company_fee` (members) while `orders.balance_open`.
+  - `balance_open` = the order still has to be settled with its company (set by `orders_handover`
+    for kind company; a return opens it only when there is a return fee). Own drivers never.
+  - Lines (`private.balance_line` = `lib/orders/balances.ts`, unit-tested): delivered → collect =
+    total − paid deposit (0 when paid, e.g. Whish), fee, due = collect − fee (negative = "You owe
+    $X"); returned → −return fee. Pickup sheet + CSV show Collect / Company fee / Due to you + totals.
+  - Pages (members): `/dashboard/live/balances` (one card per company + every previous collection;
+    linked from the Live header and the Orders banner), `…/balances/<company id | none>` (totals,
+    `CollectForm`: all ticked, amount received prefilled, a different amount needs a note),
+    `…/balances/collection/<id>` (lines as saved, print, owner undo). Data `lib/orders/balances-data.ts`.
+  - `company_collect(shop, company|null, ids, received, note)` (members, all or nothing, ≤ 500):
+    one `company_collections` row (#N per shop, company name, who, expected, received, generated
+    difference, note) + `company_collection_lines` (collect / fee / due / made_paid snapshots); cash
+    orders become paid (stage kept). `mark_paid` refuses balance_open orders.
+  - `company_collection_delete(collection, reason)` (OWNERS, same Beirut day, not posted): soft
+    delete, made_paid orders back to pending (`app.reopen_paid_order`), balance open again.
+  - **Step 15:** post each collection into the cash box and set `company_collections.money_entry_id`
+    (a posted collection can't be undone); skip undone ones.
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

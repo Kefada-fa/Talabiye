@@ -4540,7 +4540,8 @@ insert into sec_results (who, test, result) values
                              'save_tables', 'new_table_code',
                              'order_stage', 'orders_bulk', 'live_needs', 'orders_risk',
                              'whish_received', 'whish_to_cash', 'request_deposit', 'deposit_paid', 'order_review_token',
-                             'save_delivery_partners', 'orders_handover', 'order_set_tracking', 'orders_mark_paid', 'order_return')$q$, 'empty')),
+                             'save_delivery_partners', 'orders_handover', 'order_set_tracking', 'order_return',
+                             'order_set_company_fee', 'company_collect', 'company_collection_delete')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),
@@ -5162,27 +5163,7 @@ insert into sec_results (who, test, result) values
 ('other shop', 'tracking number: another shop can''t change ours',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
     $q$select public.order_set_tracking(pg_temp.last_order_id(), 'X1')$q$, 'denied',
-    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.cash_with_company()$q$)),
-('staff', 'cash with the company: Mark paid with a note (control)',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.orders_mark_paid(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'Envelope 12');
-       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'paid' and o.stage = 'delivered'
-         and exists (select 1 from public.order_history h where h.order_id = o.id and h.text = 'Cash received from City Express — Envelope 12')$q$, 'rows',
-    p_setup => $q$select pg_temp.cash_with_company()$q$)),
-('staff', 'cash with the company: an order not delivered yet is refused (whole batch)',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.orders_mark_paid(pg_temp.demo_id(), array[pg_temp.last_order_id()], null)$q$, 'error', 'not waiting for its cash',
-    p_setup => $q$select pg_temp.confirmed_order()$q$)),
-('staff', 'cash with the company: a note with HTML is refused',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.orders_mark_paid(pg_temp.demo_id(), array[pg_temp.last_order_id()], '<img src=x>')$q$, 'error', 'without HTML',
-    p_setup => $q$select pg_temp.cash_with_company()$q$)),
-('other shop', 'cash with the company: another shop can''t mark ours paid',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
-    $q$select public.orders_mark_paid((select id from public.shops where slug = 'other-test-shop'), array[pg_temp.last_order_id()], null)$q$, 'error', 'not from this shop',
-    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.cash_with_company()$q$)),
-('anon', 'cash with the company: the public can''t mark orders paid',
-  pg_temp.sec_check('anon', null, $q$select public.orders_mark_paid(gen_random_uuid(), array[gen_random_uuid()], null)$q$, 'denied'));
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.cash_with_company()$q$));
 
 -- =====================================================================
 -- G5. STEP 11 B2: returned / failed deliveries
@@ -5205,12 +5186,18 @@ insert into sec_results (who, test, result) values
          and pg_temp.stock_now() = current_setting('test.stock')::int + 1
          and exists (select 1 from public.delivery_outcomes d where d.order_id = o.id and d.outcome = 'refused')$q$, 'rows',
     p_setup => $q$select pg_temp.on_way(); select public.order_return(pg_temp.last_order_id(), 'refused_door', true, null)$q$)),
-('staff', 'returned: no answer = cancelled with the reason, NOT on the refusal record (control)',
+('staff', 'returned: no answer = refused (reason kept) and counted on the refusal record (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'refused' and o.stage = 'returned'
+         and o.return_reason = 'no_answer' and o.return_note = 'Phone off'
+         and exists (select 1 from public.delivery_outcomes d where d.order_id = o.id and d.outcome = 'refused')$q$, 'rows',
+    p_setup => $q$select pg_temp.on_way(); select public.order_return(pg_temp.last_order_id(), 'no_answer', true, 'Phone off')$q$)),
+('staff', 'returned: wrong address = cancelled with the reason, NOT on the refusal record (control)',
   pg_temp.sec_check(null, null,
     $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'cancelled' and o.stage = 'returned'
-         and o.cancel_reason = 'Returned: No answer — Phone off'
+         and o.cancel_reason = 'Returned: Wrong address — Moved'
          and not exists (select 1 from public.delivery_outcomes d where d.order_id = o.id)$q$, 'rows',
-    p_setup => $q$select pg_temp.on_way(); select public.order_return(pg_temp.last_order_id(), 'no_answer', true, 'Phone off')$q$)),
+    p_setup => $q$select pg_temp.on_way(); select public.order_return(pg_temp.last_order_id(), 'wrong_address', true, 'Moved')$q$)),
 ('staff', 'returned: damaged + not back in stock = stock unchanged (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select public.order_return(pg_temp.last_order_id(), 'damaged', false, null);
@@ -5278,6 +5265,163 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.on_way()$q$)),
 ('anon', 'returned: the public can''t return orders',
   pg_temp.sec_check('anon', null, $q$select public.order_return(gen_random_uuid(), 'no_answer', true, null)$q$, 'denied'));
+
+-- =====================================================================
+-- G6. STEP 11 B3: company fees, delivery balances, collections
+-- =====================================================================
+-- The company delivered the order (fee $3, return fee $2 set on the company first).
+create or replace function pg_temp.fees_on()
+returns void language sql as $f$
+  update public.delivery_companies set fee_delivery = 3, fee_return = 2 where shop_id = pg_temp.demo_id();
+$f$;
+create or replace function pg_temp.delivered_with_fees()
+returns void language sql as $f$
+  select pg_temp.confirmed_order();
+  select pg_temp.add_company();
+  select pg_temp.fees_on();
+  select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb);
+  select public.order_stage(pg_temp.last_order_id(), 'delivered');
+$f$;
+create or replace function pg_temp.collect_it(p_received numeric, p_note text default null)
+returns jsonb language sql as $f$
+  select public.company_collect(pg_temp.demo_id(), pg_temp.co(), array[pg_temp.last_order_id()], p_received, p_note)
+$f$;
+create or replace function pg_temp.order_total()
+returns numeric language sql as $f$ select total from public.orders where id = pg_temp.last_order_id() $f$;
+
+insert into sec_results (who, test, result) values
+('staff', 'fees: hand-over keeps the company''s fee on the order and opens its balance (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = 3 and balance_open$q$, 'rows',
+    p_setup => $q$select pg_temp.delivered_with_fees()$q$)),
+('staff', 'fees: no fee on the company = the delivery fee the customer paid (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = delivery_fee and balance_open$q$, 'rows',
+    p_setup => $q$select pg_temp.cash_with_company()$q$)),
+('staff', 'fees: own drivers have no balance (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.orders where id = pg_temp.last_order_id() and not balance_open and company_fee is null$q$, 'rows',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_driver();
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'driver', pg_temp.drv(), '{}'::jsonb)$q$)),
+('staff', 'fees: staff can change the fee before it is collected (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_set_company_fee(pg_temp.last_order_id(), 4.5);
+       select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = 4.5$q$, 'rows',
+    p_setup => $q$select pg_temp.delivered_with_fees()$q$)),
+('staff', 'fees: can''t change once collected',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_set_company_fee(pg_temp.last_order_id(), 1)$q$, 'error', 'can''t change any more',
+    p_setup => $q$select pg_temp.delivered_with_fees(); select pg_temp.collect_it(pg_temp.order_total() - 3)$q$)),
+('other shop', 'fees: another shop can''t change our fee',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.order_set_company_fee(pg_temp.last_order_id(), 0)$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.delivered_with_fees()$q$)),
+('staff', 'collect: cash order = paid, due = total − fee, collection saved with its line (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.collect_it(pg_temp.order_total() - 3);
+       select 1 from public.orders o join public.company_collections k on k.id = o.collection_id
+         join public.company_collection_lines l on l.collection_id = k.id and l.order_id = o.id
+        where o.id = pg_temp.last_order_id() and o.status = 'paid' and o.stage = 'delivered' and not o.balance_open
+          and k.expected = o.total - 3 and k.received = o.total - 3 and k.difference = 0 and k.company_name = 'City Express'
+          and l.kind = 'delivered' and l.collect = o.total and l.fee = 3 and l.made_paid$q$, 'rows',
+    p_setup => $q$select pg_temp.delivered_with_fees()$q$)),
+('staff', 'collect: a different amount needs a note',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.collect_it(1)$q$, 'error', 'please add a note',
+    p_setup => $q$select pg_temp.delivered_with_fees()$q$)),
+('staff', 'collect: a different amount with a note is saved with the difference (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.collect_it(pg_temp.order_total() - 4, 'Short $1, they will pay tomorrow');
+       select 1 from public.company_collections where shop_id = pg_temp.demo_id() and difference = -1 and note like 'Short%'$q$, 'rows',
+    p_setup => $q$select pg_temp.delivered_with_fees()$q$)),
+('staff', 'collect: a Whish-paid order = you owe the fee (due = −fee) (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.collect_it(-3);
+       select 1 from public.company_collection_lines l where l.order_id = pg_temp.last_order_id() and l.collect = 0 and l.fee = 3 and l.due = -3 and not l.made_paid$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); update public.shops set delivery_by = 'both' where id = pg_temp.demo_id();
+      select pg_temp.pay_order('whish'); select pg_temp.as_staff(); select public.whish_received(pg_temp.last_order_id());
+      select pg_temp.add_company(); select pg_temp.fees_on();
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb);
+      select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$)),
+('staff', 'collect: a paid deposit is not collected again (due = total − deposit − fee) (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.collect_it(pg_temp.order_total() - 5 - 3);
+       select 1 from public.company_collection_lines l where l.order_id = pg_temp.last_order_id() and l.collect = pg_temp.order_total() - 5$q$, 'rows',
+    p_setup => $q$select pg_temp.confirmed_order(); select public.request_deposit(pg_temp.last_order_id(), 5);
+      select public.deposit_paid(pg_temp.last_order_id()); select pg_temp.add_company(); select pg_temp.fees_on();
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb);
+      select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$)),
+('staff', 'collect: a returned parcel with a return fee is a minus line (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.collect_it(-2);
+       select 1 from public.company_collection_lines l where l.order_id = pg_temp.last_order_id() and l.kind = 'returned' and l.due = -2$q$, 'rows',
+    p_setup => $q$select pg_temp.delivered_with_fees(); select public.order_return(pg_temp.last_order_id(), 'refused_door', true, null)$q$)),
+('staff', 'collect: a returned parcel without a return fee leaves no balance (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.orders where id = pg_temp.last_order_id() and not balance_open and coalesce(company_return_fee, 0) = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.cash_with_company(); select public.order_return(pg_temp.last_order_id(), 'wrong_address', true, null)$q$)),
+('staff', 'collect: an order still on its way can''t be collected',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.collect_it(0, 'x')$q$, 'error', 'not waiting to be collected',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_company();
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb)$q$)),
+('staff', 'collect: an order of another company can''t be collected here',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.company_collect(pg_temp.demo_id(), current_setting('test.co2')::uuid, array[pg_temp.last_order_id()], 0, 'x')$q$, 'error', 'not waiting to be collected',
+    p_setup => $q$select pg_temp.delivered_with_fees(); select set_config('test.co2', pg_temp.add_company('Fast Lane')::text, true)$q$)),
+('staff', 'collect: twice is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.collect_it(0, 'again')$q$, 'error', 'not waiting to be collected',
+    p_setup => $q$select pg_temp.delivered_with_fees(); select pg_temp.collect_it(pg_temp.order_total() - 3)$q$)),
+('other shop', 'collect: another shop can''t collect our orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.company_collect((select id from public.shops where slug = 'other-test-shop'), null, array[pg_temp.last_order_id()], 0, 'x')$q$, 'error', 'not from this shop',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.delivered_with_fees()$q$)),
+('anon', 'collect: the public can''t collect',
+  pg_temp.sec_check('anon', null, $q$select public.company_collect(gen_random_uuid(), null, array[gen_random_uuid()], 0, 'x')$q$, 'denied')),
+('staff', 'collections: members can''t write them directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$insert into public.company_collections (shop_id, number, orders_count, expected, received) values (pg_temp.demo_id(), 9, 1, 0, 0)$q$, 'denied',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('other shop', 'collections: another shop can''t read ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 from public.company_collections where shop_id = pg_temp.demo_id()
+       union all select 1 from public.company_collection_lines l join public.orders o on o.id = l.order_id where o.shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.delivered_with_fees(); select pg_temp.collect_it(pg_temp.order_total() - 3)$q$)),
+('staff', 'mark paid can''t skip the collection of a company order',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.mark_paid(pg_temp.last_order_id())$q$, 'error', 'Delivery balances',
+    p_setup => $q$select pg_temp.delivered_with_fees()$q$)),
+('owner', 'undo: the owner undoes today''s collection — the order is due again (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.company_collection_delete(current_setting('test.k')::uuid, 'Wrong envelope');
+       select 1 from public.orders o, public.company_collections k
+        where o.id = pg_temp.last_order_id() and o.status = 'pending' and o.balance_open and o.collection_id is null
+          and k.id = current_setting('test.k')::uuid and k.deleted_at is not null and k.delete_reason = 'Wrong envelope'$q$, 'rows',
+    p_setup => $q$select pg_temp.delivered_with_fees();
+      select set_config('test.k', pg_temp.collect_it(pg_temp.order_total() - 3) ->> 'collection_id', true); select pg_temp.as_owner()$q$)),
+('staff', 'undo: staff can''t undo a collection',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.company_collection_delete(current_setting('test.k')::uuid, 'oops')$q$, 'denied',
+    p_setup => $q$select pg_temp.delivered_with_fees();
+      select set_config('test.k', pg_temp.collect_it(pg_temp.order_total() - 3) ->> 'collection_id', true)$q$)),
+('owner', 'undo: a reason is needed',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.company_collection_delete(current_setting('test.k')::uuid, ' ')$q$, 'error', 'write why',
+    p_setup => $q$select pg_temp.delivered_with_fees();
+      select set_config('test.k', pg_temp.collect_it(pg_temp.order_total() - 3) ->> 'collection_id', true); select pg_temp.as_owner()$q$)),
+('owner', 'undo: only a collection made today',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.company_collection_delete(current_setting('test.k')::uuid, 'late')$q$, 'error', 'made today',
+    p_setup => $q$select pg_temp.delivered_with_fees();
+      select set_config('test.k', pg_temp.collect_it(pg_temp.order_total() - 3) ->> 'collection_id', true);
+      update public.company_collections set created_at = now() - interval '2 days' where id = current_setting('test.k')::uuid;
+      select pg_temp.as_owner()$q$)),
+('other shop', 'undo: another shop''s owner can''t undo ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.company_collection_delete(current_setting('test.k')::uuid, 'x')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.delivered_with_fees();
+      select set_config('test.k', pg_temp.collect_it(pg_temp.order_total() - 3) ->> 'collection_id', true)$q$));
 
 -- =====================================================================
 -- RESULTS

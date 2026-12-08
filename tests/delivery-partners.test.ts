@@ -21,6 +21,8 @@ test("CSV: quoted cells, quotes doubled, formulas made harmless, BOM for Excel",
   assert.equal(csvCell("=HYPERLINK(1)"), `"'=HYPERLINK(1)"`);
   assert.equal(csvCell("+961"), `"'+961"`);
   assert.equal(csvCell(null), '""');
+  assert.equal(csvCell("-3.00"), '"-3.00"'); // a plain number (you owe the company)
+  assert.equal(csvCell("-3+1"), `"'-3+1"`);
   const out = toCsv([["a", 1], ["ب", "x,y"]]);
   assert.ok(out.startsWith("﻿"));
   assert.equal(out.slice(1), '"a","1"\r\n"ب","x,y"\r\n');
@@ -28,7 +30,7 @@ test("CSV: quoted cells, quotes doubled, formulas made harmless, BOM for Excel",
 
 test("delivery lists: names needed, no duplicates, driver phones = Lebanese mobiles", () => {
   const ok = validatePartners("driver", [{ id: null, name: " Karim ", phone: "70 111 222", note: "", active: true }]);
-  assert.deepEqual(ok, { value: [{ id: null, name: "Karim", phone: "+96170111222", note: null, active: true }] });
+  assert.deepEqual(ok, { value: [{ id: null, name: "Karim", phone: "+96170111222", note: null, active: true, fee_delivery: null, fee_return: null }] });
   assert.ok("error" in validatePartners("driver", [{ name: "Tony", phone: "01 234 567" }])); // landline
   assert.ok("error" in validatePartners("company", [{ name: "" }]));
   assert.ok("error" in validatePartners("company", [{ name: "A" }, { name: "a" }]));
@@ -36,6 +38,13 @@ test("delivery lists: names needed, no duplicates, driver phones = Lebanese mobi
   assert.ok("error" in validatePartners("company", [{ name: "X", phone: "call me" }]));
   assert.ok("value" in validatePartners("company", [{ name: "City Express", phone: "01 555 100" }]));
   assert.ok("error" in validatePartners("company", Array.from({ length: 21 }, (_, i) => ({ name: `C${i}` }))));
+  // fees (companies): empty = null, numbers kept, bad ones refused; drivers never have fees
+  const fee = validatePartners("company", [{ name: "X", feeDelivery: "3", feeReturn: "" }]);
+  assert.ok("value" in fee && fee.value[0].fee_delivery === 3 && fee.value[0].fee_return === null);
+  assert.ok("error" in validatePartners("company", [{ name: "X", feeDelivery: "-1" }]));
+  assert.ok("error" in validatePartners("company", [{ name: "X", feeReturn: "2000" }]));
+  const d = validatePartners("driver", [{ name: "K", feeDelivery: "3" }]);
+  assert.ok("value" in d && d.value[0].fee_delivery === null);
   // a made-up id is dropped (the database also checks ids belong to the shop)
   const r = validatePartners("company", [{ id: "not-a-uuid", name: "X" }]);
   assert.ok("value" in r && r.value[0].id === null);
@@ -44,12 +53,15 @@ test("delivery lists: names needed, no duplicates, driver phones = Lebanese mobi
 import { canReturn, countsAsRefusal, restockDefault, returnOutcome } from "../lib/orders/returns";
 import { messagesFor, type MsgOrder } from "../lib/orders/messages";
 
-test("returns: back in stock ticked except for damaged; only refused-at-the-door is a refusal", () => {
+test("returns: back in stock ticked except for damaged; refused at the door + no answer are refusals", () => {
   assert.equal(restockDefault("refused_door"), true);
   assert.equal(restockDefault("no_answer"), true);
   assert.equal(restockDefault("damaged"), false);
   assert.equal(countsAsRefusal("refused_door"), true);
+  assert.equal(countsAsRefusal("no_answer"), true);
   assert.equal(countsAsRefusal("wrong_address"), false);
+  assert.equal(countsAsRefusal("damaged"), false);
+  assert.equal(countsAsRefusal("other"), false);
 });
 
 test("returns: a paid order stays paid with a refund owed; an unpaid one keeps a paid deposit", () => {
@@ -58,7 +70,9 @@ test("returns: a paid order stays paid with a refund owed; an unpaid one keeps a
   assert.deepEqual(returnOutcome({ status: "pending", total: 45, deposit: { status: "paid", amount: 5 } }, "refused_door"),
     { status: "refused", refundOwed: null, depositKept: 5 });
   assert.deepEqual(returnOutcome({ status: "pending", total: 45, deposit: { status: "requested", amount: 5 } }, "no_answer"),
-    { status: "cancelled", refundOwed: null, depositKept: null });
+    { status: "refused", refundOwed: null, depositKept: null });
+  assert.deepEqual(returnOutcome({ status: "pending", total: 45, deposit: { status: "paid", amount: 5 } }, "wrong_address"),
+    { status: "cancelled", refundOwed: null, depositKept: 5 });
 });
 
 test("returns: only delivery orders on their way / delivered and not closed", () => {

@@ -599,9 +599,11 @@ begin
 
   -- Step 11 B1: two delivery companies; the orders on the way went out in hand-over #1
   -- (with tracking numbers); Tony's cash is still with City Express.
-  insert into public.delivery_companies (shop_id, name, phone, note, position) values
-    (v_shop, 'City Express', '01 555 100', 'Picks up at 4 pm', 1),
-    (v_shop, 'Fast Lane Delivery', '01 555 200', null, 2);
+  -- Step 11 B3: City Express charges $3 a delivery and $2 a returned parcel; Fast Lane
+  -- has no fee saved (= the delivery fee the customer paid).
+  insert into public.delivery_companies (shop_id, name, phone, note, position, fee_delivery, fee_return) values
+    (v_shop, 'City Express', '01 555 100', 'Picks up at 4 pm', 1, 3, 2),
+    (v_shop, 'Fast Lane Delivery', '01 555 200', null, 2, null, null);
   insert into public.order_handovers (shop_id, number, kind, company_id, partner_name, created_at)
   values (v_shop, 1, 'company', (select id from public.delivery_companies where shop_id = v_shop and name = 'City Express'), 'City Express', now() - interval '4 hours');
   update public.orders ord
@@ -624,6 +626,12 @@ begin
          handover_id = (select id from public.order_handovers where shop_id = v_shop and number = 1),
          tracking_number = 'CE-2001'
    where id = (r ->> 'order_id')::uuid;
+
+  -- Step 11 B3: every City Express order is open on its balance with the $3 fee
+  -- (Tony = due to the shop; Zeina, already paid by Whish = the shop owes the fee).
+  update public.orders
+     set balance_open = true, company_fee = 3
+   where shop_id = v_shop and company_id is not null;
 end $$;
 
 -- ---- menu-demo: its own drivers (Step 11 B1) ----

@@ -5,17 +5,18 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatPrice } from "@/lib/format";
 import { fill, plural, t } from "@/lib/i18n";
 import type { LiveCard } from "@/lib/orders/live";
-import type { CashOrder, Partner } from "@/lib/orders/delivery";
+import type { Partner } from "@/lib/orders/delivery";
+import { NO_COMPANY } from "@/lib/orders/balances";
 import type { HandoverResult } from "@/app/dashboard/live/actions";
-import { restockDefault, RETURN_REASONS, returnOutcome, type ReturnReason } from "@/lib/orders/returns";
+import { countsAsRefusal, restockDefault, RETURN_REASONS, returnOutcome, type ReturnReason } from "@/lib/orders/returns";
 
-/* Step 11 B1 on the Live board: hand-over dialog, cash with companies, tracking. */
+/* Step 11 B1/B3 on the Live board: hand-over dialog, balance banner, tracking + company fee, returns. */
 const D = t.backoffice.live.delivery;
 const L = t.backoffice.live;
+const B = t.backoffice.live.balances;
 const btn = "inline-flex min-h-11 items-center justify-center rounded-xl border border-bo-border bg-white px-3 text-sm font-semibold hover:bg-bo-page disabled:opacity-60";
 const btnMain = "inline-flex min-h-11 items-center justify-center rounded-xl bg-bo-accent px-3 text-sm font-semibold text-white hover:bg-bo-accent-hover disabled:opacity-60";
 const input = "min-h-11 w-full rounded-xl border border-bo-border bg-white px-3";
-const day = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", timeZone: "Asia/Beirut" });
 
 export type HandKind = "company" | "driver";
 
@@ -140,133 +141,38 @@ export function HandoverDialog({
   );
 }
 
-/** "$X still with delivery companies — Collect" above the board. */
-export function CashBanner({ cash, onOpen }: { cash: CashOrder[]; onOpen: () => void }) {
-  if (cash.length === 0) return null;
-  const total = cash.reduce((a, o) => a + Math.round(o.toCollect * 100), 0) / 100;
+/** "$X due from delivery companies" above the board → Delivery balances. */
+export function BalanceBanner({ balances }: { balances: { due: number; count: number } }) {
+  if (balances.count === 0) return null;
+  const owe = balances.due < 0;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-bo-card border border-bo-border bg-bo-attention-bg px-3 py-2 text-bo-attention-text">
       <p className="me-auto font-semibold">
-        {fill(D.cashBanner, { amount: formatPrice(total) })} <span className="text-sm font-normal">· {plural(cash.length, L.card.count)}</span>
+        {fill(owe ? B.bannerOwe : B.banner, { amount: formatPrice(Math.abs(balances.due)) })}{" "}
+        <span className="text-sm font-normal">· {plural(balances.count, B.parcels)}</span>
       </p>
-      <button type="button" onClick={onOpen} className={btnMain}>{D.cashOpen}</button>
+      <Link href="/dashboard/live/balances" className={btnMain}>{B.link}</Link>
     </div>
-  );
-}
-
-/** Tick what the company handed back, check the total, Mark paid (+ note). */
-export function CashSheet({
-  cash, busy, onMarkPaid, onClose,
-}: {
-  cash: CashOrder[];
-  busy: boolean;
-  onMarkPaid: (ids: string[], note: string) => Promise<boolean>;
-  onClose: () => void;
-}) {
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [note, setNote] = useState("");
-  const [done, setDone] = useState<number | null>(null);
-  const groups = useMemo(() => {
-    const m = new Map<string, { name: string; orders: CashOrder[] }>();
-    for (const o of cash) {
-      const k = o.companyId ?? "";
-      if (!m.has(k)) m.set(k, { name: o.company ?? D.cashNoCompany, orders: [] });
-      m.get(k)!.orders.push(o);
-    }
-    return [...m.entries()];
-  }, [cash]);
-  const picked = cash.filter((o) => ticked.has(o.id));
-  const total = picked.reduce((a, o) => a + Math.round(o.toCollect * 100), 0) / 100;
-  const flip = (ids: string[], on: boolean) =>
-    setTicked((s) => {
-      const n = new Set(s);
-      for (const id of ids) {
-        if (on) n.add(id);
-        else n.delete(id);
-      }
-      return n;
-    });
-
-  return (
-    <Sheet title={D.cashTitle} onClose={onClose}>
-      <p className="text-sm text-bo-muted">{D.cashIntro}</p>
-      {done !== null && <p role="status" className="rounded-xl bg-status-paid-bg p-3 font-semibold text-status-paid-fg">{plural(done, D.markedPaid)}</p>}
-      {cash.length === 0 ? (
-        <p className="text-bo-muted">{D.cashNone}</p>
-      ) : (
-        groups.map(([k, g]) => {
-          const all = g.orders.every((o) => ticked.has(o.id));
-          const sum = g.orders.reduce((a, o) => a + Math.round(o.toCollect * 100), 0) / 100;
-          return (
-            <section key={k} className="flex flex-col gap-1.5 rounded-xl border border-bo-border p-2">
-              <label className="flex min-h-11 items-center gap-2 font-semibold">
-                <input type="checkbox" checked={all} onChange={() => flip(g.orders.map((o) => o.id), !all)} className="h-5 w-5 accent-bo-accent"
-                  aria-label={fill(D.selectGroup, { name: g.name })} />
-                <span className="me-auto">{g.name}</span>
-                <span className="tabular-nums">{formatPrice(sum)}</span>
-              </label>
-              <ul className="flex flex-col gap-1">
-                {g.orders.map((o) => (
-                  <li key={o.id}>
-                    <label className="flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm hover:bg-bo-page">
-                      <input type="checkbox" checked={ticked.has(o.id)} onChange={(e) => flip([o.id], e.target.checked)} className="h-5 w-5 accent-bo-accent" />
-                      <span className="min-w-0 flex-1 truncate">
-                        <strong>{o.number}</strong>{o.name ? ` · ${o.name}` : ""}{o.tracking ? ` · ${fill(D.trackingShort, { code: o.tracking })}` : ""}
-                        <span className="block text-xs text-bo-muted">{fill(D.cashSince, { day: day.format(Date.parse(o.deliveredAt)) })}</span>
-                      </span>
-                      <span className="tabular-nums">{formatPrice(o.toCollect)}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })
-      )}
-      {cash.length > 0 && (
-        <>
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            {D.cashNote}
-            <input className={`${input} font-normal`} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
-          </label>
-          <p className="rounded-xl bg-bo-attention-bg px-3 py-2 text-bo-attention-text" role="status">
-            <span className="font-semibold">{D.cashTotal}</span>{" "}
-            <span className="font-bo-heading text-lg font-bold tabular-nums">{formatPrice(total)}</span>
-          </p>
-          <button
-            type="button"
-            disabled={busy || picked.length === 0}
-            className={btnMain}
-            onClick={() =>
-              void onMarkPaid(picked.map((o) => o.id), note).then((ok) => {
-                if (!ok) return;
-                setDone(picked.length);
-                setTicked(new Set());
-                setNote("");
-              })
-            }
-          >
-            {picked.length ? plural(picked.length, D.markPaidN) : D.markPaid}
-          </button>
-        </>
-      )}
-      <button type="button" onClick={onClose} className={`${btn} w-full`}>{D.close}</button>
-    </Sheet>
   );
 }
 
 /** Panel: who has the order, the tracking number (editable), the hand-over sheet. */
 export function DeliveryBox({
-  d, busy, onSaveTracking,
+  d, busy, onSaveTracking, onSaveFee,
 }: {
-  d: { method: string; stage: string | null; partner: string | null; tracking: string | null; handover: { id: string; number: number } | null; company: boolean };
+  d: {
+    method: string; stage: string | null; partner: string | null; tracking: string | null; handover: { id: string; number: number } | null; company: boolean;
+    balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null };
+  };
   busy: boolean;
   onSaveTracking: (v: string) => Promise<boolean>;
+  onSaveFee: (v: string) => Promise<boolean>;
 }) {
   const [v, setV] = useState(d.tracking ?? "");
   const [saved, setSaved] = useState(false);
   const fieldId = useId();
-  if (d.method !== "delivery" || (!d.partner && !d.handover && !["in_transit", "delivered"].includes(d.stage ?? ""))) return null;
+  if (d.method !== "delivery" || (!d.partner && !d.handover && !d.balance.open && !["in_transit", "delivered"].includes(d.stage ?? ""))) return null;
+  const settle = d.balance.open && (d.stage === "delivered" || d.stage === "returned");
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
       {d.partner && <p className="font-semibold">{fill(d.company ? D.withCompany : D.withDriver, { name: d.partner })}</p>}
@@ -293,21 +199,45 @@ export function DeliveryBox({
           {saved && <span role="status" className="w-full text-sm font-semibold text-status-paid-fg">{D.trackingSaved}</span>}
         </form>
       )}
+      {d.balance.open && <CompanyFee key={d.stage ?? ""} stage={d.stage} fee={d.balance.fee} busy={busy} onSave={onSaveFee} />}
+      {settle && (
+        <Link href={`/dashboard/live/balances/${d.balance.companyId ?? NO_COMPANY}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+          {B.inBalances}
+        </Link>
+      )}
+      {d.balance.collectionId && (
+        <Link href={`/dashboard/live/balances/collection/${d.balance.collectionId}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+          {B.seeCollection}
+        </Link>
+      )}
     </section>
   );
 }
 
-/** Panel: one delivered order whose cash is with the company → Mark paid (+ note). */
-export function CashBox({ busy, onMarkPaid }: { busy: boolean; onMarkPaid: (note: string) => Promise<boolean> }) {
-  const [note, setNote] = useState("");
+/** Panel: the company fee of an order still open with its company (until collected). */
+function CompanyFee({ stage, fee, busy, onSave }: { stage: string | null; fee: number | null; busy: boolean; onSave: (v: string) => Promise<boolean> }) {
+  const start = fee === null ? "" : String(fee);
+  const [v, setV] = useState(start);
+  const [saved, setSaved] = useState(false);
+  const fieldId = useId();
   return (
-    <div className="flex flex-col gap-2">
-      <label className="flex flex-col gap-1 text-sm font-semibold">
-        {D.cashNote}
-        <input className={`${input} font-normal`} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave(v).then((ok) => setSaved(ok));
+      }}
+    >
+      <label htmlFor={fieldId} className="flex flex-1 flex-col gap-1 text-sm font-semibold">
+        {stage === "returned" ? B.returnFee : B.fee}
+        <input id={fieldId} className={`${input} font-normal`} value={v} inputMode="decimal" dir="ltr" maxLength={7}
+          onChange={(e) => { setV(e.target.value); setSaved(false); }} />
       </label>
-      <button type="button" disabled={busy} className={btnMain} onClick={() => void onMarkPaid(note)}>{D.markPaid}</button>
-    </div>
+      <button type="submit" disabled={busy || v.trim() === start || v.trim() === ""} className={btn}>{B.feeSave}</button>
+      <span className={`w-full text-xs ${saved ? "font-semibold text-status-paid-fg" : "text-bo-muted"}`} role={saved ? "status" : undefined}>
+        {saved ? B.feeSaved : B.feeHint}
+      </span>
+    </form>
   );
 }
 
@@ -378,6 +308,7 @@ export function ReturnForm({
           {out.status === "refused" && <li>{R.willRefused}</li>}
           {out.status === "cancelled" && <li>{R.willCancelled}</li>}
           {out.depositKept !== null && <li>{fill(R.willDeposit, { amount: formatPrice(out.depositKept) })}</li>}
+          {reason && <li>{countsAsRefusal(reason) ? R.willCounted : R.willNotCounted}</li>}
         </ul>
       )}
       {needNote && <p className="text-sm text-bo-muted">{R.noteNeeded}</p>}

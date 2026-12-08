@@ -38,6 +38,8 @@ async function Sheet({ params }: { params: PageProps<"/dashboard/live/handover/[
   const C = D.sheetCols;
   // Customers and drivers: mobiles ("70 123 456"); a company's number is shown as typed (landlines).
   const phone = (p: string | null) => (p ? formatLebanesePhone(p) || p : "");
+  // Due to you; negative (Whish-paid: only the fee) = "You owe $X".
+  const dueText = (n: number) => (n < 0 ? fill(D.sheetOwe, { amount: formatPrice(-n) }) : formatPrice(n));
   return (
     <div className="flex flex-col items-start gap-4">
       <div className="flex flex-wrap items-center gap-3 print:hidden">
@@ -68,7 +70,9 @@ async function Sheet({ params }: { params: PageProps<"/dashboard/live/handover/[
               <th className="p-1 text-start">{C.address}</th>
               {!run && <th className="p-1 text-start">{C.tracking}</th>}
               <th className="p-1 text-end">{C.items}</th>
-              <th className="p-1 text-end">{C.cash}</th>
+              <th className="p-1 text-end">{run ? C.cash : C.collect}</th>
+              {!run && <th className="p-1 text-end">{C.fee}</th>}
+              {!run && <th className="p-1 text-end">{C.due}</th>}
               <th className="w-8 p-1 text-center">{C.done}</th>
             </tr>
           </thead>
@@ -89,14 +93,18 @@ async function Sheet({ params }: { params: PageProps<"/dashboard/live/handover/[
                 {!run && <td className="p-1 font-mono" dir="ltr">{l.tracking ?? ""}</td>}
                 <td className="p-1 text-end tabular-nums">{l.items}</td>
                 <td className="p-1 text-end font-bold tabular-nums">{l.paid || l.toCollect === 0 ? D.sheetPaid : formatPrice(l.toCollect)}</td>
+                {!run && <td className="p-1 text-end tabular-nums">{formatPrice(l.fee)}</td>}
+                {!run && <td className="p-1 text-end font-bold tabular-nums">{dueText(l.due)}</td>}
                 <td className="p-1 text-center">☐</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-black">
-              <td className="p-1 font-bold" colSpan={run ? 5 : 6}>{D.sheetTotal}</td>
+              <td className="p-1 font-bold" colSpan={run ? 5 : 6}>{run ? D.sheetTotal : D.sheetTotals}</td>
               <td className="p-1 text-end text-base font-bold tabular-nums">{formatPrice(h.total)}</td>
+              {!run && <td className="p-1 text-end font-bold tabular-nums">{formatPrice(h.totalFee)}</td>}
+              {!run && <td className="p-1 text-end text-base font-bold tabular-nums">{dueText(h.totalDue)}</td>}
               <td />
             </tr>
           </tfoot>

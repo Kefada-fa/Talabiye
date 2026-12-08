@@ -21,9 +21,15 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/dashboard/live/
   const H = D.csvHead;
   const date = beirutDay.format(Date.parse(h.createdAt));
   const who = h.partner?.name ?? D.sheetNobody[h.kind];
+  const company = h.kind === "company";
   const rows: unknown[][] = [
-    [H.batch, H.date, H.who, H.order, H.customer, H.phone, H.address, H.tracking, H.items, H.cash],
-    ...h.lines.map((l) => [h.number, date, who, l.number, l.name ?? "", l.phone ? formatLebanesePhone(l.phone) || l.phone : "", l.address.join(", "), l.tracking ?? "", l.items, l.toCollect.toFixed(2)]),
+    [H.batch, H.date, H.who, H.order, H.customer, H.phone, H.address, H.tracking, H.items, H.cash, ...(company ? [H.fee, H.due] : [])],
+    ...h.lines.map((l) => [
+      h.number, date, who, l.number, l.name ?? "", l.phone ? formatLebanesePhone(l.phone) || l.phone : "", l.address.join(", "), l.tracking ?? "", l.items,
+      l.toCollect.toFixed(2), ...(company ? [l.fee.toFixed(2), l.due.toFixed(2)] : []),
+    ]),
+    // Totals (a negative "due" = you owe the company)
+    ["", "", "", D.sheetTotals, "", "", "", "", h.lines.reduce((a, l) => a + l.items, 0), h.total.toFixed(2), ...(company ? [h.totalFee.toFixed(2), h.totalDue.toFixed(2)] : [])],
   ];
   return new Response(toCsv(rows), {
     headers: {

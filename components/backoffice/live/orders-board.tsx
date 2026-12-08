@@ -12,10 +12,10 @@ import { bulkLabel, columnLabel, moveLabel, stageLabel } from "@/lib/orders/labe
 import {
   bulkOrdersAction, cancelOrderAction, depositPaidAction, getLiveBoardAction, getOrderDetailAction, moveOrderAction, proofUrlAction,
   requestDepositAction, reviewLinkAction, whishReceivedAction, whishToCashAction, type BoardResult,
-  handoverAction, markPaidAction, returnOrderAction, setTrackingAction,
+  handoverAction, returnOrderAction, setCompanyFeeAction, setTrackingAction,
 } from "@/app/dashboard/live/actions";
 import type { Partner } from "@/lib/orders/delivery";
-import { CashBanner, CashBox, CashSheet, DeliveryBox, HandoverDialog, ReturnChips, ReturnForm, type HandKind } from "./delivery-bits";
+import { BalanceBanner, DeliveryBox, HandoverDialog, ReturnChips, ReturnForm, type HandKind } from "./delivery-bits";
 import { canReturn } from "@/lib/orders/returns";
 import { messageLink, messagesFor, type MsgOrder, type MsgSetup } from "@/lib/orders/messages";
 
@@ -96,7 +96,6 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
   /** After "Handed to…" / "Out for delivery" in bulk: the orders to tell (optional). */
   const [tell, setTell] = useState<string[] | null>(null);
   const [hand, setHand] = useState<{ kind: HandKind; ids: string[] } | null>(null);
-  const [cashOpen, setCashOpen] = useState(false);
   const ctx: MoveCtx = { by: setup.by, kitchenOn: setup.kitchenOn };
   const cols = boardColumns(setup.by);
 
@@ -189,7 +188,7 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
     <div className="flex flex-col gap-3">
       {offline && <p role="status" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{L.offline}</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{error}</p>}
-      <CashBanner cash={board.cash} onOpen={() => setCashOpen(true)} />
+      <BalanceBanner balances={board.balances} />
       {board.orders.length === 0 && <p className="rounded-bo-card bg-bo-card p-6 text-center text-bo-muted">{L.none}</p>}
 
       {/* Tablet landscape first: the columns side by side; narrower screens swipe sideways. */}
@@ -302,15 +301,6 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
             setTell(ids);
           }}
           onClose={() => setHand(null)}
-        />
-      )}
-
-      {cashOpen && (
-        <CashSheet
-          cash={board.cash}
-          busy={pending}
-          onMarkPaid={(ids, note) => run(() => markPaidAction(ids, note))}
-          onClose={() => setCashOpen(false)}
         />
       )}
 
@@ -563,6 +553,7 @@ function OrderPanel({
               d={{ ...d, company: d.partnerKind === "company" || (d.partnerKind === null && (d.stage === "in_transit" || d.stage === "delivered")) }}
               busy={busy}
               onSaveTracking={(v) => onRun(() => setTrackingAction(d.id, v))}
+              onSaveFee={(v) => onRun(() => setCompanyFeeAction(d.id, v))}
             />
             <MoneyBox d={d} setup={setup} now={now} busy={busy} onRun={onRun} />
             <WaBox d={d} setup={setup} />
@@ -695,7 +686,6 @@ function MoneyBox({
       {d.stage === "delivered" && d.statusValue === "pending" && (
         <>
           <p className="text-sm font-semibold">{L.card.cashWithCompany}: {formatPrice(Math.max(0, d.total - (d.deposit.status === "paid" ? d.deposit.amount : 0)))}</p>
-          <CashBox busy={busy} onMarkPaid={(note) => onRun(() => markPaidAction([d.id], note))} />
         </>
       )}
       {d.deposit.status === "paid" && (
