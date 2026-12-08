@@ -15,6 +15,7 @@ export const RESERVED_SUBDOMAINS = [
   "www", "app", "api", "admin", "mail", "cdn", "static", "assets", "img", "media", "files", "dashboard", "login",
   "auth", "help", "support", "status", "blog", "docs", "dev", "staging", "test", "beta", "shop", "shops", "store",
   "m", "mobile", "email", "smtp", "ftp", "ns1", "ns2",
+  "review", "reviews", "try", "my", "orders", "track",
 ] as const;
 
 /** The platform's main domain ("talabiye.com", "localhost:3000"), or null = subdomains off. */

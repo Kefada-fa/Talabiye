@@ -881,6 +881,21 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     delete, made_paid orders back to pending (`app.reopen_paid_order`), balance open again.
   - **Step 15:** post each collection into the cash box and set `company_collections.money_entry_id`
     (a posted collection can't be undone); skip undone ones.
+- **Tracking + My orders, server side (Step 11 C1, migration 20261219100000):**
+  - `orders.track_token` (48 hex, unique; members can read it for the WhatsApp links). Reserved shop
+    addresses/subdomains: my, orders, track, review(s), try.
+  - SERVER-ONLY functions (admin client, after the app reads the IP with `clientIp()`):
+    `order_track(token, ip)` (= `private.track_view`: a FIXED list of fields — courier company/own,
+    driver first name + phone only while out for delivery, Whish box data, to_pay, lines, address,
+    review token when paid; never the company name, tracking number, costs, full phone or hashes;
+    table rounds → null), `my_open(token, device, ip)` (remembers sha256(device) for the order's
+    customer 90 days in `customer_devices`), `my_orders(shop, device, ip)` (first name, last 3 phone
+    digits, ≤ 50 orders, saved addresses), `my_save_address`, `my_delete_address`, `my_forget`,
+    `public_hit(review|review_send, ip)` for the review page + send.
+  - Rate limits `private.hit` (sha256 IP, 1 day): track 60/10 min, my 60/10 min, my_open 20/h,
+    review 30/10 min, review_send 10/h → error `rate_limited`.
+  - `customer_addresses` (server only): a trigger keeps each delivery order's address (same
+    city/area/street/building/floor/apartment = one row, max 5). Never pre-fill by phone.
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

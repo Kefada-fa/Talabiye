@@ -5424,6 +5424,134 @@ insert into sec_results (who, test, result) values
       select set_config('test.k', pg_temp.collect_it(pg_temp.order_total() - 3) ->> 'collection_id', true)$q$));
 
 -- =====================================================================
+-- G7. STEP 11 C1: tracking + My orders (server-only), rate limits, saved addresses
+-- =====================================================================
+create or replace function pg_temp.tok()
+returns text language sql security definer as $f$ select track_token from public.orders where id = pg_temp.last_order_id() $f$;
+create or replace function pg_temp.dev()
+returns text language sql as $f$ select repeat('ab', 16) $f$;
+-- Opens My orders on this "phone" for the last order's customer.
+create or replace function pg_temp.my_in()
+returns void language sql as $f$
+  select pg_temp.demo_order();
+  select public.my_open(pg_temp.tok(), pg_temp.dev(), '1.1.1.1');
+$f$;
+create or replace function pg_temp.my()
+returns jsonb language sql security definer as $f$ select public.my_orders(pg_temp.demo_id(), pg_temp.dev(), '1.1.1.1') $f$;
+create or replace function pg_temp.fill_hits(p_kind text, p_ip text, p_n int)
+returns void language sql security definer as $f$
+  insert into private.public_hits (kind, key_hash) select p_kind, private.upload_hash('ip:' || p_ip) from generate_series(1, p_n);
+$f$;
+
+insert into sec_results (who, test, result) values
+('anon', 'track: the public can''t call order_track (server only)',
+  pg_temp.sec_check('anon', null, $q$select public.order_track(repeat('a', 48), '1.1.1.1')$q$, 'denied')),
+('staff', 'track: members can''t call order_track (server only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select public.order_track(repeat('a', 48), '1.1.1.1')$q$, 'denied')),
+('server', 'track: the right token shows the order with its lines (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.order_track(pg_temp.tok(), '1.1.1.1') ->> 'number' = (select display_number from public.orders where id = pg_temp.last_order_id())
+         and jsonb_array_length(public.order_track(pg_temp.tok(), '1.1.1.1') -> 'lines') > 0$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('server', 'track: a wrong / malformed token shows nothing',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.order_track(repeat('a', 48), '1.1.1.1') is not null or public.order_track('x', '1.1.1.1') is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('server', 'track: never the company''s name, the tracking number, costs or phone hashes',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.order_track(pg_temp.tok(), '1.1.1.1')::text ~* '(City Express|ZZ-777|cost|phone_hash|wholesale|confirm_token|\+96170123456)'$q$, 'empty',
+    p_setup => $q$select pg_temp.cash_with_company(); update public.orders set tracking_number = 'ZZ-777' where id = pg_temp.last_order_id()$q$)),
+('server', 'track: a company order says "company" without a driver (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.order_track(pg_temp.tok(), '1.1.1.1') ->> 'courier' = 'company' and public.order_track(pg_temp.tok(), '1.1.1.1') -> 'driver' = 'null'::jsonb$q$, 'rows',
+    p_setup => $q$select pg_temp.cash_with_company()$q$)),
+('server', 'track: an own driver on the way shows the first name only (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.order_track(pg_temp.tok(), '1.1.1.1') -> 'driver' ->> 'name' = 'Karim'
+         and public.order_track(pg_temp.tok(), '1.1.1.1') ->> 'courier' = 'own'$q$, 'rows',
+    p_setup => $q$select pg_temp.confirmed_order(); select pg_temp.add_driver('Karim Haddad');
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'driver', pg_temp.drv(), '{}'::jsonb)$q$)),
+('server', 'track: an IP over its limit is refused',
+  pg_temp.sec_check('service_role', null, $q$select public.order_track(pg_temp.tok(), '9.9.9.9')$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.fill_hits('track', '9.9.9.9', 60)$q$)),
+('server', 'track: another IP is not slowed down by it (control)',
+  pg_temp.sec_check('service_role', null, $q$select 1 where public.order_track(pg_temp.tok(), '8.8.8.8') is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.fill_hits('track', '9.9.9.9', 60)$q$)),
+('anon', 'my orders: the public can''t call the My orders functions',
+  pg_temp.sec_check('anon', null, $q$select public.my_orders(gen_random_uuid(), repeat('ab', 16), '1.1.1.1')$q$, 'denied')),
+('staff', 'my orders: members can''t open a customer''s My orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select public.my_open(repeat('a', 48), repeat('ab', 16), '1.1.1.1')$q$, 'denied')),
+('server', 'my orders: the private link remembers the phone and shows the orders (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where jsonb_array_length(pg_temp.my() -> 'orders') > 0 and pg_temp.my() ->> 'phone_end' = '456'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'my orders: never the full phone number',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.my()::text ~ '70123456'$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'my orders: only this customer''s orders',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 from jsonb_array_elements(pg_temp.my() -> 'orders') e
+         join public.orders o on o.display_number = e ->> 'number' and o.shop_id = pg_temp.demo_id()
+        where o.customer_id <> (select customer_id from public.orders where id = current_setting('test.mine')::uuid)$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in(); select set_config('test.mine', pg_temp.last_order_id()::text, true);
+      select pg_temp.demo_order(p_phone => '70999888')$q$)),
+('server', 'my orders: an unknown phone sees nothing',
+  pg_temp.sec_check('service_role', null, $q$select 1 where public.my_orders(pg_temp.demo_id(), repeat('cd', 16), '1.1.1.1') is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'my orders: a phone remembered for one shop sees nothing in another',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.my_orders((select id from public.shops where slug = 'other-test-shop'), pg_temp.dev(), '1.1.1.1') is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.my_in()$q$)),
+('server', 'my orders: after 90 days the phone is forgotten',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.my() is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in(); update public.customer_devices set expires_at = now() - interval '1 minute'$q$)),
+('server', 'my orders: "Forget this phone" ends it',
+  pg_temp.sec_check('service_role', null, $q$select public.my_forget(pg_temp.demo_id(), pg_temp.dev()); select 1 where pg_temp.my() is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'my orders: opening links too fast from one IP is refused',
+  pg_temp.sec_check('service_role', null, $q$select public.my_open(pg_temp.tok(), pg_temp.dev(), '7.7.7.7')$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.fill_hits('my_open', '7.7.7.7', 20)$q$)),
+('server', 'addresses: a delivery order saves its address for the customer (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where jsonb_array_length(pg_temp.my() -> 'addresses') = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in(); select pg_temp.demo_order()$q$)),
+('server', 'addresses: the customer can rename their own address (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.my_save_address(pg_temp.demo_id(), pg_temp.dev(), (pg_temp.my() -> 'addresses' -> 0 ->> 'id')::uuid, '{"label": "Home", "street": "Street 9"}');
+       select 1 where pg_temp.my() -> 'addresses' -> 0 ->> 'label' = 'Home'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'addresses: another customer''s address can''t be changed',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.my_save_address(pg_temp.demo_id(), pg_temp.dev(),
+         current_setting('test.addr')::uuid, '{"label": "Mine"}')$q$,
+    'error', 'Address not found',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70999888');
+      select set_config('test.addr', (select a.id::text from public.customer_addresses a join public.customers c on c.id = a.customer_id where c.phone = '+96170999888'), true);
+      select pg_temp.my_in()$q$)),
+('server', 'addresses: no HTML in a saved address',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.my_save_address(pg_temp.demo_id(), pg_temp.dev(), (pg_temp.my() -> 'addresses' -> 0 ->> 'id')::uuid, '{"label": "<b>x</b>"}')$q$,
+    'error', 'Bad address', p_setup => $q$select pg_temp.my_in()$q$)),
+('staff', 'customer phones + addresses tables are not readable by members',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.customer_devices union all select 1 from public.customer_addresses$q$, 'denied', p_setup => $q$select pg_temp.my_in()$q$)),
+('anon', 'customer phones + addresses tables are not readable by the public',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.customer_addresses$q$, 'denied')),
+('server', 'review page limit: an IP over its limit is refused',
+  pg_temp.sec_check('service_role', null, $q$select public.public_hit('review_send', '6.6.6.6')$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.fill_hits('review_send', '6.6.6.6', 10)$q$)),
+('server', 'review page limit: only the review kinds',
+  pg_temp.sec_check('service_role', null, $q$select public.public_hit('track', '6.6.6.6')$q$, 'error', 'Unknown limit')),
+('anon', 'review page limit: the public can''t call it',
+  pg_temp.sec_check('anon', null, $q$select public.public_hit('review', '6.6.6.6')$q$, 'denied')),
+('staff', 'members read the tracking link of their own orders (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.orders where id = pg_temp.last_order_id() and track_token ~ '^[0-9a-f]{48}$'$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.as_staff()$q$)),
+('database', 'shop addresses my / orders / track are reserved',
+  pg_temp.sec_check(null, null, $q$select w from unnest(pg_temp.unblocked_slugs(array['my', 'orders', 'track', 'reviews'])) as w$q$, 'empty'));
+
+-- =====================================================================
 -- RESULTS
 -- =====================================================================
 insert into sec_results (who, test, result)
