@@ -36,6 +36,7 @@ async function Sheet({ params }: { params: PageProps<"/dashboard/live/handover/[
   if (!h) notFound();
   const run = h.kind === "driver";
   const C = D.sheetCols;
+  // Customers and drivers: mobiles ("70 123 456"); a company's number is shown as typed (landlines).
   const phone = (p: string | null) => (p ? formatLebanesePhone(p) || p : "");
   return (
     <div className="flex flex-col items-start gap-4">
@@ -53,7 +54,7 @@ async function Sheet({ params }: { params: PageProps<"/dashboard/live/handover/[
           <div className="text-end">
             <p className="font-semibold">
               {h.partner ? fill(D.sheetFor[h.kind], { name: h.partner.name }) : D.sheetNobody[h.kind]}
-              {h.partner?.phone ? ` · ${phone(h.partner.phone)}` : ""}
+              {h.partner?.phone ? ` · ${run ? phone(h.partner.phone) : h.partner.phone}` : ""}
             </p>
             <p>{fill(D.sheetDate, { date: when.format(Date.parse(h.createdAt)) })}</p>
           </div>

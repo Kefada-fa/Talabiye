@@ -3,6 +3,10 @@ import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { getHandoverSheet } from "@/lib/orders/delivery";
 import { toCsv } from "@/lib/orders/csv";
+import { formatLebanesePhone } from "@/lib/phone";
+
+// The hand-over's day in Lebanon (YYYY-MM-DD).
+const beirutDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut", year: "numeric", month: "2-digit", day: "2-digit" });
 
 const D = t.backoffice.live.delivery;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -15,11 +19,11 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/dashboard/live/
   const h = await getHandoverSheet(id);
   if (!h) return new Response("Not found", { status: 404 });
   const H = D.csvHead;
-  const date = h.createdAt.slice(0, 10);
+  const date = beirutDay.format(Date.parse(h.createdAt));
   const who = h.partner?.name ?? D.sheetNobody[h.kind];
   const rows: unknown[][] = [
     [H.batch, H.date, H.who, H.order, H.customer, H.phone, H.address, H.tracking, H.items, H.cash],
-    ...h.lines.map((l) => [h.number, date, who, l.number, l.name ?? "", l.phone ?? "", l.address.join(", "), l.tracking ?? "", l.items, l.toCollect.toFixed(2)]),
+    ...h.lines.map((l) => [h.number, date, who, l.number, l.name ?? "", l.phone ? formatLebanesePhone(l.phone) || l.phone : "", l.address.join(", "), l.tracking ?? "", l.items, l.toCollect.toFixed(2)]),
   ];
   return new Response(toCsv(rows), {
     headers: {
