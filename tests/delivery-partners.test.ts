@@ -40,3 +40,37 @@ test("delivery lists: names needed, no duplicates, driver phones = Lebanese mobi
   const r = validatePartners("company", [{ id: "not-a-uuid", name: "X" }]);
   assert.ok("value" in r && r.value[0].id === null);
 });
+
+import { canReturn, countsAsRefusal, restockDefault, returnOutcome } from "../lib/orders/returns";
+import { messagesFor, type MsgOrder } from "../lib/orders/messages";
+
+test("returns: back in stock ticked except for damaged; only refused-at-the-door is a refusal", () => {
+  assert.equal(restockDefault("refused_door"), true);
+  assert.equal(restockDefault("no_answer"), true);
+  assert.equal(restockDefault("damaged"), false);
+  assert.equal(countsAsRefusal("refused_door"), true);
+  assert.equal(countsAsRefusal("wrong_address"), false);
+});
+
+test("returns: a paid order stays paid with a refund owed; an unpaid one keeps a paid deposit", () => {
+  assert.deepEqual(returnOutcome({ status: "paid", total: 45, deposit: { status: "none", amount: 0 } }, "refused_door"),
+    { status: "paid", refundOwed: 45, depositKept: null });
+  assert.deepEqual(returnOutcome({ status: "pending", total: 45, deposit: { status: "paid", amount: 5 } }, "refused_door"),
+    { status: "refused", refundOwed: null, depositKept: 5 });
+  assert.deepEqual(returnOutcome({ status: "pending", total: 45, deposit: { status: "requested", amount: 5 } }, "no_answer"),
+    { status: "cancelled", refundOwed: null, depositKept: null });
+});
+
+test("returns: only delivery orders on their way / delivered and not closed", () => {
+  assert.equal(canReturn({ method: "delivery", stage: "in_transit", status: "pending" }), true);
+  assert.equal(canReturn({ method: "delivery", stage: "delivered", status: "paid" }), true);
+  assert.equal(canReturn({ method: "delivery", stage: "ready", status: "pending" }), false);
+  assert.equal(canReturn({ method: "pickup", stage: "picked_up", status: "paid" }), false);
+  assert.equal(canReturn({ method: "delivery", stage: "returned", status: "refused" }), false);
+});
+
+test("returns: a returned paid order never offers 'Ask for a review'", () => {
+  const o: MsgOrder = { number: "GL-1", name: "Z", phone: "+96170111013", lang: "en", stage: "returned", status: "paid", method: "delivery",
+    total: 10, whish: null, deposit: { status: "none", amount: 0 } };
+  assert.deepEqual(messagesFor(o, true), []);
+});

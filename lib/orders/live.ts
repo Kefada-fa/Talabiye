@@ -7,6 +7,7 @@ import { TEMPLATE_COLUMNS, TEMPLATE_KEYS, type TemplateKey } from "@/lib/setting
 import { msgLang, type MsgLang } from "@/lib/whatsapp-messages";
 import { addressLines } from "./address";
 import { getCashWithCompanies, type CashOrder } from "./delivery";
+import { isReturnReason, type ReturnReason } from "./returns";
 
 /*
  * Live → Orders: the board's cards and one order's side panel. Read with
@@ -43,6 +44,10 @@ export type LiveCard = {
   partnerKind: "company" | "driver" | null;
   tracking: string | null;
   handover: { id: string; number: number } | null;
+  /** Step 11 B2: why it came back; money the shop owes back / kept. */
+  returned: { reason: ReturnReason; note: string | null } | null;
+  refundOwed: number | null;
+  depositKept: number | null;
 };
 
 /** cash = delivered orders whose cash a company still holds (any day). */
@@ -56,7 +61,8 @@ export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, w
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
   "area_name, governorate, city, customer_language, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone), " +
-  "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number)";
+  "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
+  "return_reason, return_note, refund_owed, deposit_kept";
 
 const OPEN_STAGES = ["new", "confirmed", "preparing", "ready", "in_transit", "out_for_delivery"];
 
@@ -91,7 +97,7 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
   };
 }
 
-function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover"> {
+function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept"> {
   const h = o.order_handovers as { id?: string; number?: number } | null;
   const company = (o.delivery_companies as { name?: string } | null)?.name ?? null;
   const driver = (o.delivery_drivers as { name?: string } | null)?.name ?? null;
@@ -100,6 +106,9 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
     partnerKind: company ? "company" : driver ? "driver" : null,
     tracking: (o.tracking_number as string | null) ?? null,
     handover: h?.id ? { id: String(h.id), number: Number(h.number) } : null,
+    returned: isReturnReason(o.return_reason) ? { reason: o.return_reason, note: (o.return_note as string | null) ?? null } : null,
+    refundOwed: o.refund_owed === null || o.refund_owed === undefined ? null : Number(o.refund_owed),
+    depositKept: o.deposit_kept === null || o.deposit_kept === undefined ? null : Number(o.deposit_kept),
   };
 }
 
@@ -206,6 +215,9 @@ export type LiveDetail = ReceiptOrder & {
   partnerKind: "company" | "driver" | null;
   tracking: string | null;
   handover: { id: string; number: number } | null;
+  returned: { reason: ReturnReason; note: string | null } | null;
+  refundOwed: number | null;
+  depositKept: number | null;
 };
 
 /** One order for the side panel (RLS: only the member's shops). */
@@ -215,7 +227,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number)")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept")
       .eq("id", orderId)
       .maybeSingle(),
   ]);

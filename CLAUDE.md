@@ -846,6 +846,20 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - ONE address formatter `lib/orders/address.ts` (`addressLines` / `addressLine` /
     `uniqueParts`: never repeats a part, e.g. district = governorate) — panel, WhatsApp,
     e-mail, receipt, kitchen ticket, sheets.
+- **Returned / failed deliveries (Step 11 B2, migration 20261217100000):** `order_return(order,
+  reason, restock, note)` (members; delivery orders in_transit / out_for_delivery / delivered,
+  status pending or paid). Reasons refused_door | no_answer | wrong_address | damaged | other
+  (other needs a note). Rules in `lib/orders/returns.ts` (unit-tested) = the SQL:
+  - unpaid → stage `returned` + status refused (refused_door) or cancelled (cancel_reason
+    "Returned: …"); a PAID deposit stays with the shop → `orders.deposit_kept` ("Deposit kept $X";
+    **Step 15 money reports must count it**).
+  - already PAID (Whish received / marked paid) → stays paid, stage returned, `refund_owed` = total
+    ("Refund owed $X"; **refunds are Step 12**). Never offers "Ask for a review".
+  - "Put items back in stock" ticked by default, UNticked for damaged: `restocked`; unticked =
+    `app.no_restock` skips the stock-back in `private.on_order_status_change`; paid returns give
+    stock back with reason `order_returned` (`private.order_stock_back`).
+  - Refusal record (`delivery_outcomes`): a returned order counts as refused ONLY for refused_door.
+  - UI: panel `ReturnForm` + `ReturnChips` (cards, panel, invoice page) in `delivery-bits.tsx`.
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

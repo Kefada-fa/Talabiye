@@ -5,6 +5,8 @@ import { switchShopAction } from "@/lib/backoffice/actions";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
 import { StatusChip, type OrderStatus } from "@/components/backoffice/status-chip";
+import { ReturnChips } from "@/components/backoffice/live/delivery-bits";
+import { isReturnReason } from "@/lib/orders/returns";
 import { Card, ComingSoonCard, TextLink } from "@/components/backoffice/ui";
 
 export const metadata: Metadata = { title: t.backoffice.pages.invoices.title };
@@ -32,7 +34,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
     ? (
         await (await createClient())
           .from("orders")
-          .select("id, shop_id, display_number, status")
+          .select("id, shop_id, display_number, status, return_reason, refund_owed, deposit_kept")
           .eq("id", id)
           .maybeSingle()
       ).data
@@ -71,6 +73,13 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
       <Card className="flex flex-wrap items-center gap-3">
         <h1 className="font-bo-heading text-2xl font-semibold">{fill(p.title, { number: order.display_number })}</h1>
         <StatusChip status={order.status as OrderStatus} />
+        <ReturnChips
+          o={{
+            returned: isReturnReason(order.return_reason) ? { reason: order.return_reason } : null,
+            refundOwed: order.refund_owed === null ? null : Number(order.refund_owed),
+            depositKept: order.deposit_kept === null ? null : Number(order.deposit_kept),
+          }}
+        />
       </Card>
       <ComingSoonCard label={t.backoffice.pages.comingSoon} text={p.text} />
     </div>

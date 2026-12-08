@@ -12,10 +12,11 @@ import { bulkLabel, columnLabel, moveLabel, stageLabel } from "@/lib/orders/labe
 import {
   bulkOrdersAction, cancelOrderAction, depositPaidAction, getLiveBoardAction, getOrderDetailAction, moveOrderAction, proofUrlAction,
   requestDepositAction, reviewLinkAction, whishReceivedAction, whishToCashAction, type BoardResult,
-  handoverAction, markPaidAction, setTrackingAction,
+  handoverAction, markPaidAction, returnOrderAction, setTrackingAction,
 } from "@/app/dashboard/live/actions";
 import type { Partner } from "@/lib/orders/delivery";
-import { CashBanner, CashBox, CashSheet, DeliveryBox, HandoverDialog, type HandKind } from "./delivery-bits";
+import { CashBanner, CashBox, CashSheet, DeliveryBox, HandoverDialog, ReturnChips, ReturnForm, type HandKind } from "./delivery-bits";
+import { canReturn } from "@/lib/orders/returns";
 import { messageLink, messagesFor, type MsgOrder, type MsgSetup } from "@/lib/orders/messages";
 
 const L = t.backoffice.live;
@@ -60,7 +61,8 @@ function ago(from: string, now: number): string {
 function paymentChip(
   o: { status: string; stage: string | null; payment: "cod" | "whish"; method: string; whish?: { status: string; dueAt: string | null } | null },
   now: number,
-): { text: string; tone: string } {
+): { text: string; tone: string } | null {
+  if (o.stage === "returned" && o.status !== "paid") return null; // the Returned chip says it all
   if (o.status === "paid") return { text: L.card.paid, tone: "bg-status-paid-bg text-status-paid-fg" };
   if (o.payment === "whish") {
     if (o.whish?.status === "proof") return { text: L.money.whishCheck, tone: "bg-bo-attention text-bo-ink" };
@@ -364,7 +366,8 @@ function Card({
           </span>
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="font-semibold tabular-nums">{formatPrice(o.total)}</span>
-            <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${pay.tone}`}>{pay.text}</span>
+            {pay && <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${pay.tone}`}>{pay.text}</span>}
+            <ReturnChips o={o} />
             {o.deposit.status !== "none" && o.status !== "paid" && (
               <span className="rounded-full bg-bo-page px-2 py-0.5 text-xs font-bold">{o.deposit.status === "paid" ? L.money.depositPaidChip : L.money.depositChip}</span>
             )}
@@ -493,14 +496,17 @@ function OrderPanel({
           <p className="p-4 text-bo-muted">{loading ? L.panel.loading : L.errors.generic}</p>
         ) : (
           <div className="flex flex-col gap-4 p-4">
-            {d.stage && (
-              <p className="flex flex-wrap gap-1.5">
-                <span className="rounded-full bg-bo-page px-2.5 py-1 text-xs font-bold">{stageLabel(d.stage, { method: d.method, kitchen: d.kitchen }, setup.by)}</span>
-                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, whish: d.whish }, now).tone}`}>
-                  {paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, whish: d.whish }, now).text}
-                </span>
-              </p>
-            )}
+            {d.stage && (() => {
+              const pay = paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, whish: d.whish }, now);
+              return (
+                <p className="flex flex-wrap gap-1.5">
+                  {d.stage !== "returned" && <span className="rounded-full bg-bo-page px-2.5 py-1 text-xs font-bold">{stageLabel(d.stage, { method: d.method, kitchen: d.kitchen }, setup.by)}</span>}
+                  {pay && <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${pay.tone}`}>{pay.text}</span>}
+                  <ReturnChips o={d} />
+                </p>
+              );
+            })()}
+            {d.returned?.note && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{d.returned.note}</p>}
 
             <section className="flex flex-col gap-1">
               <h3 className="text-xs font-bold uppercase text-bo-muted">{L.panel.customer}</h3>
@@ -591,9 +597,15 @@ function OrderPanel({
               <Link href={`/dashboard/invoices/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{L.panel.fullInvoice}</Link>
             </section>
 
-            {!final && <p className="text-xs text-bo-muted">{L.panel.moreSoon}</p>}
+            {canReturn({ method: d.method, stage: d.stage, status: d.statusValue }) && (
+              <ReturnForm
+                o={{ status: d.statusValue, total: d.total, deposit: d.deposit }}
+                busy={busy}
+                onSubmit={(reason, restock, note) => onRun(() => returnOrderAction(d.id, reason, restock, note))}
+              />
+            )}
 
-            {!final && (d.statusValue === "paid" ? (
+            {!final && !canReturn({ method: d.method, stage: d.stage, status: d.statusValue }) && (d.statusValue === "paid" ? (
               <p className="text-sm text-bo-muted">{L.panel.paidNoCancel}</p>
             ) : !cancelling ? (
               <button type="button" onClick={() => setCancelling(true)} className={`${btn} text-status-refused-fg`}>{L.panel.cancel}</button>

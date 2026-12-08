@@ -4540,7 +4540,7 @@ insert into sec_results (who, test, result) values
                              'save_tables', 'new_table_code',
                              'order_stage', 'orders_bulk', 'live_needs', 'orders_risk',
                              'whish_received', 'whish_to_cash', 'request_deposit', 'deposit_paid', 'order_review_token',
-                             'save_delivery_partners', 'orders_handover', 'order_set_tracking', 'orders_mark_paid')$q$, 'empty')),
+                             'save_delivery_partners', 'orders_handover', 'order_set_tracking', 'orders_mark_paid', 'order_return')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),
@@ -5183,6 +5183,101 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.cash_with_company()$q$)),
 ('anon', 'cash with the company: the public can''t mark orders paid',
   pg_temp.sec_check('anon', null, $q$select public.orders_mark_paid(gen_random_uuid(), array[gen_random_uuid()], null)$q$, 'denied'));
+
+-- =====================================================================
+-- G5. STEP 11 B2: returned / failed deliveries
+-- =====================================================================
+-- A cash delivery order with the company (Building Blocks Set × 1); its stock is remembered in test.stock.
+create or replace function pg_temp.on_way()
+returns void language sql as $f$
+  select pg_temp.confirmed_order();
+  select pg_temp.add_company();
+  select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb);
+  select set_config('test.stock', (select stock from public.products where id = pg_temp.demo_item('Building Blocks Set'))::text, true);
+$f$;
+create or replace function pg_temp.stock_now()
+returns integer language sql as $f$ select stock from public.products where id = pg_temp.demo_item('Building Blocks Set') $f$;
+
+insert into sec_results (who, test, result) values
+('staff', 'returned: refused at the door = refused, stock back, counts on the phone''s record (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'refused' and o.stage = 'returned'
+         and pg_temp.stock_now() = current_setting('test.stock')::int + 1
+         and exists (select 1 from public.delivery_outcomes d where d.order_id = o.id and d.outcome = 'refused')$q$, 'rows',
+    p_setup => $q$select pg_temp.on_way(); select public.order_return(pg_temp.last_order_id(), 'refused_door', true, null)$q$)),
+('staff', 'returned: no answer = cancelled with the reason, NOT on the refusal record (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'cancelled' and o.stage = 'returned'
+         and o.cancel_reason = 'Returned: No answer — Phone off'
+         and not exists (select 1 from public.delivery_outcomes d where d.order_id = o.id)$q$, 'rows',
+    p_setup => $q$select pg_temp.on_way(); select public.order_return(pg_temp.last_order_id(), 'no_answer', true, 'Phone off')$q$)),
+('staff', 'returned: damaged + not back in stock = stock unchanged (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'damaged', false, null);
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'cancelled' and o.restocked = false
+         and pg_temp.stock_now() = current_setting('test.stock')::int$q$, 'rows',
+    p_setup => $q$select pg_temp.on_way()$q$)),
+('staff', 'returned: a PAID order stays paid, refund owed = total, stock back as "order_returned" (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'wrong_address', true, null);
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'paid' and o.stage = 'returned'
+         and o.refund_owed = o.total and pg_temp.stock_now() = current_setting('test.stock')::int + 1
+         and exists (select 1 from public.stock_changes s where s.order_id = o.id and s.reason = 'order_returned')$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); update public.shops set delivery_by = 'both' where id = pg_temp.demo_id();
+      select pg_temp.pay_order('whish'); select pg_temp.as_staff(); select public.whish_received(pg_temp.last_order_id());
+      select pg_temp.add_company();
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb);
+      select set_config('test.stock', pg_temp.stock_now()::text, true)$q$)),
+('staff', 'returned: a PAID order refused at the door counts as refused (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.delivery_outcomes d where d.order_id = pg_temp.last_order_id() and d.outcome = 'refused'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); update public.shops set delivery_by = 'both' where id = pg_temp.demo_id();
+      select pg_temp.pay_order('whish'); select pg_temp.as_staff(); select public.whish_received(pg_temp.last_order_id());
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', null, '{}'::jsonb);
+      select public.order_return(pg_temp.last_order_id(), 'refused_door', true, null)$q$)),
+('staff', 'returned: refused with a PAID deposit = refused, deposit kept (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'refused_door', true, null);
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.status = 'refused' and o.deposit_kept = 5
+         and o.deposit_status = 'paid' and o.refund_owed is null$q$, 'rows',
+    p_setup => $q$select pg_temp.confirmed_order(); select public.request_deposit(pg_temp.last_order_id(), 5);
+      select public.deposit_paid(pg_temp.last_order_id());
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', null, '{}'::jsonb)$q$)),
+('staff', 'returned: cash with the company (delivered, not paid) can still come back (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'refused_door', true, null);
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'refused' and stage = 'returned'$q$, 'rows',
+    p_setup => $q$select pg_temp.cash_with_company()$q$)),
+('staff', 'returned: "other" needs a note',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'other', true, '  ')$q$, 'error', 'write what happened',
+    p_setup => $q$select pg_temp.on_way()$q$)),
+('staff', 'returned: an unknown reason is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'lost', true, null)$q$, 'error', 'Choose why',
+    p_setup => $q$select pg_temp.on_way()$q$)),
+('staff', 'returned: a note with HTML is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'other', true, '<script>x</script>')$q$, 'error', 'without HTML',
+    p_setup => $q$select pg_temp.on_way()$q$)),
+('staff', 'returned: an order not on its way yet can''t be returned',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'no_answer', true, null)$q$, 'error', 'can''t be marked returned',
+    p_setup => $q$select pg_temp.confirmed_order()$q$)),
+('staff', 'returned: twice is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_return(pg_temp.last_order_id(), 'no_answer', true, null)$q$, 'error', 'can''t be marked returned',
+    p_setup => $q$select pg_temp.on_way(); select public.order_return(pg_temp.last_order_id(), 'damaged', false, null)$q$)),
+('staff', 'returned: staff can''t write the return fields directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.orders set refund_owed = 0, return_reason = 'other' where id = pg_temp.last_order_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.on_way()$q$)),
+('other shop', 'returned: another shop can''t return our orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.order_return(pg_temp.last_order_id(), 'no_answer', true, null)$q$, 'denied',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.on_way()$q$)),
+('anon', 'returned: the public can''t return orders',
+  pg_temp.sec_check('anon', null, $q$select public.order_return(gen_random_uuid(), 'no_answer', true, null)$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS

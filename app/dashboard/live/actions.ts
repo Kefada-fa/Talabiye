@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getKitchenOrders, type KitchenOrder } from "@/lib/restaurant/kitchen";
 import { getLiveBoard, getLiveDetail, getLiveNeeds, NO_NEEDS, type LiveBoard, type LiveDetail, type LiveNeeds } from "@/lib/orders/live";
 import type { BulkAction, Move } from "@/lib/orders/stages";
+import { isReturnReason } from "@/lib/orders/returns";
 import { shopUrl } from "@/lib/storefront/shop-url";
 
 /*
@@ -219,6 +220,14 @@ export async function setTrackingAction(orderId: string, tracking: string): Prom
   const v = typeof tracking === "string" ? tracking.trim() : "";
   if (!UUID.test(orderId) || (v !== "" && !TRACKING.test(v))) return { ok: false, error: L.errors.tracking };
   return orderRpc("order_set_tracking", { p_order_id: orderId, p_tracking: v || null });
+}
+
+/** It came back (Step 11 B2): reason, put back in stock or not, optional note ("other" needs one). */
+export async function returnOrderAction(orderId: string, reason: string, restock: boolean, note: string): Promise<BoardResult> {
+  const n = typeof note === "string" ? note.trim() : "";
+  if (!UUID.test(orderId) || !isReturnReason(reason) || typeof restock !== "boolean" || n.length > 300) return { ok: false, error: L.returns.bad };
+  if (reason === "other" && !n) return { ok: false, error: L.returns.noteNeeded };
+  return orderRpc("order_return", { p_order_id: orderId, p_reason: reason, p_restock: restock, p_note: n || null });
 }
 
 /** Cash a delivery company handed back: these delivered orders are paid (one or many, optional note). */

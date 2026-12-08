@@ -7,6 +7,7 @@ import { fill, plural, t } from "@/lib/i18n";
 import type { LiveCard } from "@/lib/orders/live";
 import type { CashOrder, Partner } from "@/lib/orders/delivery";
 import type { HandoverResult } from "@/app/dashboard/live/actions";
+import { restockDefault, RETURN_REASONS, returnOutcome, type ReturnReason } from "@/lib/orders/returns";
 
 /* Step 11 B1 on the Live board: hand-over dialog, cash with companies, tracking. */
 const D = t.backoffice.live.delivery;
@@ -307,5 +308,95 @@ export function CashBox({ busy, onMarkPaid }: { busy: boolean; onMarkPaid: (note
       </label>
       <button type="button" disabled={busy} className={btnMain} onClick={() => void onMarkPaid(note)}>{D.markPaid}</button>
     </div>
+  );
+}
+
+const R = t.backoffice.live.returns;
+
+/**
+ * Panel: "Returned / failed…" → why, put back in stock (ticked, except
+ * damaged), a note, and what happens to the money — then Mark returned.
+ */
+export function ReturnForm({
+  o, busy, onSubmit,
+}: {
+  o: { status: string; total: number; deposit: { status: string; amount: number } };
+  busy: boolean;
+  onSubmit: (reason: ReturnReason, restock: boolean, note: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<ReturnReason | null>(null);
+  const [restock, setRestock] = useState(true);
+  const [touched, setTouched] = useState(false);
+  const [note, setNote] = useState("");
+  const group = useId();
+  if (!open) {
+    return <button type="button" onClick={() => setOpen(true)} className={`${btn} text-status-refused-fg`}>{R.open}</button>;
+  }
+  const out = reason ? returnOutcome(o, reason) : null;
+  const needNote = reason === "other" && !note.trim();
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-xl border border-bo-border p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (reason && !needNote) void onSubmit(reason, restock, note).then((ok) => ok && setOpen(false));
+      }}
+    >
+      <h3 className="font-bo-heading font-semibold">{R.title}</h3>
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1 text-sm font-semibold">{R.why}</legend>
+        {RETURN_REASONS.map((r) => (
+          <label key={r} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 ${reason === r ? "border-bo-ink bg-bo-page" : "border-bo-border"}`}>
+            <input
+              type="radio"
+              name={group}
+              checked={reason === r}
+              onChange={() => {
+                setReason(r);
+                if (!touched) setRestock(restockDefault(r));
+              }}
+              className="h-5 w-5 accent-bo-accent"
+            />
+            <span className="font-semibold">{R.reasons[r]}</span>
+          </label>
+        ))}
+        <p className="text-xs text-bo-muted">{R.refusalNote}</p>
+      </fieldset>
+      <label className="flex flex-col gap-1 text-sm font-semibold">
+        {R.note}
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={2} required={reason === "other"} className="rounded-xl border border-bo-border p-2 font-normal" />
+      </label>
+      <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+        <input type="checkbox" checked={restock} onChange={(e) => { setRestock(e.target.checked); setTouched(true); }} className="h-5 w-5 accent-bo-accent" />
+        {R.restock}
+      </label>
+      {reason === "damaged" && !restock && <p className="-mt-2 text-xs text-bo-muted">{R.restockDamaged}</p>}
+      {out && (
+        <ul className="flex flex-col gap-1 rounded-xl bg-bo-page p-2 text-sm">
+          {out.status === "paid" && out.refundOwed !== null && <li>{fill(R.willPaid, { amount: formatPrice(out.refundOwed) })}</li>}
+          {out.status === "refused" && <li>{R.willRefused}</li>}
+          {out.status === "cancelled" && <li>{R.willCancelled}</li>}
+          {out.depositKept !== null && <li>{fill(R.willDeposit, { amount: formatPrice(out.depositKept) })}</li>}
+        </ul>
+      )}
+      {needNote && <p className="text-sm text-bo-muted">{R.noteNeeded}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !reason || needNote} className={`${btnMain} bg-status-refused-fg`}>{R.go}</button>
+        <button type="button" onClick={() => setOpen(false)} className={btn}>{R.keep}</button>
+      </div>
+    </form>
+  );
+}
+
+/** "Returned · Refused at the door", "Refund owed $X", "Deposit kept $X" (cards, panel, invoice). */
+export function ReturnChips({ o }: { o: { returned: { reason: ReturnReason } | null; refundOwed: number | null; depositKept: number | null } }) {
+  if (!o.returned && o.refundOwed === null && o.depositKept === null) return null;
+  return (
+    <>
+      {o.returned && <span className="rounded-full bg-status-refused-bg px-2 py-0.5 text-xs font-bold text-status-refused-fg">{fill(R.chip, { reason: R.reasons[o.returned.reason] })}</span>}
+      {o.refundOwed !== null && <span className="rounded-full bg-bo-attention px-2 py-0.5 text-xs font-bold text-bo-ink">{fill(R.refundOwed, { amount: formatPrice(o.refundOwed) })}</span>}
+      {o.depositKept !== null && <span className="rounded-full bg-bo-page px-2 py-0.5 text-xs font-bold">{fill(R.depositKept, { amount: formatPrice(o.depositKept) })}</span>}
+    </>
   );
 }
