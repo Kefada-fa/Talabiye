@@ -12,6 +12,8 @@ import { DONE_STAGES, type Stage } from "./stages";
 
 export type MsgSetup = {
   shopName: string;
+  /** The shop's address ("https://glow-demo.talabiye.com"): tracking links = <base>/track/<token>. */
+  shopBase?: string;
   templates: Record<TemplateKey, string | null>;
   whish: { name: string; number: string; note: string | null } | null;
   deposit: { instructions: string | null };
@@ -28,6 +30,8 @@ export type MsgOrder = {
   total: number;
   whish: { status: string; dueAt: string | null } | null;
   deposit: { status: string; amount: number };
+  /** The order's private tracking token (Step 11 C2). */
+  trackToken?: string | null;
   /** Only in the panel (full order): lines + address. */
   lines?: MsgLine[];
   address?: string[];
@@ -65,6 +69,7 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     whish_name: setup.whish?.name ?? "",
     whish_number: setup.whish ? formatLebanesePhone(setup.whish.number) : "",
     pay_by: o.whish?.dueAt ? clock.format(Date.parse(o.whish.dueAt)) : "",
+    track_link: o.trackToken && setup.shopBase ? `${setup.shopBase}/track/${o.trackToken}` : "",
   };
   return orderMessage(key, o.lang, setup.templates[key], values, {
     extra: key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null,

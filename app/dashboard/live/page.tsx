@@ -5,6 +5,7 @@ import { getDashboardContext } from "@/lib/backoffice/context";
 import { getRestaurantSettings } from "@/lib/restaurant/data";
 import { getKitchenOrders } from "@/lib/restaurant/kitchen";
 import { getShopBySlug } from "@/lib/storefront/data";
+import { shopUrl } from "@/lib/storefront/shop-url";
 import { getTablePicker, getTableQrs, getTablesBoard } from "@/lib/backoffice/tables";
 import { getLiveBoard, getLiveNeeds, getLiveSetup } from "@/lib/orders/live";
 import { getDeliveryPartners } from "@/lib/orders/delivery";
@@ -88,7 +89,7 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
           printOnConfirm: settings.restaurantOn && settings.kitchenPrintOnConfirm,
           restaurant: settings.restaurantOn,
           defaultPrep: settings.prepMax ?? settings.prepMin ?? 20,
-          msg: { shopName: setup.shopName, templates: setup.templates, whish: setup.whish, deposit: { instructions: setup.deposit.instructions } },
+          msg: { shopName: setup.shopName, shopBase: shopUrl(ctx.current!.slug), templates: setup.templates, whish: setup.whish, deposit: { instructions: setup.deposit.instructions } },
           deposit: { type: setup.deposit.type, amount: setup.deposit.amount },
           partners,
         },

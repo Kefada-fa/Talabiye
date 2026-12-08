@@ -50,6 +50,8 @@ export type LiveCard = {
   depositKept: number | null;
   /** Step 11 B3: still to settle with the company (fee = delivery fee, or the return fee once returned). */
   balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null };
+  /** The customer's private tracking link token (Step 11 C2). */
+  trackToken: string | null;
 };
 
 /** balances = what delivery companies still owe (Delivery balances page). */
@@ -64,7 +66,7 @@ const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
   "area_name, governorate, city, customer_language, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
-  "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id";
+  "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token";
 
 const OPEN_STAGES = ["new", "confirmed", "preparing", "ready", "in_transit", "out_for_delivery"];
 
@@ -99,7 +101,7 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
   };
 }
 
-function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "balance"> {
+function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "balance" | "trackToken"> {
   const h = o.order_handovers as { id?: string; number?: number } | null;
   const company = (o.delivery_companies as { name?: string } | null)?.name ?? null;
   const driver = (o.delivery_drivers as { name?: string } | null)?.name ?? null;
@@ -120,6 +122,7 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
       })(),
       collectionId: (o.collection_id as string | null) ?? null,
     },
+    trackToken: (o.track_token as string | null) ?? null,
   };
 }
 
@@ -231,6 +234,8 @@ export type LiveDetail = ReceiptOrder & {
   depositKept: number | null;
   /** Step 11 B3: still to settle with the company (fee = delivery fee, or the return fee once returned). */
   balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null };
+  /** The customer's private tracking link token (Step 11 C2). */
+  trackToken: string | null;
 };
 
 /** One order for the side panel (RLS: only the member's shops). */
@@ -240,7 +245,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token")
       .eq("id", orderId)
       .maybeSingle(),
   ]);

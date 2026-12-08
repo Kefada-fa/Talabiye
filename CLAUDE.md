@@ -896,6 +896,18 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     review 30/10 min, review_send 10/h → error `rate_limited`.
   - `customer_addresses` (server only): a trigger keeps each delivery order's address (same
     city/area/street/building/floor/apartment = one row, max 5). Never pre-fill by phone.
+- **Tracking page (Step 11 C2):** `<shop>/track/<token>` (`app/[slug]/track/[token]`, noindex, no
+  referrer, shop theme). Data `getTrack(shopId, token)` (`lib/storefront/track-data.ts`, admin client +
+  IP, the token's order must belong to the route's shop). Steps per mode = `lib/orders/track.ts`
+  (unit-tested): company received → confirmed → packed → in transit → delivered (never the company
+  name / tracking number), own driver … out for delivery (driver card: first name, cash to have
+  ready or "Nothing to pay", Call), not decided yet "On its way", pickup … ready (address +
+  Directions) → picked up, dine-in … served; cancelled / refused / returned = a notice. Refreshes every
+  30 s while moving (`TrackRefresh`). Whish waiting = `WhishPay` with `uploadTrackProofAction` (the
+  link is the proof); both upload paths use `saveWhishProof` (`lib/checkout/proof-upload.ts`). Done:
+  Rate your order (review token) + Order again (`ReorderButton`: base items, the cart refreshes prices).
+  WhatsApp confirm / Whish / on-its-way messages end with "Follow your order: <link>" (EN/AR) unless
+  the shop's text places `{track_link}` itself (`MsgSetup.shopBase` + `MsgOrder.trackToken`).
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

@@ -5,7 +5,7 @@ import { fill, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { formatLebanesePhone } from "@/lib/phone";
 import { ImageError, prepareImage, PROOF_ACCEPT_ATTR } from "@/lib/settings/image";
-import type { ProofResult } from "@/app/[slug]/order/[orderNumber]/actions";
+import type { ProofResult } from "@/lib/checkout/proof-upload";
 
 const w = t.order.whish;
 const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });

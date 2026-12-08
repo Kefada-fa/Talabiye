@@ -24,14 +24,16 @@ export const AR_MESSAGES: Record<TemplateKey, string> = {
 };
 
 /** Small words and sentences inside the messages. */
-export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; asap: string; depositWhish: string | null }> = {
+export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; asap: string; depositWhish: string | null; track: string }> = {
   en: {
+    track: "Follow your order: {track_link}",
     paidSentence: "Already paid — nothing to pay on delivery.",
     pickup: "Pickup from the shop",
     asap: "as soon as possible",
     depositWhish: null, // English gets the shop's own "how to pay" text instead
   },
   ar: {
+    track: "تابع طلبك هنا: {track_link}",
     paidSentence: "طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام.",
     pickup: "استلام من المحل",
     asap: "في أقرب وقت",
@@ -40,6 +42,8 @@ export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; 
 };
 
 const ON_THE_WAY: TemplateKey[] = ["onway_own", "onway_company"];
+/** Messages that end with the tracking link (Step 11 C2) when the text doesn't place {track_link} itself. */
+export const WITH_TRACKING: TemplateKey[] = ["confirm", "whish", "onway_own", "onway_company"];
 
 /** The text to fill: Arabic orders get the Arabic text; English = the shop's own or the default. */
 export function messageText(key: TemplateKey, lang: MsgLang, saved: string | null | undefined): string {
@@ -99,6 +103,7 @@ export function orderMessage(
   if (opts.overdue && key === "whish") text = overdueInstead(text, lang);
   const line = MSG_WORDS[lang].depositWhish;
   if (key === "deposit" && opts.whishOn && line) text = `${text} ${line}`;
+  if (values.track_link && WITH_TRACKING.includes(key) && !text.includes("{track_link}")) text = `${text}\n\n${MSG_WORDS[lang].track}`;
   const out = renderTemplate(text, values);
   const extra = lang === "en" ? opts.extra?.trim() : null; // never English owner text inside an Arabic message
   return extra ? `${out}\n\n${extra}` : out;
