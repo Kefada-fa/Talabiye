@@ -70,6 +70,7 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     whish_number: setup.whish ? formatLebanesePhone(setup.whish.number) : "",
     pay_by: o.whish?.dueAt ? clock.format(Date.parse(o.whish.dueAt)) : "",
     track_link: o.trackToken && setup.shopBase ? `${setup.shopBase}/track/${o.trackToken}` : "",
+    my_link: o.trackToken && setup.shopBase ? `${setup.shopBase}/my/${o.trackToken}` : "",
   };
   return orderMessage(key, o.lang, setup.templates[key], values, {
     extra: key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null,

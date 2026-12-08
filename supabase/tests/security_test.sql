@@ -5552,6 +5552,29 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select w from unnest(pg_temp.unblocked_slugs(array['my', 'orders', 'track', 'reviews'])) as w$q$, 'empty'));
 
 -- =====================================================================
+-- G8. STEP 11 C3: My orders — prices + "Rate it"
+-- =====================================================================
+insert into sec_results (who, test, result) values
+('server', 'my orders: items keep the price they were bought at (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where (pg_temp.my() -> 'orders' -> 0 -> 'items' -> 0 ->> 'unit_price')::numeric > 0$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'my orders: a paid order of a shop with reviews gets a "Rate it" link (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where pg_temp.my() -> 'orders' -> 0 ->> 'review_token' ~ '^[0-9a-f]{48}$'$q$, 'rows',
+    p_setup => $q$update public.shops set reviews_on = true where id = pg_temp.demo_id(); select pg_temp.my_in();
+      select pg_temp.as_staff(); select public.confirm_order(pg_temp.last_order_id()); select public.mark_paid(pg_temp.last_order_id())$q$)),
+('server', 'my orders: no "Rate it" link before the order is paid',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where pg_temp.my() -> 'orders' -> 0 ->> 'review_token' is not null$q$, 'empty',
+    p_setup => $q$update public.shops set reviews_on = true where id = pg_temp.demo_id(); select pg_temp.my_in()$q$)),
+('server', 'my orders: no "Rate it" link when the shop has reviews off',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where pg_temp.my() -> 'orders' -> 0 ->> 'review_token' is not null$q$, 'empty',
+    p_setup => $q$update public.shops set reviews_on = false where id = pg_temp.demo_id(); select pg_temp.my_in();
+      select pg_temp.as_staff(); select public.confirm_order(pg_temp.last_order_id()); select public.mark_paid(pg_temp.last_order_id())$q$));
+
+-- =====================================================================
 -- RESULTS
 -- =====================================================================
 insert into sec_results (who, test, result)

@@ -908,6 +908,17 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   Rate your order (review token) + Order again (`ReorderButton`: base items, the cart refreshes prices).
   WhatsApp confirm / Whish / on-its-way messages end with "Follow your order: <link>" (EN/AR) unless
   the shop's text places `{track_link}` itself (`MsgSetup.shopBase` + `MsgOrder.trackToken`).
+- **My orders (Step 11 C3, migration 20261220100000):** private link `<shop>/my/<tracking token>`
+  (route handler `app/[slug]/my/[token]/route.ts`): `my_open` remembers this phone → httpOnly `sf_my`
+  cookie (random device id, this shop's path, 90 days; `lib/storefront/my-orders.ts`) → redirect to
+  `<shop>/my` (the token never stays in the address bar). ALWAYS link to `/my/<token>` with a plain
+  `<a>`, never a prefetched `<Link>` (opening it has an effect). Page `app/[slug]/my`: without a
+  remembered phone "Your orders, no password" + "Ask for my orders link" (wa.me to the shop); inside:
+  Hi <first name>, phone ending •••123, the order in progress (Track), past orders (date, Delivery /
+  Pickup / Table N, total, items, status, Track, Rate it = `review_token` from my_orders v2 when paid
+  and not rated, Reorder → "In cart ✓"), saved addresses (edit / remove: `app/[slug]/my/actions.ts`,
+  the customer only from the cookie's device), "Forget this phone". The confirm message also ends with
+  "All your orders: <link>" unless the text places `{my_link}`. Tracking page: "All my orders" button.
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

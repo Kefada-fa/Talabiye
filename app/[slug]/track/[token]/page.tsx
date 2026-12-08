@@ -192,6 +192,9 @@ async function Track({ params }: { params: Props["params"] }) {
 
       <YourOrder o={o} lbpRate={shop.lbpRate} />
 
+      {/* A plain <a>, never a prefetched <Link>: opening it remembers this phone (Step 11 C3). */}
+      <a href={shopHref(base, `/my/${token}`)} className={`${btn} border border-sf-border bg-sf-surface`}>{t.my.allOrders}</a>
+
       <Link href={shopHref(base)} className="text-center text-sm font-medium text-sf-accent-text underline underline-offset-4">{T.backToShop}</Link>
     </div>
   );

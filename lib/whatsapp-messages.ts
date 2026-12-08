@@ -24,9 +24,10 @@ export const AR_MESSAGES: Record<TemplateKey, string> = {
 };
 
 /** Small words and sentences inside the messages. */
-export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; asap: string; depositWhish: string | null; track: string }> = {
+export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; asap: string; depositWhish: string | null; track: string; my: string }> = {
   en: {
     track: "Follow your order: {track_link}",
+    my: "All your orders: {my_link}",
     paidSentence: "Already paid — nothing to pay on delivery.",
     pickup: "Pickup from the shop",
     asap: "as soon as possible",
@@ -34,6 +35,7 @@ export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; 
   },
   ar: {
     track: "تابع طلبك هنا: {track_link}",
+    my: "كل طلباتك: {my_link}",
     paidSentence: "طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام.",
     pickup: "استلام من المحل",
     asap: "في أقرب وقت",
@@ -104,6 +106,8 @@ export function orderMessage(
   const line = MSG_WORDS[lang].depositWhish;
   if (key === "deposit" && opts.whishOn && line) text = `${text} ${line}`;
   if (values.track_link && WITH_TRACKING.includes(key) && !text.includes("{track_link}")) text = `${text}\n\n${MSG_WORDS[lang].track}`;
+  // The confirmation also carries the My orders link (Step 11 C3), unless the text places {my_link} itself.
+  if (values.my_link && key === "confirm" && !text.includes("{my_link}")) text = `${text}\n${MSG_WORDS[lang].my}`;
   const out = renderTemplate(text, values);
   const extra = lang === "en" ? opts.extra?.trim() : null; // never English owner text inside an Arabic message
   return extra ? `${out}\n\n${extra}` : out;
