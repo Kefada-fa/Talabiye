@@ -31,8 +31,9 @@ export const metadata: Metadata = {
  * 90 days after opening the shop's private link. No password, no code.
  */
 export default function MyOrdersPage({ params, searchParams }: Props) {
+  // pb-28: the floating WhatsApp button never covers the last card.
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-6 pb-28">
       <Suspense fallback={<p className="py-10 text-center text-sf-muted">{t.common.loading}</p>}>
         <My params={params} searchParams={searchParams} />
       </Suspense>

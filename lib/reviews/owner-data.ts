@@ -9,6 +9,8 @@ export type BoReview = {
   stars: number;
   text: string | null;
   name: string | null;
+  /** The customer's real name — back office only (the shop shows `name` or Anonymous). */
+  customerName: string | null;
   photos: string[];
   status: ReviewStatus;
   reply: string | null;
@@ -25,7 +27,7 @@ export async function getOwnerReviews(shopId: string, status: ReviewStatus): Pro
   const [rows, counts] = await Promise.all([
     supabase
       .from("order_reviews")
-      .select("id, created_at, stars, text, name_shown, photos, status, reply, order_id, orders (display_number), order_review_items (product_id, thumb)")
+      .select("id, created_at, stars, text, name_shown, photos, status, reply, order_id, orders (display_number, customers (name)), order_review_items (product_id, thumb)")
       .eq("shop_id", shopId)
       .eq("status", status)
       .order("created_at", { ascending: status !== "pending" ? false : true })
@@ -38,7 +40,7 @@ export async function getOwnerReviews(shopId: string, status: ReviewStatus): Pro
   type Row = {
     id: string; created_at: string; stars: number; text: string | null; name_shown: string | null; photos: string[] | null;
     status: ReviewStatus; reply: string | null; order_id: string;
-    orders: { display_number: string } | { display_number: string }[] | null;
+    orders: { display_number: string; customers: { name: string | null } | { name: string | null }[] | null } | { display_number: string; customers: { name: string | null } | null }[] | null;
     order_review_items: { product_id: string; thumb: "up" | "down" }[] | null;
   };
   const list = (rows.data ?? []) as unknown as Row[];
@@ -66,6 +68,7 @@ export async function getOwnerReviews(shopId: string, status: ReviewStatus): Pro
         stars: r.stars,
         text: r.text,
         name: r.name_shown,
+        customerName: (Array.isArray(order?.customers) ? order?.customers[0]?.name : order?.customers?.name)?.trim() || null,
         photos: r.photos ?? [],
         status: r.status,
         reply: r.reply,

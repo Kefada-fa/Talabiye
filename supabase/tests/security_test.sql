@@ -4427,7 +4427,7 @@ insert into sec_results (who, test, result) values
                              'whish_received', 'whish_to_cash', 'request_deposit', 'deposit_paid', 'order_review_token',
                              'save_delivery_partners', 'orders_handover', 'order_set_tracking', 'order_return',
                              'order_set_company_fee', 'company_collect', 'company_collection_delete',
-                             'review_decide', 'review_reply')$q$, 'empty')),
+                             'review_decide', 'review_reply', 'review_remove_photos')$q$, 'empty')),
 ('config', 'anon can run NO private function',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 'empty')),
@@ -5634,9 +5634,9 @@ insert into sec_results (who, test, result) values
     $q$select public.review_reply(pg_temp.rv_id(), 'Thank you!'); select 1 from public.order_reviews_public where reply = 'Thank you!'$q$, 'rows',
     p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_owner();
       select public.review_decide(pg_temp.rv_id(), 'approved')$q$)),
-('owner', 'review: a reply with HTML is refused',
+('owner', 'review: a reply is plain text like the review — "<i>" is kept as typed (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$select public.review_reply(pg_temp.rv_id(), '<script>x</script>')$q$, 'error', 'HTML',
+    $q$select public.review_reply(pg_temp.rv_id(), 'Thanks <i>so</i> much'); select 1 from public.order_reviews where id = pg_temp.rv_id() and reply = 'Thanks <i>so</i> much'$q$, 'rows',
     p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_owner()$q$)),
 ('other shop', 'review: another shop''s owner can''t approve, hide or reply',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
@@ -5669,6 +5669,46 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('database', 'old per-item reviews are gone (one system)',
   pg_temp.sec_check(null, null, $q$select 1 where to_regclass('public.product_reviews') is not null$q$, 'empty'));
+
+-- =====================================================================
+-- G11. STEP 11 D fix round
+-- =====================================================================
+insert into sec_results (who, test, result) values
+('owner', 'review: a reply over 500 characters is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.review_reply(pg_temp.rv_id(), repeat('a', 501))$q$, 'error', 'too long',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_owner()$q$)),
+('anon', 'review: item stars count thumbs up AND down ("rated"), "liked" stays up only',
+  pg_temp.sec_check('anon', null,
+    $q$select 1 from public.order_reviews_public where shop_id = pg_temp.demo_id() and cardinality(rated) = 1 and cardinality(liked) = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready(); update public.shops set reviews_need_approval = false where id = pg_temp.demo_id();
+      select pg_temp.rv_send(2, '{}', jsonb_build_object(pg_temp.demo_item('Building Blocks Set')::text, 'down'))$q$)),
+('owner', 'review photos: the owner removes them (paths back, review emptied, history line) (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select set_config('test.removed', cardinality(public.review_remove_photos(pg_temp.rv_id()))::text, true);
+       select 1 where current_setting('test.removed') = '2'
+         and (select cardinality(photos) from public.order_reviews where id = pg_temp.rv_id()) = 0
+         and exists (select 1 from public.order_history where order_id = pg_temp.last_order_id() and text = 'Review photos removed (2)')$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready();
+      select pg_temp.rv_send(5, array(select pg_temp.demo_id() || '/' || gen_random_uuid() || '.webp' from generate_series(1, 2)));
+      select pg_temp.as_owner()$q$)),
+('staff', 'review photos: staff can''t remove them',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.review_remove_photos(pg_temp.rv_id())$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.rv_ready();
+      select pg_temp.rv_send(5, array[pg_temp.demo_id() || '/' || gen_random_uuid() || '.webp']); select pg_temp.as_staff()$q$)),
+('other shop', 'review photos: another shop''s owner can''t remove ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.review_remove_photos(pg_temp.rv_id())$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.rv_ready();
+      select pg_temp.rv_send(5, array[pg_temp.demo_id() || '/' || gen_random_uuid() || '.webp'])$q$)),
+('server', 'my orders: no "Rate it" once reviewed, even when the review is hidden',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where pg_temp.my() -> 'orders' -> 0 ->> 'review_token' is not null or (pg_temp.my() -> 'orders' -> 0 ->> 'rated')::boolean is not true$q$, 'empty',
+    p_setup => $q$select pg_temp.rv_ready(); select public.my_open(pg_temp.my_tok(), pg_temp.dev(), '1.1.1.1'); select pg_temp.rv_send();
+      update public.order_reviews set status = 'hidden' where id = pg_temp.rv_id()$q$)),
+('anon', 'review photos: the public can''t remove them',
+  pg_temp.sec_check('anon', null, $q$select public.review_remove_photos(gen_random_uuid())$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS

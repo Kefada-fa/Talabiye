@@ -3,10 +3,10 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { sendReviewAction } from "@/app/[slug]/review/[token]/actions";
-import { fill, t } from "@/lib/i18n";
+import { fill, plural, t } from "@/lib/i18n";
 import { photoUrl } from "@/lib/storefront/photos";
 import { ImageError, prepareImage, PROOF_ACCEPT_ATTR, type PreparedImage } from "@/lib/settings/image";
-import { REVIEW_MAX_PHOTOS, REVIEW_MAX_TEXT } from "@/lib/reviews/review";
+import { firstNameOf, REVIEW_MAX_PHOTOS, REVIEW_MAX_TEXT } from "@/lib/reviews/review";
 import type { ReviewItem, SentReview } from "@/lib/storefront/review-order";
 import { ReviewCard } from "@/components/storefront/review-card";
 
@@ -43,7 +43,7 @@ export function ReviewForm({ slug, token, items, nameShort, needApproval, shopNa
   }, [photos]);
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
-  if (sent) return <ThankYou review={sent} shopName={shopName} homeHref={homeHref} card={card} button={button} />;
+  if (sent) return <ThankYou review={sent} firstName={firstNameOf(nameShort)} shopName={shopName} homeHref={homeHref} card={card} button={button} />;
 
   async function addPhotos(list: FileList | null) {
     if (!list) return;
@@ -95,7 +95,7 @@ export function ReviewForm({ slug, token, items, nameShort, needApproval, shopNa
                 type="button"
                 role="radio"
                 aria-checked={stars === n}
-                aria-label={fill(F().starButton, { n, word: words[n - 1] })}
+                aria-label={plural(n, F().starButton, { word: words[n - 1] })}
                 onClick={() => setStars(n)}
                 className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2 ${stars === n ? "border-sf-accent bg-sf-bg" : "border-sf-border"}`}
               >
@@ -186,13 +186,13 @@ export function ReviewForm({ slug, token, items, nameShort, needApproval, shopNa
       {/* 4. Name */}
       {nameShort && (
         <fieldset className={`flex flex-col gap-2 p-4 ${card}`}>
-          <legend className="sr-only">{F().nameQ}</legend>
-          <p aria-hidden className="font-semibold">{F().nameQ}</p>
+          {/* "Show my name as" is said once (the legend); each radio is named by its own text. */}
+          <legend className="mb-1 font-semibold">{F().nameQ}</legend>
           <div className="flex flex-wrap gap-2">
-            {[{ on: true, label: nameShort }, { on: false, label: t.reviews.anonymous }].map((o) => (
-              <label key={String(o.on)} className={`${chip} cursor-pointer ${showName === o.on ? "border-sf-accent bg-sf-bg" : "border-sf-border"}`}>
-                <input type="radio" name="show-name" checked={showName === o.on} onChange={() => setShowName(o.on)} className="h-4 w-4 accent-[var(--sf-accent)]" />
-                <span className="[overflow-wrap:anywhere]">{o.label}</span>
+            {[{ on: true, label: nameShort, value: "name" }, { on: false, label: t.reviews.anonymous, value: "anonymous" }].map((o) => (
+              <label key={o.value} className={`${chip} cursor-pointer ${showName === o.on ? "border-sf-accent bg-sf-bg" : "border-sf-border"}`}>
+                <input type="radio" name="show-name" value={o.value} aria-label={o.label} checked={showName === o.on} onChange={() => setShowName(o.on)} className="h-4 w-4 accent-[var(--sf-accent)]" />
+                <span aria-hidden className="[overflow-wrap:anywhere]">{o.label}</span>
               </label>
             ))}
           </div>
@@ -212,13 +212,15 @@ export function ReviewForm({ slug, token, items, nameShort, needApproval, shopNa
 }
 
 /** "Thank you" + how the review looks (or will look once the shop approves it). */
-export function ThankYou({ review, shopName, homeHref, card, button }: { review: SentReview; shopName: string; homeHref: string; card: string; button: string }) {
-  const line = review.status === "approved" ? F().thanksLive : review.status === "hidden" ? F().thanksHidden : F().thanksPending;
+export function ThankYou({ review, firstName, shopName, homeHref, card, button }: {
+  review: SentReview; firstName: string | null; shopName: string; homeHref: string; card: string; button: string;
+}) {
+  const line = review.status === "approved" ? F().thanksLive : review.status === "hidden" ? fill(F().thanksHidden, { shop: shopName }) : F().thanksPending;
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
   return (
     <div className="flex flex-col gap-4">
-      <h2 ref={ref} tabIndex={-1} className="text-xl font-semibold outline-none">{F().thanks}</h2>
+      <h2 ref={ref} tabIndex={-1} className="text-xl font-semibold outline-none">{firstName ? fill(F().thanksName, { name: firstName }) : F().thanks}</h2>
       <p role="status">{line}</p>
       {review.status !== "hidden" && <ReviewCard review={review} shopName={shopName} card={card} />}
       <Link href={homeHref} className={`inline-flex min-h-12 items-center justify-center px-6 font-semibold ${button}`}>{F().back}</Link>

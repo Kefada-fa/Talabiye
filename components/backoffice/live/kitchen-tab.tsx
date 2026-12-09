@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { usePoll } from "@/lib/backoffice/use-poll";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { fill, t } from "@/lib/i18n";
 import type { KitchenOrder } from "@/lib/restaurant/kitchen";
 import { getKitchenAction, kitchenClearAction, kitchenReadyAction, type KitchenResult } from "@/app/dashboard/live/actions";
@@ -42,25 +43,17 @@ export function KitchenTab({ initial, soundOn, active = true }: { initial: Kitch
   }, [soundOn, sound]);
 
   // Refresh at once when this tab is shown (another tab may have moved orders), then every few seconds.
-  useEffect(() => {
-    if (!active) return;
-    const refresh = async () => {
-      setNow(Date.now());
-      try {
-        const r = await getKitchenAction();
-        setOffline(false);
-        take(r);
-      } catch {
-        setOffline(true);
-      }
-    };
-    const first = window.setTimeout(refresh, 0);
-    const id = window.setInterval(refresh, POLL_MS);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(id);
-    };
-  }, [take, active]);
+  // One timer, never two requests at once, paused while the browser tab is hidden (usePoll).
+  usePoll(async () => {
+    setNow(Date.now());
+    try {
+      const r = await getKitchenAction();
+      setOffline(false);
+      take(r);
+    } catch {
+      setOffline(true);
+    }
+  }, POLL_MS, active);
 
   const act = (fn: () => Promise<KitchenResult>) =>
     startTransition(async () => {

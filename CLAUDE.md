@@ -935,6 +935,14 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   Hide / Reply, staff read). "Ask for a review" (`order_review_token`) once delivered / picked up and
   not reviewed yet. The old per-item `product_reviews` / `submit_review` were converted and dropped
   (the older notes about them above are history).
+  **Fix round (migration 20261223100000):** a review in ANY state ends "Ask for a review" (Live,
+  `MsgOrder.reviewed`) and "Rate it" (My orders). Item stars + the item page list = reviews that rated
+  the item 👍 OR 👎 (`order_reviews_public.rated`); "👍 Liked: <item>" only for 👍. Average shown as
+  "4.3 ★★★★☆ (3 reviews)" (`AverageStars`). Owner replies are plain text like reviews (no HTML refusal,
+  always drawn as text, ≤ 500). Back office shows the real name ("Tony · shown as Anonymous").
+  `review_remove_photos` (OWNERS) empties the photos + history line; the app deletes the files with the
+  server key. The floating WhatsApp hides on the review page. Every Live poll uses `usePoll`
+  (`lib/backoffice/use-poll.ts`: one timer, skip while busy, paused while the tab is hidden).
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

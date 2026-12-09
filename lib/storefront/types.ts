@@ -178,6 +178,8 @@ export type StoreReview = {
   photos: string[];
   reply: string | null;
   liked: string[];
+  /** Items rated 👍 OR 👎: the item's stars and its page's list use these. */
+  rated: string[];
 };
 
 /** A governorate for the checkout dropdowns (fee = null → no delivery there). */

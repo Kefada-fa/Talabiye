@@ -34,6 +34,8 @@ export type MsgOrder = {
   trackToken?: string | null;
   /** The customer's own My orders link token (a tracking link never opens My orders). */
   myToken?: string | null;
+  /** A review already exists (to check, shown or hidden): never ask again. */
+  reviewed?: boolean;
   /** Only in the panel (full order): lines + address. */
   lines?: MsgLine[];
   address?: string[];
@@ -51,7 +53,7 @@ export function messagesFor(o: MsgOrder, hasWhish: boolean): TemplateKey[] {
   if (o.stage === "out_for_delivery") out.push("onway_own");
   if (o.stage === "in_transit") out.push("onway_company");
   // A review once delivered / picked up (Step 11 D: also a company delivery whose cash isn't collected yet).
-  if ((o.stage === "delivered" || o.stage === "picked_up") && o.status !== "cancelled" && o.status !== "refused") out.push("review");
+  if ((o.stage === "delivered" || o.stage === "picked_up") && o.status !== "cancelled" && o.status !== "refused" && !o.reviewed) out.push("review");
   return out;
 }
 

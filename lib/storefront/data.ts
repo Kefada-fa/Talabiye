@@ -459,7 +459,7 @@ export const getShopReviews = cache(async (shopId: string): Promise<StoreReview[
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("order_reviews_public")
-    .select("id, stars, name_shown, text, photos, reply, liked, created_at")
+    .select("id, stars, name_shown, text, photos, reply, liked, rated, created_at")
     .eq("shop_id", shopId)
     .order("created_at", { ascending: false })
     .limit(500);
@@ -477,6 +477,7 @@ export const getShopReviews = cache(async (shopId: string): Promise<StoreReview[
     photos: Array.isArray(r.photos) ? (r.photos as string[]) : [],
     reply: (r.reply as string | null) ?? null,
     liked: Array.isArray(r.liked) ? (r.liked as string[]) : [],
+    rated: Array.isArray(r.rated) ? (r.rated as string[]) : [],
   }));
 });
 

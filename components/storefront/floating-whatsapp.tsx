@@ -12,7 +12,8 @@ import { t } from "@/lib/i18n";
  */
 export function FloatingWhatsApp({ number }: { number: string }) {
   const path = usePathname();
-  if (/\/checkout\/?$/.test(path)) return null;
+  // Hidden on checkout and on the review page (it would cover the form and its counter).
+  if (/\/checkout\/?$/.test(path) || /\/review\/[^/]+\/?$/.test(path)) return null;
   return (
     <a
       href={waLink(number)}

@@ -9,8 +9,7 @@ import { SKINS } from "@/lib/storefront/skins";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { productText, shopText } from "@/lib/storefront/view";
 import { shopAverage } from "@/lib/reviews/review";
-import { Stars } from "@/components/storefront/kit";
-import { ReviewCard } from "@/components/storefront/review-card";
+import { AverageStars, ReviewCard } from "@/components/storefront/review-card";
 
 export async function generateMetadata({ params }: PageProps<"/[slug]/reviews">): Promise<Metadata> {
   const shop = await getShopBySlug((await params).slug);
@@ -39,7 +38,7 @@ async function Reviews({ params }: { params: PageProps<"/[slug]/reviews">["param
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-4 py-8">
       <div className="flex flex-col gap-2">
         <h1 className={`${skin.heading} text-4xl`}>{t.reviews.page.title}</h1>
-        {avg && <Stars avg={avg.avg} count={avg.count} size="md" />}
+        {avg && <AverageStars avg={avg.avg} count={avg.count} />}
         <p className="text-sf-muted">{t.reviews.page.intro}</p>
       </div>
       {reviews.length === 0 ? (

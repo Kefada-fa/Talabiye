@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reviewRefusal, shopAverage, shortName } from "../lib/reviews/review";
+import { firstNameOf, reviewRefusal, shopAverage, shortName } from "../lib/reviews/review";
 import { ratings } from "../lib/storefront/view";
 
 test("reviews: the name shown is First L. (same as the database)", () => {
@@ -21,12 +21,12 @@ test("reviews: database refusals → the right message", () => {
   assert.equal(reviewRefusal("some other error"), null);
 });
 
-test("reviews: an item's stars come only from reviews that LIKED it", () => {
+test("reviews: an item's stars count every review that rated it 👍 or 👎", () => {
   const r = ratings([
-    { rating: 5, liked: ["a", "b"] },
-    { rating: 4, liked: ["a"] },
-    { rating: 1, liked: [] }, // no thumbs up → counts for no item
-    { rating: 3, liked: ["a", "a"] }, // the same item twice counts once
+    { rating: 5, rated: ["a", "b"] }, // 👍 a, 👍 b
+    { rating: 2, rated: ["a"] }, // 👎 a still counts for a's stars
+    { rating: 1, rated: [] }, // no thumbs → counts for no item
+    { rating: 5, rated: ["a", "a"] }, // the same item twice counts once
   ]);
   assert.deepEqual(r.get("a"), { avg: 4, count: 3 });
   assert.deepEqual(r.get("b"), { avg: 5, count: 1 });
@@ -36,4 +36,10 @@ test("reviews: an item's stars come only from reviews that LIKED it", () => {
 test("reviews: the shop's average covers every approved review", () => {
   assert.equal(shopAverage([]), null);
   assert.deepEqual(shopAverage([{ rating: 5 }, { rating: 4 }, { rating: 4 }]), { avg: 4.3, count: 3 });
+});
+
+test("reviews: the thank-you greeting uses the first name only", () => {
+  assert.equal(firstNameOf("Rana K."), "Rana");
+  assert.equal(firstNameOf(null), null);
+  assert.equal(firstNameOf("  "), null);
 });

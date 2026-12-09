@@ -9,10 +9,10 @@ import { photoUrl, shopAssetUrl } from "@/lib/storefront/photos";
 import { getShopView } from "@/lib/storefront/shop-view";
 import { SKINS } from "@/lib/storefront/skins";
 import { productText, ratings, relatedProducts, shopText, txt, type Reader } from "@/lib/storefront/view";
-import { ReviewCard } from "@/components/storefront/review-card";
+import { AverageStars, ReviewCard } from "@/components/storefront/review-card";
 import type { StoreProduct } from "@/lib/storefront/types";
 import type { ThemeId } from "@/lib/storefront/themes";
-import { ProductCard, SectionTitle, Stars, TypesNote } from "@/components/storefront/kit";
+import { ProductCard, SectionTitle, TypesNote } from "@/components/storefront/kit";
 import { ProductView } from "@/components/storefront/product-view";
 import { SaleEndsNotice } from "@/components/storefront/sale-ends";
 import { shopHref, shopUrl } from "@/lib/storefront/shop-url";
@@ -95,7 +95,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
 
   const name = productText(product, "name", reader);
   const rating = ratings(reviews);
-  const mine = reviews.filter((r) => r.liked.includes(product.id));
+  const mine = reviews.filter((r) => r.rated.includes(product.id));
   const related = relatedProducts(product, visibleDishes(all, menu, now));
   const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, maxPieces: shop.maxPieces, lbpRate: shop.lbpRate, rating: rating.get(p.id), dish: cardDish(p, all, menu, now), offered: offeredTypes(shop, menu) });
   const skin = SKINS[theme];
@@ -143,11 +143,11 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
         <section id="reviews" className="flex scroll-mt-24 flex-col gap-5">
           <div className="flex flex-wrap items-end gap-3">
             <SectionTitle theme={theme} title={t.product.reviews} />
-            <Stars avg={rating.get(product.id)!.avg} count={mine.length} size="md" />
+            <AverageStars avg={rating.get(product.id)!.avg} count={mine.length} />
           </div>
           <ul className="grid gap-3 md:grid-cols-2">
             {mine.slice(0, 20).map((r) => (
-              <li key={r.id}><ReviewCard review={r} shopName={shopText(shop, "name", reader)} card={skin.card} /></li>
+              <li key={r.id}><ReviewCard review={r} shopName={shopText(shop, "name", reader)} card={skin.card} likedItem={r.liked.includes(product.id) ? name : null} /></li>
             ))}
           </ul>
           <Link href={shopHref(shop.base, "/reviews")} className="inline-flex min-h-11 items-center self-start font-semibold text-sf-accent-text underline">{t.reviews.seeAll}</Link>

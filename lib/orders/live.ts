@@ -54,6 +54,8 @@ export type LiveCard = {
   trackToken: string | null;
   /** The customer's own My orders link token (never the tracking one). */
   myToken: string | null;
+  /** The customer already reviewed this order (any state): no more "Ask for a review". */
+  reviewed: boolean;
 };
 
 /** balances = what delivery companies still owe (Delivery balances page). */
@@ -66,7 +68,7 @@ export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, w
 
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
-  "area_name, governorate, city, customer_language, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone, customer_my_links (token)), " +
+  "area_name, governorate, city, customer_language, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone, customer_my_links (token)), order_reviews (id), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
   "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token";
 
@@ -104,13 +106,16 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
 }
 
 /** The customer's own My orders link token (one-to-one embed: an object, or a one-item list). */
+/** A one-to-one embed (object or one-item list) is there. */
+const hasRow = (x: unknown): boolean => (Array.isArray(x) ? x.length > 0 : !!x);
+
 function myTokenOf(c: unknown): string | null {
   const l = (c as { customer_my_links?: { token?: string } | { token?: string }[] | null } | null)?.customer_my_links;
   const one = Array.isArray(l) ? l[0] : l;
   return typeof one?.token === "string" ? one.token : null;
 }
 
-function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "balance" | "trackToken" | "myToken"> {
+function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "balance" | "trackToken" | "myToken" | "reviewed"> {
   const h = o.order_handovers as { id?: string; number?: number } | null;
   const company = (o.delivery_companies as { name?: string } | null)?.name ?? null;
   const driver = (o.delivery_drivers as { name?: string } | null)?.name ?? null;
@@ -133,6 +138,7 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
     },
     trackToken: (o.track_token as string | null) ?? null,
     myToken: myTokenOf(o.customers),
+    reviewed: hasRow(o.order_reviews),
   };
 }
 
@@ -248,6 +254,8 @@ export type LiveDetail = ReceiptOrder & {
   trackToken: string | null;
   /** The customer's own My orders link token (never the tracking one). */
   myToken: string | null;
+  /** The customer already reviewed this order (any state): no more "Ask for a review". */
+  reviewed: boolean;
 };
 
 /** One order for the side panel (RLS: only the member's shops). */
@@ -257,7 +265,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token")
       .eq("id", orderId)
       .maybeSingle(),
   ]);

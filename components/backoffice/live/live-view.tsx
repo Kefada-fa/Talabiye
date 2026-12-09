@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { usePoll } from "@/lib/backoffice/use-poll";
+import { useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import type { LiveBoard, LiveNeeds } from "@/lib/orders/live";
 import type { KitchenOrder } from "@/lib/restaurant/kitchen";
@@ -40,22 +41,19 @@ function LiveInner({ tab: first, tabs, needs: firstNeeds, orders, kitchen, table
   const sound = useLiveSound();
 
   // "Needs you": refresh, and a different sound for each kind of news.
-  useEffect(() => {
-    const id = window.setInterval(async () => {
-      try {
-        const n = await getLiveNeedsAction();
-        const was = last.current;
-        if (n.orders > was.orders || n.whish > was.whish) sound.play("order");
-        else if (n.rounds > was.rounds) sound.play("round");
-        else if (n.bills + n.waiters > was.bills + was.waiters) sound.play("bill");
-        last.current = n;
-        setNeeds(n);
-      } catch {
-        // offline: the boards say so
-      }
-    }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [sound]);
+  usePoll(async () => {
+    try {
+      const n = await getLiveNeedsAction();
+      const was = last.current;
+      if (n.orders > was.orders || n.whish > was.whish) sound.play("order");
+      else if (n.rounds > was.rounds) sound.play("round");
+      else if (n.bills + n.waiters > was.bills + was.waiters) sound.play("bill");
+      last.current = n;
+      setNeeds(n);
+    } catch {
+      // offline: the boards say so
+    }
+  }, POLL_MS);
 
   const choose = (x: LiveTab) => {
     setTab(x);

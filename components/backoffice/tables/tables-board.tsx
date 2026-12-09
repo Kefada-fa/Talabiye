@@ -1,5 +1,6 @@
 "use client";
 
+import { usePoll } from "@/lib/backoffice/use-poll";
 import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -83,25 +84,17 @@ export function TablesBoardView({ initial, picker, qrs, active = true }: { initi
   }, []);
 
   // Refresh at once when this tab is shown (another tab may have moved orders), then every few seconds.
-  useEffect(() => {
-    if (!active) return;
-    const refresh = async () => {
-      setNow(Date.now());
-      try {
-        const r = await getTablesBoardAction();
-        setOffline(false);
-        take(r);
-      } catch {
-        setOffline(true);
-      }
-    };
-    const first = window.setTimeout(refresh, 0);
-    const id = window.setInterval(refresh, POLL_MS);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(id);
-    };
-  }, [take, active]);
+  // One timer, never two requests at once, paused while the browser tab is hidden (usePoll).
+  usePoll(async () => {
+    setNow(Date.now());
+    try {
+      const r = await getTablesBoardAction();
+      setOffline(false);
+      take(r);
+    } catch {
+      setOffline(true);
+    }
+  }, POLL_MS, active);
 
   /** Runs an action, shows its error, returns true when it worked. */
   const act = (fn: () => Promise<BoardResult>, after?: () => void) =>

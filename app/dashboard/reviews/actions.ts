@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { REVIEW_MAX_REPLY } from "@/lib/reviews/review";
-import { hasHtmlTag } from "@/lib/storefront/safety";
 
 export type ReviewActionResult = { ok: true } | { ok: false; error: string };
 
@@ -42,13 +42,35 @@ export async function decideReviewAction(reviewId: string, status: "approved" | 
 export async function replyReviewAction(reviewId: string, text: string): Promise<ReviewActionResult> {
   const reply = String(text ?? "").trim();
   if (reply.length > REVIEW_MAX_REPLY) return { ok: false, error: t.backoffice.reviews.replyHint };
-  if (hasHtmlTag(reply)) return { ok: false, error: R().noHtml };
   const own = await ownerReview(reviewId);
   if (!own.ok || !own.supabase) return own.ok ? { ok: false, error: R().failed } : own;
   const { error } = await own.supabase.rpc("review_reply", { p_review_id: reviewId, p_text: reply || null });
   if (error) {
     console.error("[reviews] reply:", error.message);
     return { ok: false, error: R().failed };
+  }
+  revalidatePath("/dashboard/reviews");
+  return { ok: true };
+}
+
+/**
+ * Remove a review's photos (owners): review_remove_photos empties the review,
+ * writes a history line and gives back the file paths, which are then deleted
+ * from the "review-photos" bucket with the server key (nobody else can delete there).
+ */
+export async function removeReviewPhotosAction(reviewId: string): Promise<ReviewActionResult> {
+  const own = await ownerReview(reviewId);
+  if (!own.ok || !own.supabase) return own.ok ? { ok: false, error: R().failed } : own;
+  const { data, error } = await own.supabase.rpc("review_remove_photos", { p_review_id: reviewId });
+  if (error) {
+    console.error("[reviews] remove photos:", error.message);
+    return { ok: false, error: R().failed };
+  }
+  const paths = ((data ?? []) as string[]).filter((p) => typeof p === "string" && p);
+  if (paths.length) {
+    const admin = createAdminClient();
+    const removed = admin ? await admin.storage.from("review-photos").remove(paths) : null;
+    if (!removed || removed.error) console.error("[reviews] photo files not deleted:", removed?.error?.message ?? "no server key");
   }
   revalidatePath("/dashboard/reviews");
   return { ok: true };

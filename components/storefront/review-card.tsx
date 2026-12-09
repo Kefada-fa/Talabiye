@@ -1,4 +1,4 @@
-import { fill, t } from "@/lib/i18n";
+import { fill, plural, t } from "@/lib/i18n";
 import { reviewPhotoUrl } from "@/lib/storefront/photos";
 
 /** What a review card shows (the public view's fields; the thank-you preview passes the same). */
@@ -18,7 +18,11 @@ const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", y
  * photos, the shop's reply. Used by item pages, the shop's Reviews page and the
  * review page's thank-you preview. Customer text is always drawn as text.
  */
-export function ReviewCard({ review: r, shopName, card }: { review: ReviewCardData; shopName: string; card: string }) {
+export function ReviewCard({ review: r, shopName, card, likedItem = null }: {
+  review: ReviewCardData; shopName: string; card: string;
+  /** Item pages: the item's name when this review gave it a 👍 (a 👎 shows nothing about likes). */
+  likedItem?: string | null;
+}) {
   const R = t.reviews;
   return (
     <article className={`flex h-full flex-col gap-3 p-4 ${card}`}>
@@ -34,6 +38,7 @@ export function ReviewCard({ review: r, shopName, card }: { review: ReviewCardDa
         <span className="text-sf-muted">{day.format(new Date(r.createdAt))}</span>
       </p>
       {r.text && <p className="whitespace-pre-line leading-relaxed [overflow-wrap:anywhere]">{r.text}</p>}
+      {likedItem && <p className="text-sm font-semibold [overflow-wrap:anywhere]">{fill(R.likedItem, { item: likedItem })}</p>}
       {r.photos.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {r.photos.map((p, i) => (
@@ -53,5 +58,22 @@ export function ReviewCard({ review: r, shopName, card }: { review: ReviewCardDa
         </div>
       )}
     </article>
+  );
+}
+
+/** "4.3 ★★★★☆ (3 reviews)": the number, the stars and the count, all visible (shop Reviews page, item pages). */
+export function AverageStars({ avg, count }: { avg: number; count: number }) {
+  const R = t.reviews;
+  const full = Math.round(avg);
+  return (
+    <p className="flex flex-wrap items-center gap-2">
+      <span className="sr-only">{fill(R.averageLabel, { avg: avg.toFixed(1), count: plural(count, R.countPlain) })}</span>
+      <span aria-hidden className="text-xl font-semibold tabular-nums">{avg.toFixed(1)}</span>
+      <span aria-hidden className="text-lg tracking-tight text-sf-accent-text">
+        {"★".repeat(full)}
+        <span className="text-sf-border">{"★".repeat(5 - full)}</span>
+      </span>
+      <span aria-hidden className="text-sf-muted">{plural(count, R.count)}</span>
+    </p>
   );
 }

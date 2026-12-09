@@ -40,8 +40,9 @@ export const metadata: Metadata = {
  * the key. Shop theme (the [slug] layout), never cached for others.
  */
 export default function TrackPage({ params }: Props) {
+  // pb-28: the floating WhatsApp button never covers the totals.
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-6 pb-28">
       <Suspense fallback={<p className="py-10 text-center text-sf-muted">{t.common.loading}</p>}>
         <Track params={params} />
       </Suspense>

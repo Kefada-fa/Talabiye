@@ -1,5 +1,6 @@
 "use client";
 
+import { usePoll } from "@/lib/backoffice/use-poll";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { formatPrice } from "@/lib/format";
@@ -48,7 +49,7 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
 
 const cardMsg = (o: LiveCard): MsgOrder => ({
   number: o.number, name: o.name, phone: o.phone, lang: o.lang, stage: o.stage, status: o.status, method: o.method,
-  total: o.total, whish: o.whish, deposit: o.deposit, trackToken: o.trackToken, myToken: o.myToken,
+  total: o.total, whish: o.whish, deposit: o.deposit, trackToken: o.trackToken, myToken: o.myToken, reviewed: o.reviewed,
 });
 
 function ago(from: string, now: number): string {
@@ -122,25 +123,17 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
   }, [setup.by]);
 
   // Refresh at once when this tab is shown (another tab may have moved orders), then every few seconds.
-  useEffect(() => {
-    if (!active) return;
-    const refresh = async () => {
-      setNow(Date.now());
-      try {
-        const r = await getLiveBoardAction();
-        setOffline(false);
-        take(r);
-      } catch {
-        setOffline(true);
-      }
-    };
-    const first = window.setTimeout(refresh, 0);
-    const id = window.setInterval(refresh, POLL_MS);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(id);
-    };
-  }, [take, active]);
+  // One timer, never two requests at once, paused while the browser tab is hidden (usePoll).
+  usePoll(async () => {
+    setNow(Date.now());
+    try {
+      const r = await getLiveBoardAction();
+      setOffline(false);
+      take(r);
+    } catch {
+      setOffline(true);
+    }
+  }, POLL_MS, active);
 
   /** Runs an action; opens kitchen tickets for confirmed restaurant orders when the setting asks for it. */
   const run = (fn: () => Promise<BoardResult>, printIds: string[] = []) =>
@@ -728,7 +721,7 @@ function WaBox({ d, setup }: { d: LiveDetail; setup: BoardSetup }) {
   const [note, setNote] = useState<string | null>(null);
   const o: MsgOrder = {
     number: d.number, name: d.customer, phone: d.phone, lang: d.lang, stage: d.stage, status: d.statusValue, method: d.method,
-    total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken, myToken: d.myToken,
+    total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken, myToken: d.myToken, reviewed: d.reviewed,
     lines: d.priced.map((l) => ({ quantity: l.quantity, name: l.name, option: l.option, total: l.total })),
     address: d.fullAddress,
   };

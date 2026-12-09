@@ -131,6 +131,9 @@ test("which messages fit the order now", () => {
   assert.deepEqual(messagesFor({ ...base, stage: "delivered", status: "pending" }, true), ["review"]);
   assert.deepEqual(messagesFor({ ...base, stage: "picked_up", status: "paid" }, true), ["review"]);
   assert.deepEqual(messagesFor({ ...base, stage: "returned", status: "refused" }, true), []);
+  // once the customer reviewed (to check, shown or hidden): no more "Ask for a review"
+  assert.deepEqual(messagesFor({ ...base, stage: "delivered", status: "paid", reviewed: true }, true), []);
+  assert.deepEqual(messagesFor({ ...base, stage: "picked_up", status: "paid", reviewed: true }, true), []);
 });
 
 test("WhatsApp links: to the customer's number, Arabic encoded; none without a phone", () => {

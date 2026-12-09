@@ -27,6 +27,12 @@ export function shortName(name: string | null | undefined): string | null {
   return out.slice(0, 40);
 }
 
+/** "Rana K." → "Rana" (the thank-you greeting). */
+export function firstNameOf(short: string | null | undefined): string | null {
+  const first = (short ?? "").trim().split(/\s+/)[0];
+  return first || null;
+}
+
 /** The shop's average: one number for all approved reviews (null = none yet). */
 export function shopAverage(reviews: { rating: number }[]): { avg: number; count: number } | null {
   if (reviews.length === 0) return null;

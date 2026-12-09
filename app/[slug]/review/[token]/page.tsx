@@ -8,6 +8,7 @@ import { SKINS } from "@/lib/storefront/skins";
 import { shopText } from "@/lib/storefront/view";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { ReviewForm, ThankYou } from "@/components/storefront/review-form";
+import { firstNameOf } from "@/lib/reviews/review";
 
 // A private link: never in search engines, never passed on to other sites.
 export const metadata: Metadata = { title: t.reviews.form.title, robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -45,7 +46,7 @@ async function Review({ params }: { params: Promise<{ slug: string; token: strin
       ) : !valid ? (
         <p role="status" className="sf-notice">{F.invalid}</p>
       ) : order.review ? (
-        <ThankYou review={order.review} shopName={shopName} homeHref={homeHref} card={skin.card} button={skin.button} />
+        <ThankYou review={order.review} firstName={firstNameOf(order.nameShort)} shopName={shopName} homeHref={homeHref} card={skin.card} button={skin.button} />
       ) : (
         <>
           <p>{fill(F.intro, { shop: shopName })}</p>
