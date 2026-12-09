@@ -8,7 +8,8 @@ import { guideFor, guideOption } from "@/lib/storefront/size-guide";
 import { photoUrl, shopAssetUrl } from "@/lib/storefront/photos";
 import { getShopView } from "@/lib/storefront/shop-view";
 import { SKINS } from "@/lib/storefront/skins";
-import { productText, ratings, relatedProducts, txt, type Reader } from "@/lib/storefront/view";
+import { productText, ratings, relatedProducts, shopText, txt, type Reader } from "@/lib/storefront/view";
+import { ReviewCard } from "@/components/storefront/review-card";
 import type { StoreProduct } from "@/lib/storefront/types";
 import type { ThemeId } from "@/lib/storefront/themes";
 import { ProductCard, SectionTitle, Stars, TypesNote } from "@/components/storefront/kit";
@@ -94,7 +95,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
 
   const name = productText(product, "name", reader);
   const rating = ratings(reviews);
-  const mine = reviews.filter((r) => r.productId === product.id);
+  const mine = reviews.filter((r) => r.liked.includes(product.id));
   const related = relatedProducts(product, visibleDishes(all, menu, now));
   const card = (p: StoreProduct) => ({ slug: shop.slug, base: shop.base, theme, reader, lowStockAt: shop.lowStockAt, maxPieces: shop.maxPieces, lbpRate: shop.lbpRate, rating: rating.get(p.id), dish: cardDish(p, all, menu, now), offered: offeredTypes(shop, menu) });
   const skin = SKINS[theme];
@@ -146,13 +147,10 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
           </div>
           <ul className="grid gap-3 md:grid-cols-2">
             {mine.slice(0, 20).map((r) => (
-              <li key={r.id} className={`flex flex-col gap-2 p-4 ${skin.card}`}>
-                <Stars avg={r.rating} count={1} />
-                {r.text && <p className="leading-relaxed">{r.text}</p>}
-                <p className="text-sm text-sf-muted">{fill(t.shop.reviewBy, { name: r.name })}</p>
-              </li>
+              <li key={r.id}><ReviewCard review={r} shopName={shopText(shop, "name", reader)} card={skin.card} /></li>
             ))}
           </ul>
+          <Link href={shopHref(shop.base, "/reviews")} className="inline-flex min-h-11 items-center self-start font-semibold text-sf-accent-text underline">{t.reviews.seeAll}</Link>
         </section>
       )}
     </div>

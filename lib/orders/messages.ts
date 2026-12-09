@@ -50,7 +50,8 @@ export function messagesFor(o: MsgOrder, hasWhish: boolean): TemplateKey[] {
   if (open && hasWhish && o.whish && (o.whish.status === "waiting" || o.whish.status === "proof")) out.push("whish");
   if (o.stage === "out_for_delivery") out.push("onway_own");
   if (o.stage === "in_transit") out.push("onway_company");
-  if (o.status === "paid" && o.stage && o.stage !== "returned" && DONE_STAGES.includes(o.stage)) out.push("review");
+  // A review once delivered / picked up (Step 11 D: also a company delivery whose cash isn't collected yet).
+  if ((o.stage === "delivered" || o.stage === "picked_up") && o.status !== "cancelled" && o.status !== "refused") out.push("review");
   return out;
 }
 

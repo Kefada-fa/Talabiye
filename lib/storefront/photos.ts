@@ -20,6 +20,13 @@ export function photoUrl(storagePath: string): string {
  */
 export const SHOP_ASSETS_BUCKET = "shop-assets";
 
+/** A review photo (public bucket "review-photos"; only approved reviews list their files). */
+export function reviewPhotoUrl(path: string): string {
+  const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+  const clean = path.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
+  return `${base}/storage/v1/object/public/review-photos/${clean}`;
+}
+
 export function shopAssetUrl(path: string | null | undefined): string | null {
   if (!path) return null;
   const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");

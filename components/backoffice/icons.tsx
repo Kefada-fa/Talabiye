@@ -24,6 +24,9 @@ export const UsersIcon = (p: IconProps) => (
 export const ChartIcon = (p: IconProps) => (
   <Svg {...p}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></Svg>
 );
+export const StarIcon = (p: IconProps) => (
+  <Svg {...p}><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" /></Svg>
+);
 export const PulseIcon = (p: IconProps) => (
   <Svg {...p}><path d="M3 12h4l2-6 4 12 2-6h6" /></Svg>
 );

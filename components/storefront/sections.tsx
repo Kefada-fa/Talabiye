@@ -445,14 +445,15 @@ function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: Page
   const skin = SKINS[ctx.theme];
   const r = ctx.reviews.find((x) => x.id === s.content.review_id);
   if (!r) return null;
-  const p = ctx.products.find((x) => x.id === r.productId);
+  const p = ctx.products.find((x) => r.liked.includes(x.id));
   return (
     <Wrap>
       <figure className={`mx-auto flex max-w-2xl flex-col items-center gap-4 p-8 text-center ${skin.card}`}>
         <Stars avg={r.rating} count={1} size="md" />
         {r.text && <blockquote className={`${skin.heading} text-xl leading-snug md:text-2xl`}>“{r.text}”</blockquote>}
         <figcaption className="text-sm text-sf-muted">
-          {fill(t.shop.reviewBy, { name: r.name })}
+          {fill(t.shop.reviewBy, { name: r.name ?? t.reviews.anonymous })}
+          {" · "}<span className="font-semibold">{t.reviews.verified}</span>
           {p && (
             <>
               {" · "}

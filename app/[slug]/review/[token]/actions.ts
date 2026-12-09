@@ -1,38 +1,98 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { t } from "@/lib/i18n";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getReviewOrder, REVIEW_TOKEN } from "@/lib/storefront/review-order";
+import { getReviewOrder, REVIEW_TOKEN, reviewHit, type SentReview } from "@/lib/storefront/review-order";
+import { PROOF_MAX_BYTES, proofKind } from "@/lib/checkout/proof-file";
+import { REVIEW_MAX_PHOTOS, REVIEW_MAX_TEXT, reviewRefusal } from "@/lib/reviews/review";
 
-export type ReviewResult = { ok: true; status: "approved" | "pending" } | { ok: false; error: string };
+export type SendReviewResult = { ok: true; review: SentReview } | { ok: false; error: string };
 
-const r = () => t.shop.review;
+const BUCKET = "review-photos";
+const F = () => t.reviews.form;
 
 /**
- * Saves ONE review from the review page. The token decides everything:
- * which order, that it's paid, that the item was in it (the database's
- * server-only submit_review checks it all again, and allows one review per
- * item per order). Customer text is saved exactly as typed.
+ * Sends THE review of an order from the review page. The secret token decides
+ * which order; the database (server-only review_send) checks everything again:
+ * delivered / picked up, one per order, thumbs only for items of the order,
+ * photos only in the shop's own folder. Photos: the real bytes must be WebP or
+ * JPEG, max 300 KB each, uploaded with the server key; a refused review deletes
+ * them again. Limit: 10 sends an hour per IP.
  */
-export async function submitReviewAction(slug: string, token: string, productId: string, rating: number, name: string, text: string): Promise<ReviewResult> {
-  if (typeof token !== "string" || !REVIEW_TOKEN.test(token)) return { ok: false, error: r().invalid };
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { ok: false, error: r().chooseRating };
+export async function sendReviewAction(slug: string, token: string, formData: FormData): Promise<SendReviewResult> {
+  if (typeof token !== "string" || !REVIEW_TOKEN.test(token)) return { ok: false, error: F().invalid };
+  const stars = Number(formData.get("stars"));
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) return { ok: false, error: F().chooseStars };
+  const text = String(formData.get("text") ?? "").trim();
+  if (text.length > REVIEW_MAX_TEXT) return { ok: false, error: F().tooLong };
+  const files = formData.getAll("photo").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length > REVIEW_MAX_PHOTOS || files.some((f) => f.size > PROOF_MAX_BYTES)) return { ok: false, error: F().photoBad };
+
+  if (!(await reviewHit("review_send"))) return { ok: false, error: F().slow };
   const order = await getReviewOrder(token);
-  if (!order || order.shopSlug !== slug || !order.items.some((i) => i.productId === productId)) return { ok: false, error: r().invalid };
+  if (!order || order.shopSlug !== slug) return { ok: false, error: F().invalid };
+  if (order.review) return { ok: false, error: F().done };
+
+  // Thumbs: only items of this order, "up" / "down".
+  const thumbs: Record<string, "up" | "down"> = {};
+  try {
+    const raw = JSON.parse(String(formData.get("thumbs") ?? "{}")) as Record<string, unknown>;
+    for (const i of order.items) if (raw[i.productId] === "up" || raw[i.productId] === "down") thumbs[i.productId] = raw[i.productId] as "up" | "down";
+  } catch {
+    // no thumbs
+  }
 
   const admin = createAdminClient();
-  if (!admin) return { ok: false, error: r().failed };
-  const { data, error } = await admin.rpc("submit_review", {
+  if (!admin) return { ok: false, error: F().failed };
+
+  const paths: string[] = [];
+  const cleanup = async () => {
+    if (paths.length) await admin.storage.from(BUCKET).remove(paths);
+  };
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ext = proofKind(bytes);
+    if (!ext) {
+      await cleanup();
+      return { ok: false, error: F().photoBad };
+    }
+    const path = `${order.shopId}/${randomUUID()}.${ext}`;
+    const up = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: ext === "webp" ? "image/webp" : "image/jpeg", upsert: false });
+    if (up.error) {
+      console.error("[review] photo upload failed:", up.error.message);
+      await cleanup();
+      return { ok: false, error: F().failed };
+    }
+    paths.push(path);
+  }
+
+  const showName = formData.get("show_name") === "1";
+  const { data, error } = await admin.rpc("review_send", {
     p_token: token,
-    p_product_id: productId,
-    p_rating: rating,
-    p_reviewer_name: String(name ?? "").slice(0, 60),
-    p_text: String(text ?? "").slice(0, 1000) || null,
+    p_stars: stars,
+    p_text: text || null,
+    p_show_name: showName,
+    p_thumbs: thumbs,
+    p_photos: paths,
   });
   if (error) {
-    // Our own messages are friendly ("Please enter your name…", "You already reviewed…").
-    const own = /enter your name|too long|already reviewed|rating from 1 to 5|not part of your order/i.test(error.message);
-    return { ok: false, error: own ? error.message : r().failed };
+    await cleanup();
+    const code = reviewRefusal(error.message);
+    if (!code) console.error("[review] review_send:", error.message);
+    return { ok: false, error: code ? F()[code] : F().failed };
   }
-  return { ok: true, status: (data as { status: string })?.status === "pending" ? "pending" : "approved" };
+  const status = (data as { status?: string } | null)?.status === "approved" ? "approved" : "pending";
+  return {
+    ok: true,
+    review: {
+      rating: stars,
+      text: text || null,
+      name: showName ? order.nameShort : null,
+      photos: paths,
+      reply: null,
+      createdAt: new Date().toISOString(),
+      status,
+    },
+  };
 }

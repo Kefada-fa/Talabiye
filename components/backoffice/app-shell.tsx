@@ -11,7 +11,7 @@ import { SETTINGS_BASE } from "@/lib/settings/sections";
 import { SettingsMenu } from "./settings/settings-menu";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
-  InvoiceIcon, LiveIcon, LogoutIcon, MenuIcon, PlusIcon, PulseIcon, UsersIcon,
+  InvoiceIcon, LiveIcon, LogoutIcon, MenuIcon, PlusIcon, PulseIcon, StarIcon, UsersIcon,
 } from "./icons";
 
 type ShopInfo = { id: string; name: string; slug: string; logoUrl: string | null };
@@ -25,13 +25,14 @@ const NAV = [
   { href: "/dashboard/invoices", label: nav.invoices, Icon: InvoiceIcon },
   { href: "/dashboard/inventory", label: nav.inventory, Icon: BoxIcon },
   { href: "/dashboard/customers", label: nav.customers, Icon: UsersIcon },
+  { href: "/dashboard/reviews", label: nav.reviews, Icon: StarIcon },
   { href: "/dashboard/reports", label: nav.reports, Icon: ChartIcon },
   { href: "/dashboard/traffic", label: nav.traffic, Icon: PulseIcon },
   { href: "/dashboard/settings", label: nav.settings, Icon: GearIcon },
 ] as const;
 
 const PHONE_TABS = NAV.slice(0, 4); // Home, Live, Invoices, Inventory (+ More)
-const MORE_ITEMS = NAV.slice(4); // Customers, Reports, Traffic, Settings
+const MORE_ITEMS = NAV.slice(4); // Customers, Reviews, Reports, Traffic, Settings
 /** Restaurant mode (10b): the Menu page, after Inventory (phone: in More). */
 const MENU_ITEM = { href: "/dashboard/menu", label: nav.menuPage, Icon: MenuIcon };
 type NavItem = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode; exact?: boolean; badge?: boolean };

@@ -164,14 +164,20 @@ export type StoreVideo = {
   position: number; // place in the gallery (0 = first)
 };
 
-/** An approved review, as the public may see it (never the order). */
+/**
+ * An approved review of ONE delivered / picked-up order, as the public may see
+ * it (order_reviews_public — never the order or the customer). `name` null =
+ * Anonymous; `liked` = the items the customer gave a thumbs up.
+ */
 export type StoreReview = {
   id: string;
-  productId: string;
   rating: number;
-  name: string;
+  name: string | null;
   text: string | null;
   createdAt: string;
+  photos: string[];
+  reply: string | null;
+  liked: string[];
 };
 
 /** A governorate for the checkout dropdowns (fee = null → no delivery there). */

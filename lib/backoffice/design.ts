@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { t } from "@/lib/i18n";
 import { photoUrl } from "@/lib/storefront/photos";
 import { isNewMode, type NewMode } from "@/lib/storefront/new-badge";
 
@@ -39,8 +40,8 @@ export async function getDesignData(shopId: string): Promise<DesignData> {
       .order("created_at", { ascending: false })
       .limit(500),
     supabase
-      .from("product_reviews")
-      .select("id, rating, reviewer_name, text, product_id, created_at")
+      .from("order_reviews")
+      .select("id, stars, name_shown, text, created_at, order_review_items (product_id, thumb)")
       .eq("shop_id", shopId)
       .eq("status", "approved")
       .order("created_at", { ascending: false })
@@ -81,7 +82,7 @@ export async function getDesignData(shopId: string): Promise<DesignData> {
   });
   const names = new Map(list.map((p) => [p.id, p.name]));
 
-  type ReviewRow = { id: string; rating: number; reviewer_name: string; text: string | null; product_id: string };
+  type ReviewRow = { id: string; stars: number; name_shown: string | null; text: string | null; order_review_items: { product_id: string; thumb: string }[] | null };
   type OptionRow = { product_option_types: { name: string } | { name: string }[] };
   const optionNames = new Set<string>();
   for (const o of (options.data ?? []) as unknown as OptionRow[]) {
@@ -93,10 +94,10 @@ export async function getDesignData(shopId: string): Promise<DesignData> {
     products: list,
     reviews: ((reviews.data ?? []) as ReviewRow[]).map((r) => ({
       id: r.id,
-      rating: r.rating,
-      name: r.reviewer_name,
+      rating: r.stars,
+      name: r.name_shown ?? t.reviews.anonymous,
       text: r.text,
-      product: names.get(r.product_id) ?? "",
+      product: names.get((r.order_review_items ?? []).find((i) => i.thumb === "up")?.product_id ?? "") ?? "",
     })),
     swatchOptions: [...optionNames].sort((a, b) => a.localeCompare(b)),
   };

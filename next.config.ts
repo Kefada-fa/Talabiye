@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
       ? [new URL(`${process.env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/public/**`)]
       : [],
   },
+  // A review can carry 3 photos of max 300 KB each (+ the form): 1 MB is too tight.
+  experimental: {
+    serverActions: { bodySizeLimit: "1200kb" },
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

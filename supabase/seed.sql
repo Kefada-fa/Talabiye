@@ -7,6 +7,7 @@
 --        glow-demo    Glow     beauty: shades with colour dots, perfume
 --        pulse-demo   Pulse    electronics: flash deal, specs
 --        menu-demo    Menu     restaurant: add-ons, meal deal, time slots, dine-in
+--        (Step 11 D: glow-demo + menu-demo each have 2 approved reviews + 1 delivered order to review)
 --        bloom-demo   Bloom    gifts: gift wrap, occasions
 --      Each one has filled page sections. Photos: run `npm run demo:photos`
 --      afterwards (drawn placeholder photos for items + sections).
@@ -518,6 +519,34 @@ begin
     jsonb_build_object('area_id', (select id from public.shop_delivery_areas where shop_id = v_shop and visible order by position limit 1)));
   update public.orders set status = 'pending', prep_minutes = 20, ready_at = now() + interval '15 minutes' where id = (r ->> 'order_id')::uuid;
 
+  -- Step 11 D: three delivered orders (own driver = paid): two with an approved review
+  -- (one with the owner's reply), Nour's ready to review.
+  declare
+    x record;
+  begin
+    for x in select * from (values
+      ('Rami Khoury', '70222003', 5, 'Hot, fresh and on time. The wrap was perfect.', 'Thank you Rami, see you soon!', 3),
+      ('Joelle',      '70222004', 4, 'Tasty food, the delivery took a bit longer than said.', null, 5),
+      ('Nour Saad',   '70222005', null, null, null, 0)
+    ) as v(name, phone, stars, txt, reply, days)
+    loop
+      r := public.place_order('menu-demo', x.name, x.phone, 'delivery', null, null, null, null, 'Hamra Street', null, null,
+        jsonb_build_array(jsonb_build_object('product_id', f, 'variant_id', null, 'quantity', 2),
+                          jsonb_build_object('product_id', c, 'variant_id', null, 'quantity', 1)), true,
+        jsonb_build_object('area_id', (select id from public.shop_delivery_areas where shop_id = v_shop and visible order by position limit 1)));
+      update public.orders set status = 'pending' where id = (r ->> 'order_id')::uuid;
+      update public.orders set status = 'paid' where id = (r ->> 'order_id')::uuid;   -- → delivered
+      update public.orders set created_at = now() - make_interval(days => x.days, hours => 2) where id = (r ->> 'order_id')::uuid;
+      if x.stars is not null then
+        insert into public.order_reviews (shop_id, order_id, stars, text, name_shown, status, decided_at, reply, replied_at, created_at)
+        values (v_shop, (r ->> 'order_id')::uuid, x.stars, x.txt, private.short_name(x.name), 'approved', now(),
+                x.reply, case when x.reply is not null then now() end, now() - make_interval(days => x.days - 1));
+        insert into public.order_review_items (review_id, shop_id, product_id, thumb)
+        select id, v_shop, f, 'up' from public.order_reviews where order_id = (r ->> 'order_id')::uuid;
+      end if;
+    end loop;
+  end;
+
   -- T3, phone B: a first round waiting for a staff OK (cancelled by itself after 15 min).
   r := public.place_order('menu-demo', 'Maya', '', 'dine_in', null, null, null, null, null, null, null,
     jsonb_build_array(jsonb_build_object('product_id', h, 'variant_id', null, 'quantity', 1)), false,
@@ -632,6 +661,25 @@ begin
   update public.orders
      set balance_open = true, company_fee = 3
    where shop_id = v_shop and company_id is not null;
+
+  -- Step 11 D: two older picked-up orders with an approved review (one with the owner's
+  -- reply). Tony's delivered order above is ready to review.
+  for o in select * from (values
+    ('Lea Haddad', '70111014', v_serum, 5, 'My skin feels so soft after a week. Will buy again!', 'Thank you Lea, so happy you love it!', 4),
+    ('Nadim',      '71111015', v_brush, 4, 'Good brushes, well packed.', null, 6)
+  ) as x(name, phone, product, stars, txt, reply, days)
+  loop
+    r := public.place_order('glow-demo', o.name, o.phone, 'pickup', null, null, null, null, null, null, null,
+      jsonb_build_array(jsonb_build_object('product_id', o.product, 'variant_id', null, 'quantity', 1)), true, '{}'::jsonb);
+    update public.orders set status = 'pending' where id = (r ->> 'order_id')::uuid;
+    update public.orders set status = 'paid' where id = (r ->> 'order_id')::uuid;      -- → picked up
+    update public.orders set created_at = now() - make_interval(days => o.days) where id = (r ->> 'order_id')::uuid;
+    insert into public.order_reviews (shop_id, order_id, stars, text, name_shown, status, decided_at, reply, replied_at, created_at)
+    values (v_shop, (r ->> 'order_id')::uuid, o.stars, o.txt, private.short_name(o.name), 'approved', now(),
+            o.reply, case when o.reply is not null then now() end, now() - make_interval(days => o.days - 1));
+    insert into public.order_review_items (review_id, shop_id, product_id, thumb)
+    select id, v_shop, o.product, 'up' from public.order_reviews where order_id = (r ->> 'order_id')::uuid;
+  end loop;
 end $$;
 
 -- ---- menu-demo: its own drivers (Step 11 B1) ----

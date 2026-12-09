@@ -919,6 +919,22 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   and not rated, Reorder → "In cart ✓"), saved addresses (edit / remove: `app/[slug]/my/actions.ts`,
   the customer only from the cookie's device), "Forget this phone". The confirm message also ends with
   "All your orders: <link>" unless the text places `{my_link}`. Customer pages never use window.confirm / alert (blocked in Instagram / Facebook in-app browsers): ask in the page (`ConfirmButton`). Whish box past its time: "as soon as possible" (`whishOverdue`).
+- **Verified reviews (Step 11 D, migration 20261222100000):** ONE review per order, only once it is
+  delivered or picked up (`private.can_review`: never cancelled / refused / returned / table rounds;
+  shop active + reviews_on). `order_reviews` (1–5 stars, text ≤ 1000, ≤ 3 photos, `name_shown` "Rami K."
+  = `private.short_name` = `shortName()` (`lib/reviews/review.ts`) or null = Anonymous; status
+  pending / approved / hidden — pending first when `reviews_need_approval`; owner `reply` ≤ 500) +
+  `order_review_items` (thumbs up / down per item). Members READ; written ONLY by the server-only
+  `review_send(token, …)` and the OWNERS' `review_decide` / `review_reply`. Public =
+  `order_reviews_public` (approved; `liked` = thumbs-up items; never the order or customer). Photos:
+  public bucket `review-photos` `<shop>/<uuid>.webp|jpg` (300 KB, real bytes checked), uploaded ONLY by
+  the server (no policy for anyone). Review page `<shop>/review/<token>` (`ReviewForm`, `ThankYou`
+  preview with "✓ Verified order"; limits `public_hit` review / review_send). `ReviewCard` on item
+  pages (reviews that LIKED the item; item stars = `ratings()` over `liked`), `<shop>/reviews` (footer
+  link), Review highlight. Back office `/dashboard/reviews` (To check / Shown / Hidden; owners Show /
+  Hide / Reply, staff read). "Ask for a review" (`order_review_token`) once delivered / picked up and
+  not reviewed yet. The old per-item `product_reviews` / `submit_review` were converted and dropped
+  (the older notes about them above are history).
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

@@ -64,14 +64,16 @@ export function targetHref(base: string, t: LinkTarget): string | null {
 
 export const isExternal = (href: string) => /^https:\/\//i.test(href);
 
-/** Average stars + count per item. */
-export function ratings(reviews: StoreReview[]): Map<string, { avg: number; count: number }> {
+/** Average stars + count per item: the order reviews where the customer liked that item. */
+export function ratings(reviews: Pick<StoreReview, "rating" | "liked">[]): Map<string, { avg: number; count: number }> {
   const sums = new Map<string, { sum: number; count: number }>();
   for (const r of reviews) {
-    const s = sums.get(r.productId) ?? { sum: 0, count: 0 };
-    s.sum += r.rating;
-    s.count += 1;
-    sums.set(r.productId, s);
+    for (const id of new Set(r.liked)) {
+      const s = sums.get(id) ?? { sum: 0, count: 0 };
+      s.sum += r.rating;
+      s.count += 1;
+      sums.set(id, s);
+    }
   }
   return new Map([...sums].map(([id, s]) => [id, { avg: Math.round((s.sum / s.count) * 10) / 10, count: s.count }]));
 }

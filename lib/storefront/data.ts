@@ -452,25 +452,31 @@ export const getDeliveryAreas = cache(async (shop: StoreShop): Promise<DeliveryA
 });
 
 /**
- * Approved reviews customers may see (product_reviews_public: approved,
- * visible item, active shop with reviews on). Never the order.
+ * Approved reviews customers may see (order_reviews_public: approved, active
+ * shop with reviews on; one per order). Never the order or the customer.
  */
 export const getShopReviews = cache(async (shopId: string): Promise<StoreReview[]> => {
   const supabase = createPublicClient();
   const { data, error } = await supabase
-    .from("product_reviews_public")
-    .select("id, product_id, rating, reviewer_name, text, created_at")
+    .from("order_reviews_public")
+    .select("id, stars, name_shown, text, photos, reply, liked, created_at")
     .eq("shop_id", shopId)
     .order("created_at", { ascending: false })
     .limit(500);
-  if (error) throw new Error(`Could not load reviews: ${error.message}`);
+  if (error) {
+    // Reviews are extra: the shop page still opens without them (e.g. before the Step 11 D migration).
+    console.error("[storefront] reviews:", error.message);
+    return [];
+  }
   return (data ?? []).map((r) => ({
     id: r.id as string,
-    productId: r.product_id as string,
-    rating: Number(r.rating),
-    name: r.reviewer_name as string,
+    rating: Number(r.stars),
+    name: (r.name_shown as string | null) ?? null,
     text: (r.text as string | null) ?? null,
     createdAt: r.created_at as string,
+    photos: Array.isArray(r.photos) ? (r.photos as string[]) : [],
+    reply: (r.reply as string | null) ?? null,
+    liked: Array.isArray(r.liked) ? (r.liked as string[]) : [],
   }));
 });
 
