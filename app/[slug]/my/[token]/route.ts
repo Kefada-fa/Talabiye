@@ -3,14 +3,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { clientIp } from "@/lib/net/client-ip";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { shopHref } from "@/lib/storefront/shop-url";
-import { TRACK_TOKEN } from "@/lib/storefront/track-data";
+import { TRACK_TOKEN as LINK_TOKEN } from "@/lib/storefront/track-data";
 import { MY_COOKIE, myCookieOptions, newMyDevice, readMyDevice } from "@/lib/storefront/my-orders";
 
 /**
- * The private My orders link: <shop>/my/<tracking token> (Step 11 C3).
- * my_open (server-only, rate-limited per IP) remembers this phone for the
- * order's customer for 90 days, then shows My orders. The token never stays
- * in the address bar.
+ * The private My orders link: <shop>/my/<the customer's own link token> (Step 11 C3).
+ * my_open (server-only, rate-limited per IP) accepts ONLY that token — a
+ * tracking link is refused — and remembers this phone for that customer for
+ * 90 days, then shows My orders. The token never stays in the address bar.
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/[slug]/my/[token]">) {
   const { slug, token } = await ctx.params;
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/[slug]/my/[t
   const host = request.headers.get("host") ?? request.nextUrl.host;
   const origin = `${request.nextUrl.protocol}//${host}`;
   const to = (q = "") => NextResponse.redirect(new URL(shop ? shopHref(base, `/my${q}`) : "/", origin), 303);
-  if (!shop || !TRACK_TOKEN.test(token)) return to("?link=invalid");
+  if (!shop || !LINK_TOKEN.test(token)) return to("?link=invalid");
 
   const admin = createAdminClient();
   if (!admin) return to("?link=invalid");

@@ -10,7 +10,7 @@ import { ownerText } from "@/lib/i18n/owner-text";
 import { paymentText } from "@/lib/checkout/payment";
 import { formatDay } from "@/lib/checkout/days";
 import { addressLines } from "@/lib/orders/address";
-import { trackState, stillMoving, waitsForWhish, type StepKey } from "@/lib/orders/track";
+import { trackState, stillMoving, waitsForWhish, whishOverdue, type StepKey } from "@/lib/orders/track";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { getShopLanguage } from "@/lib/storefront/shop-language-server";
 import { shopBaseFor } from "@/lib/storefront/shop-base";
@@ -111,6 +111,7 @@ async function Track({ params }: { params: Props["params"] }) {
         <WhishPay
           amount={o.toPay}
           dueAt={o.whish.dueAt}
+          overdue={whishOverdue(o.whish.dueAt)}
           name={o.whish.name}
           number={o.whish.number}
           orderNumber={o.number}
@@ -192,8 +193,9 @@ async function Track({ params }: { params: Props["params"] }) {
 
       <YourOrder o={o} lbpRate={shop.lbpRate} />
 
-      {/* A plain <a>, never a prefetched <Link>: opening it remembers this phone (Step 11 C3). */}
-      <a href={shopHref(base, `/my/${token}`)} className={`${btn} border border-sf-border bg-sf-surface`}>{t.my.allOrders}</a>
+      {/* Plain /my: shows the orders only on a phone already remembered with the customer's OWN My orders
+          link — a (forwarded) tracking link never opens the order history. */}
+      <Link href={shopHref(base, "/my")} className={`${btn} border border-sf-border bg-sf-surface`}>{t.my.allOrders}</Link>
 
       <Link href={shopHref(base)} className="text-center text-sm font-medium text-sf-accent-text underline underline-offset-4">{T.backToShop}</Link>
     </div>

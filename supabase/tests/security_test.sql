@@ -5431,10 +5431,15 @@ returns text language sql security definer as $f$ select track_token from public
 create or replace function pg_temp.dev()
 returns text language sql as $f$ select repeat('ab', 16) $f$;
 -- Opens My orders on this "phone" for the last order's customer.
+-- The last order's customer's own My orders link (never the tracking link).
+create or replace function pg_temp.my_tok()
+returns text language sql security definer as $f$
+  select l.token from public.customer_my_links l join public.orders o on o.customer_id = l.customer_id where o.id = pg_temp.last_order_id()
+$f$;
 create or replace function pg_temp.my_in()
 returns void language sql as $f$
   select pg_temp.demo_order();
-  select public.my_open(pg_temp.tok(), pg_temp.dev(), '1.1.1.1');
+  select public.my_open(pg_temp.my_tok(), pg_temp.dev(), '1.1.1.1');
 $f$;
 create or replace function pg_temp.my()
 returns jsonb language sql security definer as $f$ select public.my_orders(pg_temp.demo_id(), pg_temp.dev(), '1.1.1.1') $f$;
@@ -5573,6 +5578,38 @@ insert into sec_results (who, test, result) values
     $q$select 1 where pg_temp.my() -> 'orders' -> 0 ->> 'review_token' is not null$q$, 'empty',
     p_setup => $q$update public.shops set reviews_on = false where id = pg_temp.demo_id(); select pg_temp.my_in();
       select pg_temp.as_staff(); select public.confirm_order(pg_temp.last_order_id()); select public.mark_paid(pg_temp.last_order_id())$q$));
+
+-- =====================================================================
+-- G9. STEP 11 C fix: only the separate My orders link opens My orders
+-- =====================================================================
+insert into sec_results (who, test, result) values
+('server', 'my orders: a TRACKING link can''t open My orders (forwarded links stay one order)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.my_open(pg_temp.tok(), pg_temp.dev(), '1.1.1.1') is not null
+         or public.my_orders(pg_temp.demo_id(), pg_temp.dev(), '1.1.1.1') is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('server', 'my orders: the customer''s own My orders link opens it (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.my_open(pg_temp.my_tok(), pg_temp.dev(), '1.1.1.1'); select 1 where pg_temp.my() is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('database', 'every customer gets a My orders link different from every tracking link (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where pg_temp.my_tok() ~ '^[0-9a-f]{48}$' and pg_temp.my_tok() <> pg_temp.tok()$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('staff', 'my orders link: members read their customers'' links (to send them) (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.customer_my_links where shop_id = pg_temp.demo_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.as_staff()$q$)),
+('staff', 'my orders link: members can''t change it',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$update public.customer_my_links set token = repeat('b', 48) where shop_id = pg_temp.demo_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.as_staff()$q$)),
+('other shop', 'my orders link: another shop can''t read ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 from public.customer_my_links where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.demo_order()$q$)),
+('anon', 'my orders link: the public can''t read any',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.customer_my_links$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS

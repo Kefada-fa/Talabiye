@@ -48,7 +48,7 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
 
 const cardMsg = (o: LiveCard): MsgOrder => ({
   number: o.number, name: o.name, phone: o.phone, lang: o.lang, stage: o.stage, status: o.status, method: o.method,
-  total: o.total, whish: o.whish, deposit: o.deposit, trackToken: o.trackToken,
+  total: o.total, whish: o.whish, deposit: o.deposit, trackToken: o.trackToken, myToken: o.myToken,
 });
 
 function ago(from: string, now: number): string {
@@ -728,7 +728,7 @@ function WaBox({ d, setup }: { d: LiveDetail; setup: BoardSetup }) {
   const [note, setNote] = useState<string | null>(null);
   const o: MsgOrder = {
     number: d.number, name: d.customer, phone: d.phone, lang: d.lang, stage: d.stage, status: d.statusValue, method: d.method,
-    total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken,
+    total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken, myToken: d.myToken,
     lines: d.priced.map((l) => ({ quantity: l.quantity, name: l.name, option: l.option, total: l.total })),
     address: d.fullAddress,
   };

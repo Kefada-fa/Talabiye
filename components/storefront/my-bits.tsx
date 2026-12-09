@@ -36,21 +36,20 @@ export function AddressCard({ slug, a, floorWord }: { slug: string; a: MyAddress
         </div>
         <div className="flex gap-2">
           <button type="button" className={`${btn} border border-sf-border`} onClick={() => setEditing(true)}>{M.edit}</button>
-          <button
-            type="button"
-            disabled={pending}
+          <ConfirmButton
+            label={M.remove}
+            question={M.removeConfirm}
+            yes={M.remove}
+            busy={pending}
             className={`${btn} border border-sf-border`}
-            onClick={() => {
-              if (!window.confirm(M.removeConfirm)) return;
+            onYes={() =>
               start(async () => {
                 const r = await deleteAddressAction(slug, a.id);
                 if (!r.ok) return setMsg({ ok: false, text: r.error });
                 router.refresh();
-              });
-            }}
-          >
-            {M.remove}
-          </button>
+              })
+            }
+          />
         </div>
       </li>
     );
@@ -93,23 +92,46 @@ export function ForgetPhone({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="flex flex-col items-center gap-2">
-      <button
-        type="button"
-        disabled={pending}
+      <ConfirmButton
+        label={M.forget}
+        question={M.forgetConfirm}
+        yes={M.forgetYes}
+        busy={pending}
         className={`${btn} border border-sf-border`}
-        onClick={() => {
-          if (!window.confirm(M.forgetConfirm)) return;
+        onYes={() =>
           start(async () => {
             const r = await forgetPhoneAction(slug);
             if (!r.ok) return setError(r.error);
             router.replace("?forgotten=1");
             router.refresh();
-          });
-        }}
-      >
-        {M.forget}
-      </button>
+          })
+        }
+      />
       {error && <p role="alert" className="text-sm font-semibold">{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * A button that asks first, IN the page (never window.confirm / alert:
+ * Instagram / Facebook in-app browsers block native dialogs). The question
+ * replaces the button with "Yes" + "Keep it"; focus moves to the question.
+ */
+function ConfirmButton({ label, question, yes, busy, className, onYes }: {
+  label: string; question: string; yes: string; busy: boolean; className: string; onYes: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const id = useId();
+  if (!asking) {
+    return <button type="button" disabled={busy} className={className} onClick={() => setAsking(true)}>{label}</button>;
+  }
+  return (
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-2 rounded-2xl border border-sf-border bg-sf-surface p-3">
+      <p id={id} tabIndex={-1} ref={(el) => el?.focus()} className="text-sm font-semibold outline-none">{question}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy} className={`${btn} bg-sf-accent text-sf-on-accent`} onClick={() => { setAsking(false); onYes(); }}>{yes}</button>
+        <button type="button" className={`${btn} border border-sf-border`} onClick={() => setAsking(false)}>{M.keep}</button>
+      </div>
     </div>
   );
 }

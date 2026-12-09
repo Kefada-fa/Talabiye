@@ -32,6 +32,8 @@ export type MsgOrder = {
   deposit: { status: string; amount: number };
   /** The order's private tracking token (Step 11 C2). */
   trackToken?: string | null;
+  /** The customer's own My orders link token (a tracking link never opens My orders). */
+  myToken?: string | null;
   /** Only in the panel (full order): lines + address. */
   lines?: MsgLine[];
   address?: string[];
@@ -70,7 +72,7 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     whish_number: setup.whish ? formatLebanesePhone(setup.whish.number) : "",
     pay_by: o.whish?.dueAt ? clock.format(Date.parse(o.whish.dueAt)) : "",
     track_link: o.trackToken && setup.shopBase ? `${setup.shopBase}/track/${o.trackToken}` : "",
-    my_link: o.trackToken && setup.shopBase ? `${setup.shopBase}/my/${o.trackToken}` : "",
+    my_link: o.myToken && setup.shopBase ? `${setup.shopBase}/my/${o.myToken}` : "",
   };
   return orderMessage(key, o.lang, setup.templates[key], values, {
     extra: key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null,

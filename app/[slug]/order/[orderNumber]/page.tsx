@@ -15,6 +15,7 @@ import { shopHref } from "@/lib/storefront/shop-url";
 import { shopBaseFor } from "@/lib/storefront/shop-base";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { WhishPay } from "@/components/storefront/whish-pay";
+import { whishOverdue } from "@/lib/orders/track";
 import { uploadWhishProofAction } from "./actions";
 
 type Props = PageProps<"/[slug]/order/[orderNumber]">;
@@ -79,6 +80,7 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
         <WhishPay
           amount={receipt.total}
           dueAt={receipt.whishDueAt ?? null}
+          overdue={whishOverdue(receipt.whishDueAt)}
           name={whish.name}
           number={whish.number}
           orderNumber={receipt.displayNumber}

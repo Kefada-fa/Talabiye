@@ -98,3 +98,7 @@ export const stillMoving = (s: TrackState): boolean => !s.end && !s.finished;
 /** Whish box: the order waits for the customer's Whish payment. */
 export const waitsForWhish = (o: { payment: string; status: string; whish: { status: string } | null }): boolean =>
   o.payment === "whish" && (o.status === "unconfirmed" || o.status === "pending") && !!o.whish && (o.whish.status === "waiting" || o.whish.status === "proof");
+
+/** The Whish time has passed → "as soon as possible" (tracking page, order page, WhatsApp reminder). */
+export const whishOverdue = (dueAt: string | null | undefined, now = Date.now()): boolean =>
+  !!dueAt && Date.parse(dueAt) < now;

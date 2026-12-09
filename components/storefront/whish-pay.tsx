@@ -15,12 +15,14 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
  * and the screenshot upload (shrunk in the browser first, max 300 KB).
  */
 export function WhishPay({
-  amount, dueAt, name, number, orderNumber, note, upload,
+  amount, dueAt, overdue = false, name, number, orderNumber, note, upload,
 }: {
   amount: number;
   /** The order's number (KF-0012): customers write it in the Whish note. */
   orderNumber: string;
   dueAt: string | null;
+  /** The time has passed (worked out on the server): "as soon as possible" — same rule as the WhatsApp reminder. */
+  overdue?: boolean;
   name: string;
   number: string;
   note: string | null;
@@ -81,7 +83,7 @@ export function WhishPay({
           </button>
         </dd>
       </dl>
-      {dueAt && <p className="text-sm font-semibold">{fill(w.due, { time: clock.format(Date.parse(dueAt)) })}</p>}
+      {dueAt && <p className="text-sm font-semibold">{overdue ? w.dueLate : fill(w.due, { time: clock.format(Date.parse(dueAt)) })}</p>}
       {note && <p className="whitespace-pre-line text-sm text-sf-muted">{note}</p>}
 
       {done ? (

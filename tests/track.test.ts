@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stepsFor, stillMoving, trackMode, trackState, waitsForWhish } from "../lib/orders/track";
+import { stepsFor, stillMoving, trackMode, trackState, waitsForWhish, whishOverdue } from "../lib/orders/track";
 
 const base = { method: "delivery" as const, courier: "company" as const, stage: "new", status: "unconfirmed", returned: false };
 
@@ -51,4 +51,11 @@ test("track: the Whish box only while the payment is awaited", () => {
   assert.equal(waitsForWhish({ payment: "whish", status: "paid", whish: { status: "received" } }), false);
   assert.equal(waitsForWhish({ payment: "whish", status: "cancelled", whish: { status: "waiting" } }), false);
   assert.equal(waitsForWhish({ payment: "cod", status: "pending", whish: null }), false);
+});
+
+test("track: Whish overdue only once the time has passed", () => {
+  const now = Date.parse("2026-12-09T10:00:00Z");
+  assert.equal(whishOverdue("2026-12-09T09:59:00Z", now), true);
+  assert.equal(whishOverdue("2026-12-09T10:01:00Z", now), false);
+  assert.equal(whishOverdue(null, now), false);
 });
