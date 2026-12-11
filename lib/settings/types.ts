@@ -92,6 +92,7 @@ export type ShopSettings = {
   whishNumber: string | null;
   whishNote: string | null;
   whishMinutes: number;
+  whishItemsOnly: boolean;
   emailEnabled: boolean;
   orderEmails: string[];
   // gifts & checkout (Step 10.1)

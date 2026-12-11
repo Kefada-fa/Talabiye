@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { whishCash } from "@/lib/orders/whish-split";
 import { balanceLine, balanceTotals, NO_COMPANY, type BalanceLine } from "./balances";
 
 export { NO_COMPANY };
@@ -34,6 +35,7 @@ export type CompanyBalance = {
 
 const OPEN_SELECT =
   "id, display_number, order_number, stage, stage_at, returned_at, status, total, deposit_status, deposit_amount, company_fee, " +
+  "method, payment_method, delivery_fee, whish_items_only, " +
   "company_return_fee, company_id, tracking_number, area_name, city, governorate, delivery_companies (name), customers (name)";
 
 function readRow(o: Record<string, unknown>): BalanceRow | null {
@@ -44,6 +46,7 @@ function readRow(o: Record<string, unknown>): BalanceRow | null {
     deposit: { status: String(o.deposit_status ?? "none"), amount: Number(o.deposit_amount ?? 0) },
     companyFee: o.company_fee == null ? null : Number(o.company_fee),
     returnFee: o.company_return_fee == null ? null : Number(o.company_return_fee),
+    whishCash: whishCash({ payment: String(o.payment_method), itemsOnly: o.whish_items_only === true, method: String(o.method), deliveryFee: Number(o.delivery_fee ?? 0) }),
   });
   if (!line) return null;
   return {

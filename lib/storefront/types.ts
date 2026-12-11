@@ -28,7 +28,8 @@ export type StoreShop = {
   deliveryOn: boolean;
   pickupOn: boolean; // off by default: delivery-only shops
   /** Whish payments (Step 11 A2), null = off: account name, number (+961…), note, minutes to pay. */
-  whish: { name: string; number: string; note: string | null; minutes: number } | null;
+  /** itemsOnly = the delivery fee is paid in cash to the driver (Whish = the items). */
+  whish: { name: string; number: string; note: string | null; minutes: number; itemsOnly: boolean } | null;
   deliveryMode: "fixed" | "governorate" | "areas"; // areas = the shop's own delivery areas
   areasWhatsappOn: boolean; // "Not in your area? Message us on WhatsApp" (areas mode)
   deliveryFixed: number;

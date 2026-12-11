@@ -1,6 +1,7 @@
 "use server";
 
 import { uniqueParts } from "@/lib/orders/address";
+import { whishCash } from "@/lib/orders/whish-split";
 import { signWhishToken, WHISH_COOKIE, WHISH_COOKIE_MAX_AGE } from "@/lib/checkout/whish-token";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -339,6 +340,7 @@ export async function placeOrderAction(
       : null,
     lbpRate: shop.lbpRate,
     trackToken,
+    whishCash: whishCash({ payment: reply.payment_method, itemsOnly: !!shop.whish?.itemsOnly, method: reply.method, deliveryFee: Number(reply.delivery_fee) }),
   };
 
   const path = receiptPath(shop.base, reply.order_number);

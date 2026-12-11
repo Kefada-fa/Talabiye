@@ -53,7 +53,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     .from("shops")
     .select(
       "id, name, slug, description, logo_url, whatsapp_number, delivery_on, pickup_on, delivery_mode, " +
-        "whish_on, whish_name, whish_number, whish_note, whish_minutes, " +
+        "whish_on, whish_name, whish_number, whish_note, whish_minutes, whish_items_only, " +
         "delivery_fixed, free_delivery_on, free_delivery_above, delivery_note, description_on, " +
         "policy_on, policy_text, low_stock_at, hero_text, tagline, pickup_note, logo_path, share_image_path, " +
         "accepting_orders, closed_message, min_order_amount, max_pieces, instagram, facebook, " +
@@ -83,7 +83,7 @@ export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | nul
     deliveryOn: Boolean(s.delivery_on),
     pickupOn: Boolean(s.pickup_on),
     whish: s.whish_on && s.whish_name && s.whish_number
-      ? { name: String(s.whish_name), number: String(s.whish_number), note: (s.whish_note as string | null) ?? null, minutes: Number(s.whish_minutes ?? 30) }
+      ? { name: String(s.whish_name), number: String(s.whish_number), note: (s.whish_note as string | null) ?? null, minutes: Number(s.whish_minutes ?? 30), itemsOnly: s.whish_items_only !== false }
       : null,
     deliveryMode: s.delivery_mode === "governorate" ? "governorate" : s.delivery_mode === "areas" ? "areas" : "fixed",
     areasWhatsappOn: s.areas_whatsapp_on !== false,

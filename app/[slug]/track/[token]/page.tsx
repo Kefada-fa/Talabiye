@@ -113,7 +113,8 @@ async function Track({ params }: { params: Props["params"] }) {
       {/* Waiting for Whish: who to send to + the screenshot. */}
       {waitsForWhish(o) && o.whish?.name && o.whish.number && (
         <WhishPay
-          amount={o.toPay}
+          amount={o.whishAmount ?? o.toPay}
+          cashFee={o.whishAmount !== null && o.whishAmount < o.total ? o.cash : 0}
           dueAt={o.whish.dueAt}
           overdue={whishOverdue(o.whish.dueAt)}
           name={o.whish.name}
@@ -131,7 +132,7 @@ async function Track({ params }: { params: Props["params"] }) {
             <p className="text-xs font-semibold uppercase text-sf-muted">{T.driver}</p>
             <p className="text-lg font-semibold">{o.driver.name}</p>
             <p className="text-sm">
-              {o.toPay > 0 ? fill(T.cashReady, { amount: formatPrice(o.toPay) }) : o.payment === "whish" ? T.nothingToPay : T.nothingToPayPaid}
+              {o.cash > 0 ? fill(T.cashReady, { amount: formatPrice(o.cash) }) : o.payment === "whish" ? T.nothingToPay : T.nothingToPayPaid}
             </p>
           </div>
           {o.driver.phone && (

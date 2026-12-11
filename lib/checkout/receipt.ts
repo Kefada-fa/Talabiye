@@ -54,6 +54,8 @@ export type Receipt = {
   lbpRate?: number | null;
   /** This order's tracking token (Step 11: "Track your order"). */
   trackToken?: string | null;
+  /** Whish = items only: the delivery fee paid in cash on delivery (0 / missing = none). */
+  whishCash?: number;
 };
 
 /** The order page address: base = "" on the shop subdomain, "/<slug>" on the main domain. */

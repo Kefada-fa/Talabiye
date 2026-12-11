@@ -146,7 +146,9 @@ test("WhatsApp links: to the customer's number, Arabic encoded; none without a p
 
 test("Whish settings: name + Lebanese mobile when on; 15–120 minutes; no HTML", () => {
   assert.deepEqual(validateWhish({ whishOn: true, name: "Rana", number: "70 123 456", note: "", minutes: 30 }).value,
-    { whish_on: true, whish_name: "Rana", whish_number: "+96170123456", whish_note: null, whish_minutes: 30 });
+    { whish_on: true, whish_name: "Rana", whish_number: "+96170123456", whish_note: null, whish_minutes: 30, whish_items_only: true });
+  // "Delivery fee in cash on delivery" off = Whish pays everything.
+  assert.equal(validateWhish({ whishOn: true, name: "Rana", number: "70 123 456", minutes: 30, itemsOnly: false }).value.whish_items_only, false);
   assert.ok(validateWhish({ whishOn: true, name: "", number: "70 123 456", minutes: 30 }).errors.name);
   assert.ok(validateWhish({ whishOn: true, name: "Rana", number: "01 123 456", minutes: 30 }).errors.number); // landline
   assert.ok(validateWhish({ whishOn: false, name: "", number: "", minutes: 10 }).errors.minutes);

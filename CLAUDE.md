@@ -955,6 +955,15 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   (newest first, max 30 = `LIMITS.reviews`). `private.sections_problem` checks review_ids: ≤ 30, each a review of
   THIS shop in any state (hiding one never blocks saving); the shop draws only approved ones. 1 review = the big
   card; 2+ = `RowCarousel` (swipe, `every = REVIEW_SLIDE_MS` = 70 % of the banner photo time, resumes after a swipe).
+- **Whish = items only (migration 20261225100000):** `shops.whish_items_only` (owners, default ON; Settings →
+  Whish & deposits) snapshot on `orders.whish_items_only`. A Whish DELIVERY order: the customer sends total − delivery
+  fee on Whish and pays the delivery fee in cash to the driver; a delivery company KEEPS that fee (balance line $0).
+  ONE rule: `private.whish_cash(o)` / `private.cash_part(o)` = `lib/orders/whish-split.ts` (unit-tested, same cases).
+  `whish_received` leaves such an order PENDING until the cash is in (own driver delivered → paid; company
+  collection → paid only if the Whish part is in). `{to_pay}` = the Whish part in the Whish message, the cash at the
+  door elsewhere. Tracking: `whish_amount` + `cash`. Live: chip "Whish ✓ · fee $X cash", cash totals count the fee.
+- **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
+  when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

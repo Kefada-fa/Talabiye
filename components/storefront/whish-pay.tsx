@@ -15,9 +15,11 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
  * and the screenshot upload (shrunk in the browser first, max 300 KB).
  */
 export function WhishPay({
-  amount, dueAt, overdue = false, name, number, orderNumber, note, upload,
+  amount, dueAt, overdue = false, name, number, orderNumber, note, upload, cashFee = 0,
 }: {
   amount: number;
+  /** Whish = items only: the delivery fee the customer pays in cash to the driver. */
+  cashFee?: number;
   /** The order's number (KF-0012): customers write it in the Whish note. */
   orderNumber: string;
   dueAt: string | null;
@@ -65,6 +67,7 @@ export function WhishPay({
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-sf-accent bg-sf-surface p-4" aria-labelledby={`${fileId}-t`}>
       <h2 id={`${fileId}-t`} className="font-sf-heading text-xl font-semibold">{fill(w.title, { amount: formatPrice(amount) })}</h2>
+      {cashFee > 0 && <p className="text-sm font-semibold">{fill(w.cashFee, { fee: formatPrice(cashFee) })}</p>}
       <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-sm">
         <dt className="text-sf-muted">{w.to}</dt>
         <dd className="font-semibold">{name}</dd>

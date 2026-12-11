@@ -131,11 +131,16 @@ export function bulkFits(action: BulkAction, o: OrderForMoves, ctx: MoveCtx): bo
  * orders: unpaid cash-on-delivery orders only, to the cent.
  */
 export function cashToCollect(
-  orders: { total: number; status: string; payment: string; deposit?: { status: string; amount: number } }[],
+  orders: { total: number; status: string; payment: string; deposit?: { status: string; amount: number }; whishCash?: number }[],
 ): { amount: number; count: number } {
-  const cash = orders.filter((o) => o.payment === "cod" && (o.status === "unconfirmed" || o.status === "pending"));
+  const open = orders.filter((o) => o.status === "unconfirmed" || o.status === "pending");
+  // Cash orders, and Whish "items only" orders (the delivery fee is paid in cash).
+  const cash = open.filter((o) => o.payment === "cod" || (o.whishCash ?? 0) > 0);
   // A deposit already paid (e.g. on Whish) is not collected again.
-  const cents = cash.reduce((a, o) => a + Math.max(0, Math.round(o.total * 100) - (o.deposit?.status === "paid" ? Math.round(o.deposit.amount * 100) : 0)), 0);
+  const cents = cash.reduce((a, o) =>
+    a + (o.payment === "cod"
+      ? Math.max(0, Math.round(o.total * 100) - (o.deposit?.status === "paid" ? Math.round(o.deposit.amount * 100) : 0))
+      : Math.round((o.whishCash ?? 0) * 100)), 0);
   return { amount: cents / 100, count: cash.length };
 }
 

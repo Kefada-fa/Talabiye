@@ -61,6 +61,7 @@ export function WhishSection({ settings }: { settings: ShopSettings }) {
     number: settings.whishNumber ? formatLebanesePhone(settings.whishNumber) : "",
     note: settings.whishNote ?? "",
     minutes: String(settings.whishMinutes),
+    itemsOnly: settings.whishItemsOnly,
   });
   const v = sec.value;
   return (
@@ -86,6 +87,7 @@ export function WhishSection({ settings }: { settings: ShopSettings }) {
             </select>
             <span className="text-sm font-normal text-bo-muted">{w.minutesHint}</span>
           </label>
+          <Toggle label={w.itemsOnly} hint={w.itemsOnlyHint} checked={v.itemsOnly} onChange={(x) => sec.update("itemsOnly", x)} />
           <TextField label={w.note} placeholder={w.notePlaceholder} value={v.note} onChange={(x) => sec.update("note", x)} error={sec.errors.note} max={300} multiline rows={2} />
         </div>
       )}

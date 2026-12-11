@@ -30,6 +30,8 @@ export type MsgOrder = {
   total: number;
   whish: { status: string; dueAt: string | null } | null;
   deposit: { status: string; amount: number };
+  /** Whish = items only: the delivery fee paid in cash on delivery (0 / missing = none). */
+  whishCash?: number;
   /** The order's private tracking token (Step 11 C2). */
   trackToken?: string | null;
   /** The customer's own My orders link token (a tracking link never opens My orders). */
@@ -60,7 +62,14 @@ export function messagesFor(o: MsgOrder, hasWhish: boolean): TemplateKey[] {
 /** The ready text. `reviewLink` only for "review". */
 export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, reviewLink = "", now = Date.now()): string {
   const depositPaid = o.deposit.status === "paid" ? o.deposit.amount : 0;
-  const left = leftToPay({ total: o.total, paid: o.status === "paid", depositPaid });
+  const cashFee = o.whishCash ?? 0;
+  // {to_pay}: in the Whish message = what to send on Whish (total − the delivery fee paid in cash);
+  // elsewhere = the cash to have ready at the door (just the delivery fee for "items only" Whish orders).
+  const left = key === "whish"
+    ? (o.whish?.status === "received" ? 0 : Math.max(0, Math.round((o.total - cashFee) * 100) / 100))
+    : o.status !== "paid" && cashFee > 0
+      ? cashFee
+      : leftToPay({ total: o.total, paid: o.status === "paid", depositPaid });
   const values = {
     name: o.name ?? "",
     order_number: o.number,

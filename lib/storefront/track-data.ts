@@ -27,6 +27,9 @@ export type TrackData = {
   payment: "cod" | "whish";
   whish: { status: string; dueAt: string | null; proofs: number; name: string | null; number: string | null } | null;
   toPay: number;
+  /** Whish: what to send on Whish (items only = total − delivery fee); cash = what to have ready at the door. */
+  whishAmount: number | null;
+  cash: number;
   fulfilDate: string | null;
   fulfilTime: string | null;
   subtotal: number;
@@ -62,6 +65,8 @@ function read(v: Record<string, unknown>): TrackData {
     payment: v.payment === "whish" ? "whish" : "cod",
     whish: w ? { status: String(w.status ?? ""), dueAt: str(w.due_at), proofs: num(w.proofs), name: str(w.name), number: str(w.number) } : null,
     toPay: num(v.to_pay),
+    whishAmount: v.whish_amount == null ? null : num(v.whish_amount),
+    cash: v.cash == null ? num(v.to_pay) : num(v.cash),
     fulfilDate: str(v.fulfil_date),
     fulfilTime: typeof v.fulfil_time === "string" ? v.fulfil_time.slice(0, 5) : null,
     subtotal: num(v.subtotal),

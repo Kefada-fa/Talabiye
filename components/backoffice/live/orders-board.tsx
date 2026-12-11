@@ -50,6 +50,7 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
 const cardMsg = (o: LiveCard): MsgOrder => ({
   number: o.number, name: o.name, phone: o.phone, lang: o.lang, stage: o.stage, status: o.status, method: o.method,
   total: o.total, whish: o.whish, deposit: o.deposit, trackToken: o.trackToken, myToken: o.myToken, reviewed: o.reviewed,
+  whishCash: o.whishCash,
 });
 
 function ago(from: string, now: number): string {
@@ -60,12 +61,14 @@ function ago(from: string, now: number): string {
 }
 
 function paymentChip(
-  o: { status: string; stage: string | null; payment: "cod" | "whish"; method: string; whish?: { status: string; dueAt: string | null } | null },
+  o: { status: string; stage: string | null; payment: "cod" | "whish"; method: string; whish?: { status: string; dueAt: string | null } | null; whishCash?: number },
   now: number,
 ): { text: string; tone: string } | null {
   if (o.stage === "returned" && o.status !== "paid") return null; // the Returned chip says it all
   if (o.status === "paid") return { text: L.card.paid, tone: "bg-status-paid-bg text-status-paid-fg" };
   if (o.payment === "whish") {
+    // Whish (items) received, the delivery fee still to collect in cash.
+    if (o.whish?.status === "received" && (o.whishCash ?? 0) > 0) return { text: fill(L.money.feeCashChip, { amount: formatPrice(o.whishCash ?? 0) }), tone: "bg-status-pending-bg text-status-pending-fg" };
     if (o.whish?.status === "proof") return { text: L.money.whishCheck, tone: "bg-bo-attention text-bo-ink" };
     if (o.whish?.dueAt && Date.parse(o.whish.dueAt) < now) return { text: L.money.whishOverdue, tone: "bg-status-refused-bg text-status-refused-fg" };
     return { text: L.money.whishWaiting, tone: "bg-status-pending-bg text-status-pending-fg" };
@@ -482,7 +485,7 @@ function OrderPanel({
         ) : (
           <div className="flex flex-col gap-4 p-4">
             {d.stage && (() => {
-              const pay = paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, whish: d.whish }, now);
+              const pay = paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, whish: d.whish, whishCash: d.whishCash }, now);
               return (
                 <p className="flex flex-wrap gap-1.5">
                   {d.stage !== "returned" && <span className="rounded-full bg-bo-page px-2.5 py-1 text-xs font-bold">{stageLabel(d.stage, { method: d.method, kitchen: d.kitchen }, setup.by)}</span>}
@@ -643,6 +646,9 @@ function MoneyBox({
     return (
       <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
         <h3 className="text-xs font-bold uppercase text-bo-muted">{M.title}</h3>
+        {d.whishCash > 0 && (
+          <p className="text-sm font-semibold">{fill(M.whishSplit, { whish: formatPrice(Math.max(0, d.total - d.whishCash)), fee: formatPrice(d.whishCash) })}</p>
+        )}
         {d.whish.dueAt && !late && <p className="text-sm">{fill(M.whishDue, { time: clock.format(Date.parse(d.whish.dueAt)) })}</p>}
         {late && d.whish.dueAt && <p className="rounded-lg bg-status-refused-bg p-2 text-sm font-semibold text-status-refused-fg">{fill(M.whishLate, { time: clock.format(Date.parse(d.whish.dueAt)) })}</p>}
         <p className="text-sm">{d.whish.hasProof ? M.whishProof : M.whishNoProof}</p>
@@ -670,6 +676,15 @@ function MoneyBox({
           <button type="button" disabled={busy} className={btnMain} onClick={() => void onRun(() => whishReceivedAction(d.id))}>{M.whishReceived}</button>
           <button type="button" disabled={busy} className={btn} onClick={() => void onRun(() => whishToCashAction(d.id))}>{M.toCash}</button>
         </div>
+      </section>
+    );
+  }
+  // Whish (items) received: only the delivery fee is left, in cash on delivery.
+  if (d.whish?.status === "received" && d.whishCash > 0) {
+    return (
+      <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
+        <h3 className="text-xs font-bold uppercase text-bo-muted">{M.title}</h3>
+        <p className="text-sm font-semibold">{fill(M.feeCash, { fee: formatPrice(d.whishCash) })}</p>
       </section>
     );
   }
@@ -724,6 +739,7 @@ function WaBox({ d, setup }: { d: LiveDetail; setup: BoardSetup }) {
   const o: MsgOrder = {
     number: d.number, name: d.customer, phone: d.phone, lang: d.lang, stage: d.stage, status: d.statusValue, method: d.method,
     total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken, myToken: d.myToken, reviewed: d.reviewed,
+    whishCash: d.whishCash,
     lines: d.priced.map((l) => ({ quantity: l.quantity, name: l.name, option: l.option, total: l.total })),
     address: d.fullAddress,
   };

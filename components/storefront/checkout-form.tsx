@@ -493,6 +493,10 @@ export function CheckoutForm({
               <Choice name="payment_choice" value="whish" checked={payment === "whish"} onChange={() => setPayChoice("whish")}
                 title={t.checkout.whish.title} hint={t.checkout.whish.hint} />
             </div>
+            {/* Whish = items only: the delivery fee is paid in cash to the driver. */}
+            {payment === "whish" && method === "delivery" && shop.whish.itemsOnly && (deliveryFee ?? 0) > 0 && (
+              <p role="status" className="sf-notice rounded-xl p-3 text-sm font-semibold">{fill(t.checkout.whish.split, { fee: formatPrice(deliveryFee ?? 0) })}</p>
+            )}
             <details className="rounded-xl border border-sf-border bg-sf-surface px-4 text-sm" open={payment === "whish"}>
               <summary className="min-h-11 cursor-pointer content-center font-semibold">{t.checkout.whish.how}</summary>
               <p className="whitespace-pre-line pb-4 text-sf-muted">

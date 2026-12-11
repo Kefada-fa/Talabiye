@@ -29,7 +29,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
         "id, slug, name, tagline, hero_text, whatsapp_number, instagram, facebook, theme, theme_settings, sections, " +
           "logo_path, logo_url, description, share_image_path, accepting_orders, closed_message, min_order_amount, " +
           "max_pieces, delivery_on, delivery_mode, delivery_fixed, free_delivery_on, free_delivery_above, " +
-          "delivery_note, pickup_on, pickup_note, delivery_by, whish_on, whish_name, whish_number, whish_note, whish_minutes, description_on, low_stock_at, policy_on, policy_text, " +
+          "delivery_note, pickup_on, pickup_note, delivery_by, whish_on, whish_name, whish_number, whish_note, whish_minutes, whish_items_only, description_on, low_stock_at, policy_on, policy_text, " +
           "reviews_on, reviews_need_approval, tva_on, tva_rate, tva_included, tva_on_delivery, tva_number, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
           "day_choice_on, day_today_until, day_max_ahead, landmark_on, about_text, contact_text, whatsapp_float_on, " +
           "lbp_on, lbp_rate, languages, default_language, maps_url, shop_type, filters, hours, address_text, tiktok, x_handle, " +
@@ -180,6 +180,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     whishNumber: (s.whish_number as string | null) ?? null,
     whishNote: (s.whish_note as string | null) ?? null,
     whishMinutes: num(s.whish_minutes) ?? 30,
+    whishItemsOnly: s.whish_items_only !== false,
     emailEnabled: Boolean(n.email_enabled),
     orderEmails: (n.order_emails as string[] | null) ?? [],
     labels: labelList,

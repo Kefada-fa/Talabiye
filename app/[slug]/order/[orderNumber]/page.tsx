@@ -82,7 +82,8 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
 
       {whish && (
         <WhishPay
-          amount={receipt.total}
+          amount={Math.max(0, receipt.total - (receipt.whishCash ?? 0))}
+          cashFee={receipt.whishCash ?? 0}
           dueAt={receipt.whishDueAt ?? null}
           overdue={whishOverdue(receipt.whishDueAt)}
           name={whish.name}

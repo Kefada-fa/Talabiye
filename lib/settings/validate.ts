@@ -271,7 +271,7 @@ export function validateDeposits(input: Partial<DepositInput>) {
   };
 }
 
-export type WhishInput = { whishOn: boolean; name: string; number: string; note: string; minutes: number | string };
+export type WhishInput = { whishOn: boolean; name: string; number: string; note: string; minutes: number | string; itemsOnly: boolean };
 export const WHISH_MINUTES = [15, 20, 30, 45, 60, 90, 120] as const;
 export function validateWhish(input: Partial<WhishInput>) {
   const errors: FieldErrors = {};
@@ -288,7 +288,7 @@ export function validateWhish(input: Partial<WhishInput>) {
   if (note && hasHtmlTag(note)) errors.note = s.errors.html;
   if (!Number.isInteger(minutes) || minutes < 15 || minutes > 120) errors.minutes = s.whish.errors.minutes;
   return {
-    value: { whish_on: on, whish_name: name, whish_number: number, whish_note: note, whish_minutes: minutes },
+    value: { whish_on: on, whish_name: name, whish_number: number, whish_note: note, whish_minutes: minutes, whish_items_only: input.itemsOnly === undefined ? true : bool(input.itemsOnly) },
     errors,
   };
 }
