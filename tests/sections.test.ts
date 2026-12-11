@@ -106,9 +106,11 @@ test("items must belong to the shop (checked on the server)", () => {
 
 test("review highlight only takes review ids (no typed text); an older single review becomes a list of one", () => {
   const c = normalizeContent("review_highlight", { review_id: PRODUCT, text: "Best shop ever!!!", rating: 5 });
-  assert.deepEqual(c, { review_ids: [PRODUCT], all: false });
-  assert.deepEqual(normalizeContent("review_highlight", { review_ids: [PRODUCT, PRODUCT, 5], all: true }), { review_ids: [PRODUCT], all: true });
-  assert.deepEqual(normalizeContent("review_highlight", {}), { review_ids: [], all: false });
+  assert.deepEqual(c, { title: null, review_ids: [PRODUCT], all: false });
+  assert.deepEqual(normalizeContent("review_highlight", { review_ids: [PRODUCT, PRODUCT, 5], all: true, title: { en: "Love notes" } }), { title: { en: "Love notes" }, review_ids: [PRODUCT], all: true });
+  assert.deepEqual(normalizeContent("review_highlight", {}), { title: null, review_ids: [], all: false });
+  const long = { ...newSection("review_highlight", rnd), content: { title: { en: "x".repeat(61) }, review_ids: [], all: true } } as AnySection;
+  assert.equal(checkSection(long, new Set()).length, 1);
   const many = Array.from({ length: 40 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
   assert.equal((normalizeContent("review_highlight", { review_ids: many }) as { review_ids: string[] }).review_ids.length, 30);
   const bad = { ...newSection("review_highlight", rnd), content: { review_ids: ["nope"], all: false } } as AnySection;

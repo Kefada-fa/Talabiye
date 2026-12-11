@@ -448,6 +448,9 @@ function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: Page
     ? ctx.reviews.slice(0, LIMITS.reviews)
     : s.content.review_ids.map((id) => ctx.reviews.find((x) => x.id === id)).filter((r): r is NonNullable<typeof r> => !!r);
   if (list.length === 0) return null;
+  // Optional heading: none when left blank.
+  const title = txt(s.content.title, ctx.reader);
+  const head = title ? <SectionTitle theme={ctx.theme} title={title} /> : null;
   const card = (r: (typeof list)[number], many: boolean) => {
     const p = ctx.products.find((x) => r.liked.includes(x.id));
     return (
@@ -471,11 +474,12 @@ function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: Page
       </figure>
     );
   };
-  if (list.length === 1) return <Wrap>{card(list[0], false)}</Wrap>;
+  if (list.length === 1) return <Wrap>{head}{card(list[0], false)}</Wrap>;
   // Several: a row that slides by itself (a little faster than the banner photos) and swipes by hand.
   return (
     <Wrap>
-      <RowCarousel autoplay every={REVIEW_SLIDE_MS} wide label={t.shop.reviewsRow}>
+      {head}
+      <RowCarousel autoplay every={REVIEW_SLIDE_MS} wide label={title || t.shop.reviewsRow}>
         {list.map((r) => (
           <li key={r.id} className="w-[85%] shrink-0 snap-start sm:w-[360px]">{card(r, true)}</li>
         ))}

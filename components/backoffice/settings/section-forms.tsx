@@ -611,6 +611,8 @@ function ReviewForm({ content: c, set, ctx }: Props<"review_highlight">) {
   const toggle = (id: string) =>
     set({ ...c, review_ids: picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id].slice(0, LIMITS.reviews) });
   return (
+    <>
+    <LText label={sp.reviewsTitle} value={c.title} max={LIMITS.title} onChange={(title) => set({ ...c, title })} />
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-1 text-sm font-semibold">{sp.pickReview}</legend>
       <div className="flex flex-col gap-2">
@@ -651,6 +653,7 @@ function ReviewForm({ content: c, set, ctx }: Props<"review_highlight">) {
         </>
       )}
     </fieldset>
+    </>
   );
 }
 

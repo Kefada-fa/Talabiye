@@ -82,7 +82,7 @@ export type SectionContent = {
   steps: { title: L; steps: L[] };
   trust_badges: { badges: TrustBadge[]; custom: L[] };
   /** Several reviews (all = every shown review, also future ones); older pages had one review_id. */
-  review_highlight: { review_ids: string[]; all: boolean };
+  review_highlight: { title: L; review_ids: string[]; all: boolean }; // title optional: blank = no heading
   about: { title: L };
   contact: { title: L };
   footer_links: { links: { label: L; target: LinkTarget }[] };
@@ -172,7 +172,7 @@ export function emptyContent<T extends SectionType>(type: T): SectionContent[T] 
     steps: { title: null, steps: [null, null, null] },
     // Every order is cash on delivery: always true.
     trust_badges: { badges: ["cod"], custom: [] },
-    review_highlight: { review_ids: [], all: false },
+    review_highlight: { title: null, review_ids: [], all: false },
     about: { title: null },
     contact: { title: null },
     footer_links: { links: [] },
@@ -308,7 +308,7 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
       const old = str(o.review_id);
       const list = ids.length > 0 ? ids : old ? [old] : [];
       // An older page with one picked review keeps exactly that one.
-      return { review_ids: [...new Set(list)].slice(0, LIMITS.reviews), all: o.all === true };
+      return { title: loc(o.title), review_ids: [...new Set(list)].slice(0, LIMITS.reviews), all: o.all === true };
     },
     about: () => ({ title: loc(o.title) }),
     contact: () => ({ title: loc(o.title) }),
@@ -511,6 +511,7 @@ export function checkSection(s: AnySection, productIds?: Set<string>): string[] 
       s.content.custom.forEach((x) => checkText(x, LIMITS.badgeText, f().ownBadge, out));
       break;
     case "review_highlight":
+      checkText(s.content.title, LIMITS.title, f().title, out);
       if (s.content.review_ids.length > LIMITS.reviews || s.content.review_ids.some((x) => !UUID.test(x))) out.push(e().review);
       break;
     case "about":

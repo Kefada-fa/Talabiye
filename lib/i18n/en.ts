@@ -2309,6 +2309,7 @@ export const en = {
       noProducts: "You have no items yet.",
       noReviews: "You have no approved reviews yet. Approved reviews from customers can be shown here — never typed by you.",
       pickReview: "Which reviews?",
+      reviewsTitle: "Title (optional, e.g. What our customers say)",
       reviewsAll: "All shown reviews",
       reviewsAllHint: "Every review you show on the Reviews screen, new ones too (newest first, up to 30).",
       reviewsPick: "Only the ones I choose",

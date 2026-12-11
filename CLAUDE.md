@@ -950,7 +950,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   30 days, bound to the shop; `placed-data.ts` reads states ONLY for the cookie's own tokens, never table rounds).
   `PlacedBar` (layout, never in table mode, hidden on order / track / review pages) lists orders still on their
   way; finished ones leave the list 24 h after `stage_at`. NEVER links My orders (a typed phone proves nothing).
-- **Review highlight = several reviews (migration 20261224100000):** content `{ review_ids: [], all }` (older
+- **Review highlight = several reviews (migration 20261224100000):** content `{ title, review_ids: [], all }` (title optional, blank = no heading) (older
   `{ review_id }` reads as a list of one; new sections pick nothing). `all` = every approved review, new ones too
   (newest first, max 30 = `LIMITS.reviews`). `private.sections_problem` checks review_ids: ≤ 30, each a review of
   THIS shop in any state (hiding one never blocks saving); the shop draws only approved ones. 1 review = the big
