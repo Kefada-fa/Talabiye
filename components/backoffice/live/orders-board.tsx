@@ -185,7 +185,9 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
       {board.orders.length === 0 && <p className="rounded-bo-card bg-bo-card p-6 text-center text-bo-muted">{L.none}</p>}
 
       {/* Tablet landscape first: the columns side by side; narrower screens swipe sideways. */}
-      <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
+      {/* relative: the hidden "Select all in …" labels stay INSIDE this strip — pinned to the page they
+          stretched it to 1180 px on phones (zoomed out, bottom tabs gone). scroll-px-4: columns snap with room. */}
+      <div className="relative -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
         {cols.map((c) => {
           const list = byCol(c);
           const bulk = bulkFor(c, setup.by);

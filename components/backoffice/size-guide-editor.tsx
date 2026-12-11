@@ -131,7 +131,7 @@ export function SizeGuideEditor({
       {table && (
         <div className="flex flex-col gap-2">
           <p className="text-xs text-bo-muted">{g().headerHint}</p>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="border-separate border-spacing-1">
               <tbody>
                 {table.rows.map((row, r) => (

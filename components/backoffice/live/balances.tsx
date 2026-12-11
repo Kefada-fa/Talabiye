@@ -76,7 +76,7 @@ export function CollectForm({ companyKey, rows }: { companyKey: string; rows: Ba
           <input type="checkbox" className="h-5 w-5 accent-bo-accent" checked={all} onChange={() => flip(rows.map((r) => r.id), !all)} />
           {B.tickAll}
         </label>
-        <div className="overflow-x-auto rounded-xl border border-bo-border">
+        <div className="relative overflow-x-auto rounded-xl border border-bo-border">
           <table className="w-full min-w-[40rem] border-collapse text-sm">
             <thead className="bg-bo-page text-start">
               <tr>

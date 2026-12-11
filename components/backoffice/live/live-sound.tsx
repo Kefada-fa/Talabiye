@@ -142,8 +142,9 @@ export function SoundBar() {
   const s = useLiveSound();
   if (!s.on) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-bo-card border border-bo-attention/60 bg-bo-attention-bg p-3 text-bo-attention-text">
-        <p className="min-w-0 flex-1 text-sm">{L.startHint}</p>
+      // The text uses the whole box; the button sits under it (phones and computers alike).
+      <div className="flex flex-col items-start gap-3 rounded-bo-card border border-bo-attention/60 bg-bo-attention-bg p-3 text-bo-attention-text">
+        <p className="text-sm">{L.startHint}</p>
         <button type="button" onClick={() => void s.start()} className="min-h-11 rounded-xl bg-bo-accent px-4 font-semibold text-white hover:bg-bo-accent-hover">
           {L.start}
         </button>

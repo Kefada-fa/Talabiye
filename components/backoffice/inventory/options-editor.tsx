@@ -412,7 +412,7 @@ export function StockGrid({
           })}
         </ul>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="border-separate border-spacing-1 text-sm">
             <thead>
               <tr>
