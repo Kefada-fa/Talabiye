@@ -21,6 +21,8 @@ import { processOutbox } from "@/lib/notifications/outbox";
 import { ORDER_ERROR_STATE, orderErrorText } from "@/lib/checkout/order-errors";
 import { parseCart } from "@/lib/checkout/cart-input";
 import { cleanPin } from "@/lib/maps/config";
+import { PLACED_COOKIE, addPlaced, keepPlaced, signPlaced } from "@/lib/storefront/placed-orders";
+import { myPlaced, placedCookieOptions, placedStates } from "@/lib/storefront/placed-data";
 
 /** A line's picks as short receipt lines: "Drink: Cola", "Cheese", "No onions", "Note: …". */
 function receiptExtras(i: { addons?: string[] | null; removals?: string[] | null; note?: string | null; deal?: { step: string; item: string }[] | null }): string[] | undefined {
@@ -290,6 +292,13 @@ export async function placeOrderAction(
     };
   }
 
+  // This order's tracking link (shown on the order page + remembered on THIS browser).
+  let trackToken: string | null = null;
+  if (reply.order_id) {
+    const { data: tr } = await admin.from("orders").select("track_token").eq("id", reply.order_id).eq("shop_id", shop.id).is("table_bill_id", null).maybeSingle();
+    trackToken = (tr?.track_token as string | undefined) ?? null;
+  }
+
   const receipt: Receipt = {
     v: 2,
     slug: shop.slug,
@@ -329,6 +338,7 @@ export async function placeOrderAction(
       ? { rate: Number(reply.tva.rate), included: Boolean(reply.tva.included), amount: Number(reply.tva.amount), added: Number(reply.tva.added), number: reply.tva.number ?? null }
       : null,
     lbpRate: shop.lbpRate,
+    trackToken,
   };
 
   const path = receiptPath(shop.base, reply.order_number);
@@ -339,6 +349,16 @@ export async function placeOrderAction(
     path,
     maxAge: RECEIPT_MAX_AGE_SECONDS,
   });
+
+  // "Your order … · Track" on the shop: ONLY orders placed from this browser (signed
+  // cookie, max 5, 30 days). Finished ones leave 24 h after they finished. Never My orders.
+  if (trackToken) {
+    const mine = await myPlaced(shop.id);
+    const states = await placedStates(shop.id, mine);
+    const kept = states ? keepPlaced(mine, states) : mine;
+    const signed = signPlaced(shop.id, addPlaced(kept, { n: reply.display_number, k: trackToken }));
+    if (signed) (await cookies()).set(PLACED_COOKIE, signed, placedCookieOptions(shop.base));
+  }
 
   // Whish: this browser may upload the payment screenshot for THIS order only
   // (signed, httpOnly, only on the order page — the order id never reaches the page).

@@ -61,6 +61,10 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
   }
 
   const whatsappLink = buildWhatsappLink(receipt);
+  // Step 11: this order's own tracking page (never My orders — that needs the private WhatsApp link).
+  const trackHref = receipt.trackToken && /^[0-9a-f]{48}$/.test(receipt.trackToken)
+    ? shopHref(await shopBaseFor(slug), `/track/${receipt.trackToken}`)
+    : null;
   // Whish: who to send the money to (the shop's current Whish details).
   const whish = receipt.paymentMethod === "whish" ? (await getShopBySlug(slug))?.whish ?? null : null;
 
@@ -88,6 +92,8 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           upload={uploadWhishProofAction.bind(null, slug, receipt.orderNumber)}
         />
       )}
+
+      {trackHref && <TrackButton href={trackHref} label={whish ? t.order.trackWhish : t.order.track} />}
 
       {whatsappLink ? (
         <section className="flex flex-col gap-3 rounded-2xl border-2 border-sf-accent bg-sf-surface p-4">
@@ -166,5 +172,26 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
         {t.common.backToShop}
       </Link>
     </div>
+  );
+}
+
+/** Big "Track your order" button (Whish: "Pay and follow your order here", under the Whish box). */
+function TrackButton({ href, label }: { href: string; label: string }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <Link
+        href={href}
+        prefetch={false}
+        className="flex min-h-14 items-center justify-center gap-2 rounded-full border-2 border-sf-accent bg-sf-surface px-5 text-center text-base font-semibold text-sf-accent-text"
+      >
+        <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+          <path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z" strokeLinejoin="round" />
+          <circle cx="7" cy="17.5" r="1.6" />
+          <circle cx="17" cy="17.5" r="1.6" />
+        </svg>
+        {label}
+      </Link>
+      <p className="text-center text-xs text-sf-muted">{t.order.trackHint}</p>
+    </section>
   );
 }

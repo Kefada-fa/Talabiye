@@ -943,6 +943,13 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   `review_remove_photos` (OWNERS) empties the photos + history line; the app deletes the files with the
   server key. The floating WhatsApp hides on the review page. Every Live poll uses `usePoll`
   (`lib/backoffice/use-poll.ts`: one timer, skip while busy, paused while the tab is hidden).
+- **Track button + "Your order · Track" bar (Step 11 add-on, no migration):** the order-placed page shows
+  "Track your order" (Whish: "Pay and follow your order here" under the Whish box) → `/track/<token>` (the
+  checkout reads the token with the admin client; `Receipt.trackToken`). The checkout also saves the order in the
+  signed httpOnly `sf_placed` cookie on the shop path (`lib/storefront/placed-orders.ts`, unit-tested: max 5,
+  30 days, bound to the shop; `placed-data.ts` reads states ONLY for the cookie's own tokens, never table rounds).
+  `PlacedBar` (layout, never in table mode, hidden on order / track / review pages) lists orders still on their
+  way; finished ones leave the list 24 h after `stage_at`. NEVER links My orders (a typed phone proves nothing).
 - Making someone a shop owner (until shop sign-up exists):
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.

@@ -25,6 +25,7 @@ import { shopHref, shopUrl } from "@/lib/storefront/shop-url";
 import { BookTable } from "@/components/storefront/book-table";
 import { showBookButton } from "@/lib/restaurant/book-table";
 import { getTableMode } from "@/lib/restaurant/table-session";
+import { PlacedBar } from "@/components/storefront/placed-bar";
 import { TableBillBar, TableNotice } from "@/components/storefront/table/table-ui";
 import { TableTypeGuard } from "@/components/storefront/order-type-guard";
 
@@ -98,6 +99,12 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
           <TableNotice base={shop.base} ended={tableMode?.state === "ended"} />
         </div>
       </Suspense>
+      {/* Orders placed from THIS browser, still on their way (never in table mode, never My orders). */}
+      {!table && (
+        <Suspense fallback={null}>
+          <PlacedBar shopId={shop.id} base={shop.base} />
+        </Suspense>
+      )}
       <main className="flex w-full min-w-0 flex-1 flex-col">{children}</main>
       {table && (
         <>

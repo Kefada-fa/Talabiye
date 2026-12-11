@@ -792,6 +792,15 @@ export const en = {
     stepText:
       "Your order is saved. Tap the button below to send it to {shop} on WhatsApp. Your order is confirmed once you send this message.",
     sendWhatsapp: "Send order on WhatsApp",
+    /** Step 11: this order's tracking page (this browser only). */
+    track: "Track your order",
+    trackWhish: "Pay and follow your order here",
+    trackHint: "See where your order is, any time. Keep this link: it is only for this order.",
+    /** The slim bar on the shop while an order placed from THIS browser is on its way. */
+    placedBar: "Your orders from this phone",
+    placedOne: "Your order {number}",
+    placedTrack: "Track",
+    placedTrackLabel: "Track order {number}",
     noWhatsapp: "{shop} will contact you to confirm your order.",
     summary: "Order summary",
     payment: "Payment: {method}",

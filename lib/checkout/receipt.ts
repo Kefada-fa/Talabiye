@@ -52,6 +52,8 @@ export type Receipt = {
   // TVA (10b+, null = off) + ≈ LBP of the total (the shop's rate)
   tva?: { rate: number; included: boolean; amount: number; added: number; number: string | null } | null;
   lbpRate?: number | null;
+  /** This order's tracking token (Step 11: "Track your order"). */
+  trackToken?: string | null;
 };
 
 /** The order page address: base = "" on the shop subdomain, "/<slug>" on the main domain. */
