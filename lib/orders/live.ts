@@ -62,9 +62,14 @@ export type LiveCard = {
 export type LiveBoard = { at: string; orders: LiveCard[]; balances: { due: number; count: number } };
 
 /** orders = new to confirm; whish = Whish screenshots to check; rounds / bills / waiters = tables. */
-export type LiveNeeds = { orders: number; whish: number; rounds: number; bills: number; waiters: number; total: number; tab: "orders" | "tables" | null };
+export type LiveNeeds = {
+  orders: number; whish: number; rounds: number; bills: number; waiters: number; total: number; tab: "orders" | "tables" | null;
+  /** Newest new website order / Whish screenshot (ms): the sound rings when it moves on, even if
+   *  another order was confirmed meanwhile and the COUNT stayed the same. */
+  latest: number;
+};
 
-export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, waiters: 0, total: 0, tab: null };
+export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, waiters: 0, total: 0, tab: null, latest: 0 };
 
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
@@ -178,8 +183,16 @@ export async function getLiveBoard(shopId: string): Promise<LiveBoard | null> {
 /** The "needs you" counts (Live badge) — zeros when not allowed / not set up yet. */
 export async function getLiveNeeds(shopId: string): Promise<LiveNeeds> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("live_needs", { p_shop_id: shopId });
+  const [{ data, error }, newest, proof] = await Promise.all([
+    supabase.rpc("live_needs", { p_shop_id: shopId }),
+    supabase.from("orders").select("created_at").eq("shop_id", shopId).eq("stage", "new").is("table_bill_id", null)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("orders").select("whish_proof_at").eq("shop_id", shopId).not("whish_proof_at", "is", null)
+      .order("whish_proof_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
   if (error || !data) return NO_NEEDS;
+  const time = (x: unknown) => (typeof x === "string" ? Date.parse(x) || 0 : 0);
+  const latest = Math.max(time(newest.data?.created_at), time(proof.data?.whish_proof_at));
   const d = data as Record<string, unknown>;
   const n = (k: string) => Math.max(0, Number(d[k]) || 0);
   return {
@@ -190,6 +203,7 @@ export async function getLiveNeeds(shopId: string): Promise<LiveNeeds> {
     waiters: n("waiters"),
     total: n("total"),
     tab: d.tab === "orders" || d.tab === "tables" ? d.tab : null,
+    latest,
   };
 }
 

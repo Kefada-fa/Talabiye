@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { myDevice } from "@/lib/storefront/my-orders";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
@@ -55,6 +56,8 @@ async function Track({ params }: { params: Props["params"] }) {
   const shop = await getShopBySlug(slug);
   if (!shop) notFound();
   const base = await shopBaseFor(slug);
+  // This phone opened the customer's private My orders link before (only a random id; checked by my_orders).
+  const remembered = (await myDevice()) !== null;
   const r = await getTrack(shop.id, token);
   if (!r.ok) {
     const slow = r.reason === "slow";
@@ -195,8 +198,9 @@ async function Track({ params }: { params: Props["params"] }) {
       <YourOrder o={o} lbpRate={shop.lbpRate} />
 
       {/* Plain /my: shows the orders only on a phone already remembered with the customer's OWN My orders
-          link — a (forwarded) tracking link never opens the order history. */}
-      <Link href={shopHref(base, "/my")} className={`${btn} border border-sf-border bg-sf-surface`}>{t.my.allOrders}</Link>
+          link — a (forwarded) tracking link never opens the order history. So the button only shows on
+          such a phone (otherwise it led to an empty "Your orders, no password" page). */}
+      {remembered && <Link href={shopHref(base, "/my")} className={`${btn} border border-sf-border bg-sf-surface`}>{t.my.allOrders}</Link>}
 
       <Link href={shopHref(base)} className="text-center text-sm font-medium text-sf-accent-text underline underline-offset-4">{T.backToShop}</Link>
     </div>

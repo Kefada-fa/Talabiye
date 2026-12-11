@@ -45,7 +45,8 @@ function LiveInner({ tab: first, tabs, needs: firstNeeds, orders, kitchen, table
     try {
       const n = await getLiveNeedsAction();
       const was = last.current;
-      if (n.orders > was.orders || n.whish > was.whish) sound.play("order");
+      // A NEWER order / screenshot (not just a bigger count: one confirmed + one new = same count).
+      if (n.latest > was.latest || n.orders > was.orders || n.whish > was.whish) sound.play("order");
       else if (n.rounds > was.rounds) sound.play("round");
       else if (n.bills + n.waiters > was.bills + was.waiters) sound.play("bill");
       last.current = n;

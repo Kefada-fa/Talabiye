@@ -86,6 +86,8 @@ export function LiveSoundProvider({ children }: { children: React.ReactNode }) {
       }
       await audio.current.resume();
       setReady(audio.current.state === "running");
+      // The phone may stop the sound later (screen off, a call…): show "tap for sound" then.
+      audio.current.onstatechange = () => setReady(audio.current?.state === "running");
       if (test) tones(audio.current, "order"); // the sound works
     } catch {
       // no sound on this device
@@ -101,10 +103,22 @@ export function LiveSoundProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("pointerdown", tap);
   }, [on, ready, unlock]);
 
-  // Keep the screen awake again when the tab comes back.
+  // Back on screen (phone unlocked, tab shown): keep the screen awake again and wake the
+  // sound up — phones put it to sleep with the screen. If the phone refuses without a tap,
+  // "Tap anywhere to turn the sound back on" shows (ready = false) and the next tap fixes it.
   useEffect(() => {
     const again = async () => {
-      if (on && document.visibilityState === "visible") lock.current = await wake();
+      if (!on || document.visibilityState !== "visible") return;
+      lock.current = await wake();
+      const a = audio.current;
+      if (a && a.state !== "running") {
+        try {
+          await a.resume();
+        } catch {
+          // needs a tap
+        }
+        setReady((a.state as AudioContextState) === "running");
+      }
     };
     document.addEventListener("visibilitychange", again);
     return () => document.removeEventListener("visibilitychange", again);
@@ -128,7 +142,11 @@ export function LiveSoundProvider({ children }: { children: React.ReactNode }) {
         void audio.current?.suspend().catch(() => {});
       },
       play: (k) => {
-        if (on && audio.current?.state === "running") tones(audio.current, k);
+        const a = audio.current;
+        if (!on || !a) return;
+        if (a.state === "running") tones(a, k);
+        // Asleep: try to wake it, then ring (works where the phone allows it without a tap).
+        else void a.resume().then(() => { if (a.state === "running") tones(a, k); }).catch(() => {});
       },
     }),
     [on, ready, unlock],
