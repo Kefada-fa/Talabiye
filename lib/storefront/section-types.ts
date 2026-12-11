@@ -81,7 +81,8 @@ export type SectionContent = {
   flash_deal: { title: L; product_id: string | null };
   steps: { title: L; steps: L[] };
   trust_badges: { badges: TrustBadge[]; custom: L[] };
-  review_highlight: { review_id: string | null };
+  /** Several reviews (all = every shown review, also future ones); older pages had one review_id. */
+  review_highlight: { review_ids: string[]; all: boolean };
   about: { title: L };
   contact: { title: L };
   footer_links: { links: { label: L; target: LinkTarget }[] };
@@ -149,6 +150,7 @@ export const LIMITS = {
   footerLabel: 30,
   footerLinks: 8,
   collection: 60,
+  reviews: 30,
 } as const;
 
 const NONE: LinkTarget = { to: "none" };
@@ -170,7 +172,7 @@ export function emptyContent<T extends SectionType>(type: T): SectionContent[T] 
     steps: { title: null, steps: [null, null, null] },
     // Every order is cash on delivery: always true.
     trust_badges: { badges: ["cod"], custom: [] },
-    review_highlight: { review_id: null },
+    review_highlight: { review_ids: [], all: false },
     about: { title: null },
     contact: { title: null },
     footer_links: { links: [] },
@@ -301,7 +303,13 @@ export function normalizeContent<T extends SectionType>(type: T, raw: unknown): 
       badges: [...new Set(arr(o.badges).filter((b): b is TrustBadge => (TRUST_BADGES as readonly unknown[]).includes(b)))],
       custom: arr(o.custom).map(loc),
     }),
-    review_highlight: () => ({ review_id: str(o.review_id) }),
+    review_highlight: () => {
+      const ids = arr(o.review_ids).filter((x): x is string => typeof x === "string");
+      const old = str(o.review_id);
+      const list = ids.length > 0 ? ids : old ? [old] : [];
+      // An older page with one picked review keeps exactly that one.
+      return { review_ids: [...new Set(list)].slice(0, LIMITS.reviews), all: o.all === true };
+    },
     about: () => ({ title: loc(o.title) }),
     contact: () => ({ title: loc(o.title) }),
     // Older footer links were a typed address ("link"): kept as a custom link.
@@ -503,7 +511,7 @@ export function checkSection(s: AnySection, productIds?: Set<string>): string[] 
       s.content.custom.forEach((x) => checkText(x, LIMITS.badgeText, f().ownBadge, out));
       break;
     case "review_highlight":
-      if (s.content.review_id && !UUID.test(s.content.review_id)) out.push(e().review);
+      if (s.content.review_ids.length > LIMITS.reviews || s.content.review_ids.some((x) => !UUID.test(x))) out.push(e().review);
       break;
     case "about":
     case "contact":

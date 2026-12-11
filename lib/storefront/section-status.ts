@@ -90,7 +90,7 @@ export function sectionNeed(s: AnySection, ctx: StatusContext): Need | null {
       return real.length > 0 || s.content.custom.some(has) ? null : "badge";
     }
     case "review_highlight":
-      return s.content.review_id && ctx.reviewIds.has(s.content.review_id) ? null : "review";
+      return (s.content.all ? ctx.reviewIds.size > 0 : s.content.review_ids.some((id) => ctx.reviewIds.has(id))) ? null : "review";
     case "about":
       return ctx.hasAbout ? null : "about";
     case "contact":

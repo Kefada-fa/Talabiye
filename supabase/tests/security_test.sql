@@ -5707,6 +5707,22 @@ insert into sec_results (who, test, result) values
     $q$select 1 where pg_temp.my() -> 'orders' -> 0 ->> 'review_token' is not null or (pg_temp.my() -> 'orders' -> 0 ->> 'rated')::boolean is not true$q$, 'empty',
     p_setup => $q$select pg_temp.rv_ready(); select public.my_open(pg_temp.my_tok(), pg_temp.dev(), '1.1.1.1'); select pg_temp.rv_send();
       update public.order_reviews set status = 'hidden' where id = pg_temp.rv_id()$q$)),
+('owner', 'review highlight: several reviews of the shop are saved, even one still waiting for approval (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 from (select public.save_shop_sections(pg_temp.demo_id(), jsonb_build_array(jsonb_build_object('id', 'r1', 'type', 'review_highlight', 'visible', true, 'content', jsonb_build_object('all', false, 'review_ids', jsonb_build_array(pg_temp.rv_id())))))) x$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
+('owner', 'review highlight: another shop''s review can''t be picked',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 from (select public.save_shop_sections(pg_temp.demo_id(), jsonb_build_array(jsonb_build_object('id', 'r1', 'type', 'review_highlight', 'visible', true, 'content', jsonb_build_object('all', false, 'review_ids', jsonb_build_array(pg_temp.rv_id(), (select r.id from public.order_reviews r join public.shops sh on sh.id = r.shop_id where sh.slug = 'glow-demo' limit 1))))))) x$q$, 'error', 'Only reviews of your shop',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
+('owner', 'review highlight: a made-up review id is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 from (select public.save_shop_sections(pg_temp.demo_id(), jsonb_build_array(jsonb_build_object('id', 'r1', 'type', 'review_highlight', 'visible', true, 'content', jsonb_build_object('all', false, 'review_ids', jsonb_build_array(gen_random_uuid())))))) x$q$, 'error', 'Only reviews of your shop',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('owner', 'review highlight: at most 30 reviews',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 from (select public.save_shop_sections(pg_temp.demo_id(), jsonb_build_array(jsonb_build_object('id', 'r1', 'type', 'review_highlight', 'visible', true, 'content', jsonb_build_object('all', false, 'review_ids', (select jsonb_agg(pg_temp.rv_id()) from generate_series(1, 31))))))) x$q$, 'error', 'at most 30 reviews',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner'); select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
 ('anon', 'review photos: the public can''t remove them',
   pg_temp.sec_check('anon', null, $q$select public.review_remove_photos(gen_random_uuid())$q$, 'denied'));
 

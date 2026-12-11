@@ -24,6 +24,8 @@ export const heroTextContrast = () => contrastRatio("#FFFFFF", underScrim(HERO_S
 // ------------------------------------------------------------ slideshow (10.5)
 
 export const HERO_SLIDE_MS = 5000; // each photo
+/** Review highlight row: a little faster than the banner photos. */
+export const REVIEW_SLIDE_MS = Math.round(HERO_SLIDE_MS * 0.7);
 export const HERO_VIDEO_SLIDE_MS = 10000; // the video slide
 
 /** Slide number that loops (−1 → last, n → 0). */

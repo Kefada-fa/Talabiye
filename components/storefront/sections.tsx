@@ -3,7 +3,7 @@ import Link from "next/link";
 import { fill, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { shopAssetUrl, mediaUrl } from "@/lib/storefront/photos";
-import type { AnySection, LinkTarget, Section, TrustBadge } from "@/lib/storefront/section-types";
+import { LIMITS, type AnySection, type LinkTarget, type Section, type TrustBadge } from "@/lib/storefront/section-types";
 import { SKINS } from "@/lib/storefront/skins";
 import type { ThemeId } from "@/lib/storefront/themes";
 import type { StoreProduct, StoreReview, StoreShop } from "@/lib/storefront/types";
@@ -17,7 +17,7 @@ import { Countdown, UntilEnd } from "./countdown";
 import { ShadeFinder, type Shade } from "./shade-finder";
 import { RowCarousel } from "./row-carousel";
 import { badgeColumns } from "@/lib/storefront/layout-rules";
-import { HERO_SCRIM_MAX, HERO_SCRIM_MIN, heroSlides, phoneShape } from "@/lib/storefront/hero";
+import { HERO_SCRIM_MAX, HERO_SCRIM_MIN, REVIEW_SLIDE_MS, heroSlides, phoneShape } from "@/lib/storefront/hero";
 import { isOnSale } from "@/lib/storefront/pricing";
 import { shopHref } from "@/lib/storefront/shop-url";
 
@@ -443,15 +443,20 @@ function TrustBadges({ s, ctx }: { s: Section<"trust_badges">; ctx: PageCtx }) {
 // ------------------------------------------------------------------ 13
 function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: PageCtx }) {
   const skin = SKINS[ctx.theme];
-  const r = ctx.reviews.find((x) => x.id === s.content.review_id);
-  if (!r) return null;
-  const p = ctx.products.find((x) => r.liked.includes(x.id));
-  return (
-    <Wrap>
-      <figure className={`mx-auto flex max-w-2xl flex-col items-center gap-4 p-8 text-center ${skin.card}`}>
+  // Only approved reviews ever reach ctx.reviews (order_reviews_public).
+  const list = s.content.all
+    ? ctx.reviews.slice(0, LIMITS.reviews)
+    : s.content.review_ids.map((id) => ctx.reviews.find((x) => x.id === id)).filter((r): r is NonNullable<typeof r> => !!r);
+  if (list.length === 0) return null;
+  const card = (r: (typeof list)[number], many: boolean) => {
+    const p = ctx.products.find((x) => r.liked.includes(x.id));
+    return (
+      <figure className={`flex h-full flex-col items-center gap-4 text-center ${many ? "p-6" : "mx-auto max-w-2xl p-8"} ${skin.card}`}>
         <Stars avg={r.rating} count={1} size="md" />
-        {r.text && <blockquote className={`${skin.heading} text-xl leading-snug md:text-2xl`}>“{r.text}”</blockquote>}
-        <figcaption className="text-sm text-sf-muted">
+        {r.text && (
+          <blockquote className={`${skin.heading} leading-snug ${many ? "line-clamp-6 text-lg" : "text-xl md:text-2xl"}`}>“{r.text}”</blockquote>
+        )}
+        <figcaption className="mt-auto text-sm text-sf-muted">
           {fill(t.shop.reviewBy, { name: r.name ?? t.reviews.anonymous })}
           {" · "}<span className="font-semibold">{t.reviews.verified}</span>
           {p && (
@@ -464,6 +469,17 @@ function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: Page
           )}
         </figcaption>
       </figure>
+    );
+  };
+  if (list.length === 1) return <Wrap>{card(list[0], false)}</Wrap>;
+  // Several: a row that slides by itself (a little faster than the banner photos) and swipes by hand.
+  return (
+    <Wrap>
+      <RowCarousel autoplay every={REVIEW_SLIDE_MS} wide label={t.shop.reviewsRow}>
+        {list.map((r) => (
+          <li key={r.id} className="w-[85%] shrink-0 snap-start sm:w-[360px]">{card(r, true)}</li>
+        ))}
+      </RowCarousel>
     </Wrap>
   );
 }

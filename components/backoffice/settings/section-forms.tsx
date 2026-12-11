@@ -606,18 +606,50 @@ function BadgesForm({ content: c, set }: Props<"trust_badges">) {
 function ReviewForm({ content: c, set, ctx }: Props<"review_highlight">) {
   const reviews = ctx.design.reviews;
   if (reviews.length === 0) return <Note tone="warning">{sp.noReviews}</Note>;
+  // Reviews hidden since they were picked are left out (the shop never shows them anyway).
+  const picked = c.review_ids.filter((id) => reviews.some((r) => r.id === id));
+  const toggle = (id: string) =>
+    set({ ...c, review_ids: picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id].slice(0, LIMITS.reviews) });
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex flex-col gap-3">
       <legend className="mb-1 text-sm font-semibold">{sp.pickReview}</legend>
-      {reviews.map((r) => (
-        <label key={r.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 ${c.review_id === r.id ? "border-bo-accent bg-bo-accent/5" : "border-bo-border bg-white"}`}>
-          <input type="radio" name="review-highlight" checked={c.review_id === r.id} onChange={() => set({ review_id: r.id })} className="mt-0.5 h-5 w-5 accent-bo-accent" />
-          <span className="flex min-w-0 flex-col gap-0.5 text-sm">
-            <span className="font-semibold">{"★".repeat(r.rating)}<span className="text-bo-muted">{"★".repeat(5 - r.rating)}</span> · {r.name}{r.product ? ` · ${r.product}` : ""}</span>
-            {r.text && <span className="line-clamp-3 text-bo-muted">{r.text}</span>}
-          </span>
-        </label>
-      ))}
+      <div className="flex flex-col gap-2">
+        {([true, false] as const).map((all) => (
+          <label key={String(all)} className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 ${c.all === all ? "border-bo-accent bg-bo-accent/5" : "border-bo-border bg-white"}`}>
+            <input type="radio" name="review-mode" checked={c.all === all} onChange={() => set({ ...c, all })} className="mt-0.5 h-5 w-5 accent-bo-accent" />
+            <span className="flex flex-col gap-0.5 text-sm">
+              <span className="font-semibold">{all ? sp.reviewsAll : sp.reviewsPick}</span>
+              {all && <span className="text-bo-muted">{sp.reviewsAllHint}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+      {!c.all && (
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold">{fill(sp.reviewsPicked, { count: picked.length })}</span>
+            <button type="button" onClick={() => set({ ...c, review_ids: reviews.map((r) => r.id).slice(0, LIMITS.reviews) })} className="min-h-11 rounded-xl px-2 font-semibold text-bo-accent underline underline-offset-4">
+              {sp.reviewsSelectAll}
+            </button>
+            <button type="button" onClick={() => set({ ...c, review_ids: [] })} disabled={picked.length === 0} className="min-h-11 rounded-xl px-2 font-semibold text-bo-accent underline underline-offset-4 disabled:opacity-40">
+              {sp.reviewsClear}
+            </button>
+          </div>
+          {reviews.length > LIMITS.reviews && <Note>{fill(sp.reviewsMax, { max: LIMITS.reviews })}</Note>}
+          {reviews.map((r) => {
+            const on = picked.includes(r.id);
+            return (
+              <label key={r.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 ${on ? "border-bo-accent bg-bo-accent/5" : "border-bo-border bg-white"}`}>
+                <input type="checkbox" checked={on} onChange={() => toggle(r.id)} disabled={!on && picked.length >= LIMITS.reviews} className="mt-0.5 h-5 w-5 accent-bo-accent" />
+                <span className="flex min-w-0 flex-col gap-0.5 text-sm">
+                  <span className="font-semibold">{"★".repeat(r.rating)}<span className="text-bo-muted">{"★".repeat(5 - r.rating)}</span> · {r.name}{r.product ? ` · ${r.product}` : ""}</span>
+                  {r.text && <span className="line-clamp-3 text-bo-muted">{r.text}</span>}
+                </span>
+              </label>
+            );
+          })}
+        </>
+      )}
     </fieldset>
   );
 }

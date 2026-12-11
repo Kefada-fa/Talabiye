@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
  * slow auto-scroll that loops. It pauses on hover / touch / keyboard focus
  * and never runs for reduced-motion users or when the owner turned it off.
  */
-export function RowCarousel({ autoplay, children, label }: { autoplay: boolean; children: React.ReactNode; label: string }) {
+export function RowCarousel({ autoplay, children, label, every = 3500, wide = false }: { autoplay: boolean; children: React.ReactNode; label: string; every?: number; wide?: boolean }) {
   const box = useRef<HTMLUListElement>(null);
   const paused = useRef(false);
   const [edges, setEdges] = useState({ start: true, end: false });
@@ -40,17 +40,23 @@ export function RowCarousel({ autoplay, children, label }: { autoplay: boolean; 
       const atEnd = Math.abs(el.scrollLeft) + el.clientWidth >= el.scrollWidth - 4;
       if (atEnd) el.scrollTo({ left: 0, behavior: "smooth" }); // loop back to the start
       else step(1);
-    }, 3500);
+    }, every);
     return () => window.clearInterval(id);
-  }, [autoplay]);
+  }, [autoplay, every]);
 
   const pause = () => (paused.current = true);
   const resume = () => (paused.current = false);
+  // After a swipe, wait a moment, then move on by itself again.
+  const later = useRef(0);
+  const resumeLater = () => {
+    window.clearTimeout(later.current);
+    later.current = window.setTimeout(resume, every * 2);
+  };
   const arrow =
     "absolute top-[38%] z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-sf-border bg-sf-surface/90 text-xl text-sf-text shadow-md backdrop-blur transition-opacity hover:border-sf-text disabled:pointer-events-none disabled:opacity-0 md:flex";
   return (
-    <div className="relative" onMouseEnter={pause} onMouseLeave={resume} onFocusCapture={pause} onBlurCapture={resume} onTouchStart={pause}>
-      <ul ref={box} onScroll={measure} aria-label={label} className="sf-scroller -mx-4 flex gap-3 overflow-x-auto scroll-px-4 px-4 pb-2">
+    <div className="relative" onMouseEnter={pause} onMouseLeave={resume} onFocusCapture={pause} onBlurCapture={resume} onTouchStart={() => { window.clearTimeout(later.current); pause(); }} onTouchEnd={resumeLater}>
+      <ul ref={box} onScroll={measure} aria-label={label} className={`sf-scroller -mx-4 flex gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 ${wide ? "snap-x snap-mandatory" : ""}`}>
         {children}
       </ul>
       <button type="button" aria-label={t.shop.scrollBack} disabled={edges.start} onClick={() => step(-1)} className={`${arrow} start-0 -ms-2 rtl:rotate-180`}>‹</button>

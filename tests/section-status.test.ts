@@ -51,7 +51,8 @@ test("each type: what it needs, and complete once it has it", () => {
     [sec("occasions", { chips: [{ label: { en: "Eid" }, target: { to: "collection", collection: "" } }] }), sec("occasions", { chips: [{ label: { en: "Eid" }, target: { to: "collection", collection: "Boys" } }] }), "chip"],
     [sec("shade_finder", { option_name: "Size" }), sec("shade_finder", { option_name: "Shade" }), "swatchOption"],
     [sec("steps"), sec("steps", { steps: [null, { en: "Order" }, null] }), "step"],
-    [sec("review_highlight", { review_id: P1 }), sec("review_highlight", { review_id: REVIEW }), "review"],
+    [sec("review_highlight", { review_ids: [P1] }), sec("review_highlight", { review_ids: [P1, REVIEW] }), "review"],
+    [sec("review_highlight", { review_ids: [] }), sec("review_highlight", { all: true }), "review"],
     [sec("footer_links", { links: [{ label: { en: "x" }, target: { to: "none" } }] }), sec("footer_links", { links: [{ label: { en: "x" }, target: { to: "page", page: "about" } }] }), "link"],
   ];
   for (const [missing, complete, need] of cases) {
@@ -101,4 +102,10 @@ test("status order: not used by the theme > hidden > needs > live", () => {
   assert.deepEqual(sectionStatus({ ...empty, visible: false } as AnySection, "glow", ctx()), { state: "hidden" });
   assert.deepEqual(sectionStatus(empty, "glow", ctx()), { state: "needs", need: "swatchOption" });
   assert.deepEqual(sectionStatus(sec("shade_finder", { option_name: "Shade" }), "glow", ctx()), { state: "live" });
+});
+
+test("review highlight: several reviews or all; live while at least one is shown", () => {
+  assert.equal(sectionNeed(sec("review_highlight"), ctx()), "review"); // a new section picks nothing
+  assert.equal(sectionNeed(sec("review_highlight", { all: true }), ctx({ reviewIds: new Set() })), "review");
+  assert.equal(sectionNeed(sec("review_highlight", { review_ids: [REVIEW] }), ctx({ reviewIds: new Set() })), "review");
 });
