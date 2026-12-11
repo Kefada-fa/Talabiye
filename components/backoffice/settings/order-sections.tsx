@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { itemsOnlyAllowed } from "@/lib/orders/whish-split";
 import { brand } from "@/config/brand";
 import {
   saveDepositsAction,
@@ -87,7 +88,11 @@ export function WhishSection({ settings }: { settings: ShopSettings }) {
             </select>
             <span className="text-sm font-normal text-bo-muted">{w.minutesHint}</span>
           </label>
-          <Toggle label={w.itemsOnly} hint={w.itemsOnlyHint} checked={v.itemsOnly} onChange={(x) => sec.update("itemsOnly", x)} />
+          {itemsOnlyAllowed(settings.deliveryBy) ? (
+            <Toggle label={w.itemsOnly} hint={w.itemsOnlyHint} checked={v.itemsOnly} onChange={(x) => sec.update("itemsOnly", x)} />
+          ) : (
+            <p className="text-sm text-bo-muted">{w.itemsOnlyCompanyOnly}</p>
+          )}
           <TextField label={w.note} placeholder={w.notePlaceholder} value={v.note} onChange={(x) => sec.update("note", x)} error={sec.errors.note} max={300} multiline rows={2} />
         </div>
       )}

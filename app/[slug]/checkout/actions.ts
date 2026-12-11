@@ -1,7 +1,6 @@
 "use server";
 
 import { uniqueParts } from "@/lib/orders/address";
-import { whishCash } from "@/lib/orders/whish-split";
 import { signWhishToken, WHISH_COOKIE, WHISH_COOKIE_MAX_AGE } from "@/lib/checkout/whish-token";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -131,6 +130,7 @@ type PlaceOrderReply =
       lng?: number | null;
       payment_method: "cod" | "whish";
       whish_due_at?: string | null;
+      courier_fee?: number | string | null;
       extra_fees?: { label: string; amount: number }[];
       gift_wrap?: boolean;
       gift_message?: string | null;
@@ -340,7 +340,8 @@ export async function placeOrderAction(
       : null,
     lbpRate: shop.lbpRate,
     trackToken,
-    whishCash: whishCash({ payment: reply.payment_method, itemsOnly: !!shop.whish?.itemsOnly, method: reply.method, deliveryFee: Number(reply.delivery_fee) }),
+    // Items-only Whish: the delivery company's fee, paid in cash to its driver (not the shop's money).
+    whishCash: reply.courier_fee != null ? Number(reply.courier_fee) : 0,
   };
 
   const path = receiptPath(shop.base, reply.order_number);

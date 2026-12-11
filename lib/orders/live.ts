@@ -1,6 +1,5 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { whishCash } from "@/lib/orders/whish-split";
 import { t } from "@/lib/i18n";
 import { getReceiptOrder, type ReceiptOrder } from "@/lib/restaurant/kitchen";
 import { beirutDayStart, DONE_STAGES, isDeliveryBy, isStage, type DeliveryBy, type Method, type Stage } from "./stages";
@@ -40,8 +39,8 @@ export type LiveCard = {
   /** Whish (null = cash): waiting / proof (screenshot to check) / received, and when it was due. */
   whish: { status: "waiting" | "proof" | "received"; dueAt: string | null } | null;
   deposit: { status: "none" | "requested" | "paid"; amount: number };
-  /** Whish = items only: the delivery fee the driver collects in cash (0 = none). */
-  whishCash: number;
+  /** Items-only Whish: the customer pays the delivery fee to the company (never shown in the back office). */
+  courierPays: boolean;
   /** Who took it (Step 11 B1): the company or the driver's name, the tracking number, the hand-over. */
   partner: string | null;
   partnerKind: "company" | "driver" | null;
@@ -76,7 +75,7 @@ export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, w
 
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
-  "area_name, governorate, city, customer_language, delivery_fee, whish_items_only, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone, customer_my_links (token)), order_reviews (id), " +
+  "area_name, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone, customer_my_links (token)), order_reviews (id), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
   "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token";
 
@@ -96,7 +95,7 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
     method: (o.method as Method) ?? "delivery",
     payment: o.payment_method === "whish" ? "whish" : "cod",
     total: Number(o.total ?? 0),
-    whishCash: whishCash({ payment: String(o.payment_method), itemsOnly: o.whish_items_only === true, method: String(o.method), deliveryFee: Number(o.delivery_fee ?? 0) }),
+    courierPays: o.courier_fee != null,
     day: typeof o.fulfil_date === "string" ? o.fulfil_date : null,
     time: typeof o.fulfil_time === "string" ? o.fulfil_time.slice(0, 5) : null,
     kitchen: o.kitchen_state !== null && o.kitchen_state !== undefined,
@@ -252,8 +251,6 @@ export type LiveDetail = ReceiptOrder & {
   lang: MsgLang;
   whish: { status: "waiting" | "proof" | "received"; dueAt: string | null; hasProof: boolean; proofs: number } | null;
   deposit: { status: "none" | "requested" | "paid"; amount: number };
-  /** Whish = items only: the delivery fee paid in cash on delivery (0 = none). */
-  whishCash: number;
   stage: Stage | null;
   statusValue: LiveCard["status"];
   paymentMethod: "cod" | "whish";
@@ -285,7 +282,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token")
       .eq("id", orderId)
       .maybeSingle(),
   ]);
@@ -309,7 +306,6 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
       status: o.deposit_status === "requested" || o.deposit_status === "paid" ? o.deposit_status : "none",
       amount: Number(o.deposit_amount ?? 0),
     },
-    whishCash: whishCash({ payment: String(o.payment_method), itemsOnly: o.whish_items_only === true, method: String(o.method), deliveryFee: receipt.deliveryFee }),
     stage: isStage(o.stage) ? o.stage : null,
     statusValue: o.status as LiveCard["status"],
     paymentMethod: o.payment_method === "whish" ? "whish" : "cod",

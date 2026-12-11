@@ -5728,22 +5728,18 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('anon', null, $q$select public.review_remove_photos(gen_random_uuid())$q$, 'denied'));
 
 -- =====================================================================
--- G12. Whish = items only: delivery fee in cash on delivery (migration 20261225100000)
+-- G12. Whish = items only, delivery COMPANY shops (migrations 20261225100000 + 20261226100000)
 -- =====================================================================
--- A Whish DELIVERY order with the shop on "items only" (staff can act on it).
-create or replace function pg_temp.wi_order(p_method text default 'delivery')
+-- A Whish DELIVERY order at a shop on "items only" (p_by = how the shop delivers); staff can act on it.
+create or replace function pg_temp.wi_order(p_method text default 'delivery', p_by text default 'company')
 returns void language sql as $f$
   select pg_temp.whish_on();
-  update public.shops set whish_items_only = true, delivery_by = 'both' where slug = 'kefada-demo';
-  select pg_temp.pay_order('whish', p_method);
+  update public.shops set whish_items_only = true, delivery_by = p_by where slug = 'kefada-demo';
+  select set_config('test.reply', pg_temp.pay_order('whish', p_method)::text, true);
   select pg_temp.as_staff();
 $f$;
--- Our own driver takes it (out for delivery).
-create or replace function pg_temp.wi_driver()
-returns void language sql as $f$
-  select pg_temp.add_driver();
-  select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'driver', pg_temp.drv(), '{}'::jsonb);
-$f$;
+create or replace function pg_temp.wi_reply()
+returns jsonb language sql as $f$ select current_setting('test.reply')::jsonb $f$;
 -- A company delivered it.
 create or replace function pg_temp.wi_company()
 returns void language sql as $f$
@@ -5753,62 +5749,64 @@ returns void language sql as $f$
 $f$;
 
 insert into sec_results (who, test, result) values
-('server', 'whish items only: the order keeps the choice; the cash part = the delivery fee (control)',
+('server', 'whish items only: the delivery fee leaves the shop''s order (fee 0, total = items) and goes to courier_fee (control)',
   pg_temp.sec_check(null, null,
-    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.whish_items_only and o.delivery_fee > 0
-         and private.whish_cash(o) = o.delivery_fee and private.cash_part(o) = o.delivery_fee$q$, 'rows',
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.whish_items_only and o.delivery_fee = 0
+         and o.courier_fee > 0 and o.total = o.subtotal - o.discount + o.tva_added$q$, 'rows',
     p_setup => $q$select pg_temp.wi_order()$q$)),
-('server', 'whish items only: the shop setting off = Whish pays everything (control)',
-  pg_temp.sec_check(null, null,
-    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and not o.whish_items_only and private.whish_cash(o) = 0$q$, 'rows',
-    p_setup => $q$select pg_temp.whish_on(); select pg_temp.pay_order('whish')$q$)),
-('server', 'whish items only: tracking page = send total − delivery fee on Whish, delivery fee in cash (control)',
+('server', 'whish items only: the customer''s receipt = items + the company''s fee; Whish = the items (control)',
   pg_temp.sec_check(null, null,
     $q$select 1 from public.orders o where o.id = pg_temp.last_order_id()
-         and (private.track_view(o) ->> 'whish_amount')::numeric = o.total - o.delivery_fee
-         and (private.track_view(o) ->> 'cash')::numeric = o.delivery_fee$q$, 'rows',
+         and (pg_temp.wi_reply() ->> 'whish_amount')::numeric = o.total
+         and (pg_temp.wi_reply() ->> 'courier_fee')::numeric = o.courier_fee
+         and (pg_temp.wi_reply() ->> 'delivery_fee')::numeric = o.courier_fee
+         and (pg_temp.wi_reply() ->> 'total')::numeric = o.total + o.courier_fee$q$, 'rows',
     p_setup => $q$select pg_temp.wi_order()$q$)),
-('staff', 'whish items only: Whish received = confirmed but NOT paid yet (delivery fee still to collect)',
+('server', 'whish items only: never for shops with their own drivers — Whish = everything',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and (o.whish_items_only or o.courier_fee is not null or o.delivery_fee = 0)$q$, 'empty',
+    p_setup => $q$select pg_temp.wi_order('delivery', 'own')$q$)),
+('server', 'whish items only: never with both own drivers and companies either',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and (o.whish_items_only or o.courier_fee is not null)$q$, 'empty',
+    p_setup => $q$select pg_temp.wi_order('delivery', 'both')$q$)),
+('server', 'whish items only: the shop setting off = Whish pays everything (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and not o.whish_items_only and o.courier_fee is null and o.delivery_fee > 0$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); update public.shops set delivery_by = 'company' where slug = 'kefada-demo'; select pg_temp.pay_order('whish')$q$)),
+('server', 'whish items only: pickup is untouched (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and not o.whish_items_only and o.courier_fee is null$q$, 'rows',
+    p_setup => $q$select pg_temp.wi_order('pickup')$q$)),
+('server', 'whish items only: tracking page = items on Whish, the fee as delivery, cash ready = the fee (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id()
+         and (private.track_view(o) ->> 'whish_amount')::numeric = o.total
+         and (private.track_view(o) ->> 'delivery_fee')::numeric = o.courier_fee
+         and (private.track_view(o) ->> 'total')::numeric = o.total + o.courier_fee
+         and (private.track_view(o) ->> 'cash')::numeric = o.courier_fee$q$, 'rows',
+    p_setup => $q$select pg_temp.wi_order()$q$)),
+('staff', 'whish items only: Whish received = paid (the shop''s money is complete) (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select public.whish_received(pg_temp.last_order_id());
-       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'pending' and whish_status = 'received' and stage = 'confirmed'$q$, 'rows',
+       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and stage = 'confirmed'$q$, 'rows',
     p_setup => $q$select pg_temp.wi_order()$q$)),
-('staff', 'whish items only: our driver delivers (fee in cash) after Whish received = paid (control)',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.order_stage(pg_temp.last_order_id(), 'delivered');
-       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and stage = 'delivered'$q$, 'rows',
-    p_setup => $q$select pg_temp.wi_order(); select public.whish_received(pg_temp.last_order_id()); select pg_temp.wi_driver()$q$)),
-('staff', 'whish items only: delivered before the Whish part is in = still not paid',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.order_stage(pg_temp.last_order_id(), 'delivered');
-       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid'$q$, 'empty',
-    p_setup => $q$select pg_temp.wi_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed'); select pg_temp.wi_driver()$q$)),
-('staff', 'whish items only: Whish received after our driver delivered = paid at once (control)',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.whish_received(pg_temp.last_order_id());
-       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid'$q$, 'rows',
-    p_setup => $q$select pg_temp.wi_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed'); select pg_temp.wi_driver();
-      select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$)),
-('server', 'whish items only: the company collects the delivery fee and keeps it — balance line $0 (control)',
+('server', 'whish items only: the company collects nothing for the shop and keeps its fee — balance 0 / 0 / 0 (control)',
   pg_temp.sec_check(null, null,
     $q$select 1 from public.orders o, private.balance_line(o) b where o.id = pg_temp.last_order_id()
-         and b.collect = o.delivery_fee and b.fee = o.delivery_fee and b.due = 0$q$, 'rows',
-    p_setup => $q$select pg_temp.wi_order(); select public.whish_received(pg_temp.last_order_id()); select pg_temp.wi_company()$q$)),
-('owner', 'whish items only: collecting from the company makes it paid when the Whish part is in (control)',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$select pg_temp.collect_it(0);
-       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and not balance_open$q$, 'rows',
-    p_setup => $q$select pg_temp.wi_order(); select public.whish_received(pg_temp.last_order_id()); select pg_temp.wi_company(); select pg_temp.as_owner()$q$)),
-('owner', 'whish items only: collecting before the Whish part is in leaves it unpaid',
+         and b.collect = 0 and b.fee = 0 and b.due = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.wi_order(); select public.whish_received(pg_temp.last_order_id());
+      update public.delivery_companies set fee_delivery = 3 where shop_id = pg_temp.demo_id(); select pg_temp.wi_company()$q$)),
+('owner', 'whish items only: delivered before the Whish part is in — collecting from the company leaves it unpaid',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$select pg_temp.collect_it(0);
        select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid'$q$, 'empty',
     p_setup => $q$select pg_temp.wi_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed'); select pg_temp.wi_company(); select pg_temp.as_owner()$q$)),
-('staff', 'whish items only: pickup has no delivery fee — Whish received = paid (control)',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.whish_received(pg_temp.last_order_id());
-       select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid'$q$, 'rows',
-    p_setup => $q$select pg_temp.wi_order('pickup')$q$)),
+('server', 'whish items only: customer pays cash instead = the shop collects the items, the customer also pays the fee (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.payment_method = 'cod' and private.cash_part(o) = o.total
+         and (private.track_view(o) ->> 'cash')::numeric = o.total + o.courier_fee$q$, 'rows',
+    p_setup => $q$select pg_temp.wi_order(); select public.whish_to_cash(pg_temp.last_order_id())$q$)),
 ('owner', 'whish items only: the owner changes the shop setting (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$update public.shops set whish_items_only = false where id = pg_temp.demo_id() returning 1$q$, 'rows',
@@ -5817,9 +5815,9 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$update public.shops set whish_items_only = false where id = pg_temp.demo_id() returning 1$q$, 'empty',
     p_setup => $q$select pg_temp.as_staff()$q$)),
-('staff', 'whish items only: staff can''t change it on an order',
+('staff', 'whish items only: staff can''t change an order''s fee or the choice',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$update public.orders set whish_items_only = false where id = pg_temp.last_order_id()$q$, 'denied',
+    $q$update public.orders set courier_fee = 0, whish_items_only = false where id = pg_temp.last_order_id()$q$, 'denied',
     p_setup => $q$select pg_temp.wi_order()$q$)),
 ('anon', 'whish items only: the money helpers are private',
   pg_temp.sec_check('anon', null, $q$select private.cash_part(o) from public.orders o limit 1$q$, 'denied'));

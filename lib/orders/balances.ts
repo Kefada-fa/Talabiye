@@ -13,17 +13,16 @@ export type BalanceOrder = {
   deposit: { status: string; amount: number };
   companyFee: number | null;
   returnFee: number | null;
-  /** Whish = items only: the delivery fee the company collects in cash and KEEPS. */
-  whishCash?: number;
+  /** Items-only Whish order (delivery company shops): nothing to collect, the company keeps its fee. */
+  itemsOnlyWhish?: boolean;
 };
 export type BalanceLine = { kind: "delivered" | "returned"; collect: number; fee: number; due: number };
 
 const cents = (n: number) => Math.round(n * 100) / 100 || 0; // never -0
 
 /** Collect from the customer (0 when already paid; minus a paid deposit). */
-export function toCollectFromCustomer(o: Pick<BalanceOrder, "status" | "total" | "deposit" | "whishCash">): number {
-  if (o.status === "paid") return 0;
-  if ((o.whishCash ?? 0) > 0) return cents(o.whishCash ?? 0);
+export function toCollectFromCustomer(o: Pick<BalanceOrder, "status" | "total" | "deposit" | "itemsOnlyWhish">): number {
+  if (o.status === "paid" || o.itemsOnlyWhish) return 0;
   const dep = o.deposit.status === "paid" ? o.deposit.amount : 0;
   return cents(Math.max(0, o.total - dep));
 }
@@ -39,8 +38,7 @@ export function balanceLine(o: BalanceOrder): BalanceLine | null {
   }
   if (o.stage === "delivered") {
     const collect = toCollectFromCustomer(o);
-    // Whish items only: the company keeps the delivery fee it collected (due 0).
-    const fee = (o.whishCash ?? 0) > 0 ? collect : cents(o.companyFee ?? 0);
+    const fee = o.itemsOnlyWhish ? 0 : cents(o.companyFee ?? 0);
     return { kind: "delivered", collect, fee, due: cents(collect - fee) };
   }
   return null;

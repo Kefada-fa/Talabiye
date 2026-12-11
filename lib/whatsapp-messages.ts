@@ -24,11 +24,12 @@ export const AR_MESSAGES: Record<TemplateKey, string> = {
 };
 
 /** Small words and sentences inside the messages. */
-export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; asap: string; depositWhish: string | null; track: string; my: string }> = {
+export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence: string; pickup: string; asap: string; depositWhish: string | null; track: string; my: string }> = {
   en: {
     track: "Follow your order: {track_link}",
     my: "All your orders: {my_link}",
     paidSentence: "Already paid — nothing to pay on delivery.",
+    courierSentence: "Your order is paid — just pay the delivery fee to the driver.",
     pickup: "Pickup from the shop",
     asap: "as soon as possible",
     depositWhish: null, // English gets the shop's own "how to pay" text instead
@@ -37,6 +38,7 @@ export const MSG_WORDS: Record<MsgLang, { paidSentence: string; pickup: string; 
     track: "تابع طلبك هنا: {track_link}",
     my: "كل طلباتك: {my_link}",
     paidSentence: "طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام.",
+    courierSentence: "طلبك مدفوع، فقط ادفع رسوم التوصيل للسائق.",
     pickup: "استلام من المحل",
     asap: "في أقرب وقت",
     depositWhish: "يمكنك إرساله عبر Whish إلى {whish_number} ({whish_name}).",
@@ -71,8 +73,10 @@ export function leftToPay(o: { total: number; paid: boolean; depositPaid: number
  * {to_pay}.") becomes "Already paid — nothing to pay on delivery." Works on
  * the shop's own English text too (whatever sentence holds {to_pay}).
  */
-export function paidInstead(text: string, lang: MsgLang): string {
-  return text.replace(/(^|[.!?؟\n]\s*)[^.!?؟\n]*\{to_pay\}[^.!?؟\n]*[.!?؟]?/, (_m, lead: string) => lead + MSG_WORDS[lang].paidSentence);
+export function paidInstead(text: string, lang: MsgLang, courierPays = false): string {
+  // Items-only Whish: paid, but the customer still pays the delivery company's fee to its driver.
+  const sentence = courierPays ? MSG_WORDS[lang].courierSentence : MSG_WORDS[lang].paidSentence;
+  return text.replace(/(^|[.!?؟\n]\s*)[^.!?؟\n]*\{to_pay\}[^.!?؟\n]*[.!?؟]?/, (_m, lead: string) => lead + sentence);
 }
 
 /** Whish time already passed: "before {pay_by}" → "as soon as possible". */
@@ -86,6 +90,8 @@ export type MessageOptions = {
   extra?: string | null;
   /** Nothing to pay at the door (paid by Whish, or the deposit covers it all). */
   nothingToPay?: boolean;
+  /** Items-only Whish: "paid — just pay the delivery fee to the driver" instead of "nothing to pay". */
+  courierPays?: boolean;
   /** The Whish time has passed. */
   overdue?: boolean;
   /** The shop takes Whish (adds the Arabic "send it on Whish" line to a deposit request). */
@@ -101,7 +107,7 @@ export function orderMessage(
   opts: MessageOptions = {},
 ): string {
   let text = messageText(key, lang, saved);
-  if (opts.nothingToPay && ON_THE_WAY.includes(key)) text = paidInstead(text, lang);
+  if (opts.nothingToPay && ON_THE_WAY.includes(key)) text = paidInstead(text, lang, opts.courierPays);
   if (opts.overdue && key === "whish") text = overdueInstead(text, lang);
   const line = MSG_WORDS[lang].depositWhish;
   if (key === "deposit" && opts.whishOn && line) text = `${text} ${line}`;

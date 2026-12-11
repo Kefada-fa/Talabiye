@@ -1,36 +1,44 @@
 /**
- * Whish = items only (shop setting, migration 20261225100000). A Whish DELIVERY order is paid in
- * two parts: the customer sends total − delivery fee on Whish and pays the delivery fee in cash to
- * the driver (a delivery company keeps that fee). Same rules as private.whish_cash / cash_part.
+ * Whish = items only (migrations 20261225100000 + 20261226100000), ONLY for shops that deliver with a
+ * delivery COMPANY. The delivery fee is the company's: it is not part of the shop's order (delivery_fee
+ * 0, total = the items) and is kept in orders.courier_fee — the back office never shows it; the
+ * customer's pages add it back ("pay it in cash to the driver"). Same rules as private.whish_cash /
+ * private.cash_part / private.balance_line.
  */
+export type DeliveryBy = "company" | "own" | "both";
+
+/** The setting can only be used by shops delivering with a company (own drivers: Whish = everything). */
+export const itemsOnlyAllowed = (by: DeliveryBy | string | null | undefined): boolean => by === "company";
+
+/** Shop setting + how the shop delivers → is this checkout "items only"? */
+export const itemsOnlyActive = (setting: boolean, by: DeliveryBy | string | null | undefined): boolean => setting && itemsOnlyAllowed(by);
+
 export type SplitOrder = {
   status: string;
-  method: string;
   payment: string; // "cod" | "whish"
-  total: number;
-  deliveryFee: number;
-  /** The order was placed while the shop had "Whish = items only" on. */
+  /** The order was placed "items only" (orders.whish_items_only). */
   itemsOnly: boolean;
+  /** The company's delivery fee the customer pays in cash (orders.courier_fee). */
+  courierFee: number | null;
+  /** The SHOP's total (the items, without the company's fee). */
+  total: number;
   deposit?: { status: string; amount: number };
 };
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
-/** The cash part of a Whish order (the delivery fee) — 0 for pickup, full-Whish and cash orders. */
-export function whishCash(o: Pick<SplitOrder, "payment" | "itemsOnly" | "method" | "deliveryFee">): number {
-  return o.payment === "whish" && o.itemsOnly && o.method === "delivery" ? cents(Math.max(0, o.deliveryFee)) : 0;
+/** The customer's cash for the delivery company (items-only Whish orders), 0 otherwise. */
+export function courierCash(o: Pick<SplitOrder, "payment" | "itemsOnly" | "courierFee">): number {
+  return o.payment === "whish" && o.itemsOnly ? cents(Math.max(0, o.courierFee ?? 0)) : 0;
 }
 
-/** What the customer sends on Whish. */
-export function whishAmount(o: Pick<SplitOrder, "payment" | "itemsOnly" | "method" | "deliveryFee" | "total">): number {
-  return cents(Math.max(0, o.total - whishCash(o)));
-}
-
-/** What the courier collects at the door (0 once paid). */
-export function cashPart(o: SplitOrder): number {
+/** What the SHOP collects at the door through its courier: 0 once paid and for items-only Whish orders. */
+export function shopCollect(o: SplitOrder): number {
   if (o.status === "paid") return 0;
-  const cash = whishCash(o);
-  if (cash > 0) return cash;
+  if (o.payment === "whish" && o.itemsOnly) return 0;
   const dep = o.deposit?.status === "paid" ? o.deposit.amount : 0;
   return cents(Math.max(0, o.total - dep));
 }
+
+/** What the customer pays in all: the shop's total + the company's fee. */
+export const customerTotal = (o: Pick<SplitOrder, "total" | "courierFee">): number => cents(o.total + (o.courierFee ?? 0));

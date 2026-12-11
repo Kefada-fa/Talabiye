@@ -1408,10 +1408,6 @@ export const en = {
       money: {
         title: "Payment",
         whishWaiting: "Whish · waiting",
-        /** Whish = items only (delivery fee in cash on delivery). */
-        whishSplit: "Whish: {whish} · delivery fee {fee} in cash on delivery",
-        feeCash: "Whish received. Delivery fee {fee}: collected in cash on delivery.",
-        feeCashChip: "Whish ✓ · fee {amount} cash",
         whishOverdue: "Whish · overdue",
         whishCheck: "Whish · check screenshot",
         whishDue: "To send before {time}",
@@ -2908,8 +2904,9 @@ export const en = {
         minutes: "Customers must pay within",
         minutesOption: "{n} minutes",
         minutesHint: "Late payments are only marked “overdue” in Live — nothing is cancelled by itself.",
-        itemsOnly: "Delivery fee in cash on delivery",
-        itemsOnlyHint: "Customers send only the items on Whish; the driver collects the delivery fee in cash (a delivery company keeps it). Turn off to receive everything on Whish.",
+        itemsOnly: "Customers pay the delivery fee to the delivery company",
+        itemsOnlyHint: "Customers send only the items on Whish and pay the delivery fee in cash to the company's driver. The company keeps it; your orders show the items only.",
+        itemsOnlyCompanyOnly: "Only for shops that deliver with a delivery company (Settings → Delivery). With your own drivers, customers send everything on Whish.",
         errors: {
           name: "Type the name on your Whish account (up to 60 characters).",
           number: "Type a Lebanese mobile number (03, 70, 71, 76, 78, 79 or 81).",

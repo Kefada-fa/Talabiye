@@ -76,7 +76,7 @@ async function Receipt({ params }: { params: PageProps<"/dashboard/kitchen/recei
         </ul>
         <hr className="my-2 border-dashed border-black" />
         <Row label={r.subtotal} value={formatPrice(o.subtotal)} />
-        {o.method === "delivery" && <Row label={r.delivery} value={o.deliveryFee === 0 ? r.free : formatPrice(o.deliveryFee)} />}
+        {o.method === "delivery" && !o.courier && <Row label={r.delivery} value={o.deliveryFee === 0 ? r.free : formatPrice(o.deliveryFee)} />}
         {o.extraFees.map((x, i) => <Row key={i} label={x.label} value={formatPrice(x.amount)} />)}
         {o.tva && o.tva.amount > 0 && <Row label={tvaLabel(o.tva.rate, o.tva.included)} value={tvaValue(o.tva.amount, o.tva.included)} />}
         <hr className="my-1 border-black" />

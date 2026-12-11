@@ -144,6 +144,8 @@ export type ReceiptOrder = KitchenOrder & {
   priced: { name: string; option: string | null; quantity: number; extras: string[]; total: number }[];
   subtotal: number;
   deliveryFee: number;
+  /** Items-only Whish: the delivery is the company's business — no delivery line in the back office. */
+  courier: boolean;
   extraFees: { label: string; amount: number }[];
   total: number;
   tva: { rate: number; included: boolean; amount: number; number: string | null } | null;
@@ -154,7 +156,7 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
   const { data } = await supabase
     .from("orders")
     .select(
-      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, ` +
+      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, ` +
         "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, created_at), " +
         "shops (name, address_text, call_number, whatsapp_number, lbp_on, lbp_rate, default_language)",
     )
@@ -185,6 +187,7 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
     }),
     subtotal: Number(o.subtotal ?? 0),
     deliveryFee: Number(o.delivery_fee ?? 0),
+    courier: o.courier_fee != null,
     extraFees: ((o.extra_fees ?? []) as { label: string; amount: number | string }[]).map((x) => ({ label: x.label, amount: Number(x.amount) })),
     total: Number(o.total ?? 0),
     tva:
