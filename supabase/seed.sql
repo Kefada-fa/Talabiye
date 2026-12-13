@@ -737,6 +737,12 @@ begin
   ));
 end $$;
 
+-- ---------- Delivery price lists (demo shops) ----------
+-- glow-demo: City Express = Main company (its list = the shop's delivery settings, $2 return fee);
+-- Fast Lane = a copy. menu-demo: own drivers = the own list (its areas).
+select private.lists_from_shop_settings(id) from public.shops
+ where slug in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo');
+
 -- ---------- 3. Where new-order emails go (demo shops) ----------
 -- 👉 To get order emails from the demo shops, put your own address here
 --    instead of the example (you can list several), then re-run this file.

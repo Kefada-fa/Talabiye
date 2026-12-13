@@ -1021,12 +1021,12 @@ insert into sec_results (who, test, result) values
 ('anon', 'CAN read Lebanon districts (control)',
   pg_temp.sec_check('anon', null, 'select * from public.lebanon_districts', 'rows')),
 ('anon', 'CAN read delivery fees of an active shop (control)',
-  pg_temp.sec_check('anon', null, 'select * from public.shop_delivery_fees', 'rows',
+  pg_temp.sec_check('anon', null, $q$select 1 where (public.delivery_prices((select id from public.shops where slug = 'kefada-demo')) -> 'fees' ->> 'Beirut')::numeric = 3$q$, 'rows',
     p_setup => $q$insert into public.shop_delivery_fees (shop_id, governorate, fee)
       select id, 'Beirut', 3 from public.shops where slug = 'kefada-demo'
       on conflict (shop_id, governorate) do update set fee = excluded.fee$q$)),
 ('anon', 'see delivery fees of an INACTIVE shop',
-  pg_temp.sec_check('anon', null, 'select * from public.shop_delivery_fees f where not exists (select 1 from public.shops x where x.id = f.shop_id)', 'empty',
+  pg_temp.sec_check('anon', null, $q$select 1 where public.delivery_prices((select id from public.shops where slug = 'kefada-demo')) is not null$q$, 'empty',
     p_setup => $q$insert into public.shop_delivery_fees (shop_id, governorate, fee)
       select id, 'Beirut', 3 from public.shops where slug = 'kefada-demo'
       on conflict (shop_id, governorate) do update set fee = excluded.fee;
@@ -1556,8 +1556,8 @@ insert into sec_results (who, test, result) values
     pg_temp.delivery_call('true', 'governorate', '0', '{"Beirut": 2, "North": 6}', 'false', 'null', 'true')
     || $q$; select 1 from public.shops s
          where s.slug = 'kefada-demo' and s.pickup_on and s.pickup_note = 'Hamra, 10am-6pm'
-           and (select count(*) from public.shop_delivery_fees f where f.shop_id = s.id and f.fee is not null) = 2
-           and (select fee from public.shop_delivery_fees f where f.shop_id = s.id and f.governorate = 'Beirut') = 2$q$, 'rows',
+           and (select count(*) from public.delivery_price_fees f join public.delivery_price_lists l on l.id = f.list_id where l.shop_id = s.id and l.company_id is null) = 2
+           and (select f.fee from public.delivery_price_fees f join public.delivery_price_lists l on l.id = f.list_id where l.shop_id = s.id and l.company_id is null and f.governorate = 'Beirut') = 2$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('staff', 'save delivery settings as staff',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
@@ -3607,6 +3607,8 @@ returns void language sql as $f$
     (pg_temp.demo_id(), '{"en": "Verdun"}', 3.5, null, 60, 10, true, 2),
     (pg_temp.demo_id(), '{"en": "Hidden"}', 1, null, null, 0, false, 3);
 $f$;
+create or replace function pg_temp.area_fee(p_name text)
+returns numeric language sql security definer as $f$ select fee from public.shop_delivery_areas where name ->> 'en' = p_name and shop_id = pg_temp.demo_id() limit 1 $f$;
 create or replace function pg_temp.area(p_name text)
 returns uuid language sql security definer as $f$ select id from public.shop_delivery_areas where name ->> 'en' = p_name and shop_id = pg_temp.demo_id() limit 1 $f$;
 -- Building Blocks Set x p_qty ($25 each) delivered to an area.
@@ -3619,13 +3621,13 @@ $f$;
 
 insert into sec_results (who, test, result) values
 ('anon', 'delivery areas: the public sees shown areas (control)',
-  pg_temp.sec_check('anon', null, $q$select 1 from public.shop_delivery_areas where name ->> 'en' = 'Hamra'$q$, 'rows',
+  pg_temp.sec_check('anon', null, $q$select 1 from jsonb_array_elements(public.delivery_prices(pg_temp.demo_id()) -> 'areas') a where a -> 'name' ->> 'en' = 'Hamra'$q$, 'rows',
     p_setup => $q$select pg_temp.make_areas()$q$)),
 ('anon', 'delivery areas: hidden areas are not public',
-  pg_temp.sec_check('anon', null, $q$select 1 from public.shop_delivery_areas where name ->> 'en' = 'Hidden'$q$, 'empty',
+  pg_temp.sec_check('anon', null, $q$select 1 from jsonb_array_elements(public.delivery_prices(pg_temp.demo_id()) -> 'areas') a where a -> 'name' ->> 'en' = 'Hidden'$q$, 'empty',
     p_setup => $q$select pg_temp.make_areas()$q$)),
 ('anon', 'delivery areas: nothing of an inactive shop',
-  pg_temp.sec_check('anon', null, $q$select 1 from public.shop_delivery_areas where shop_id = pg_temp.demo_id()$q$, 'empty',
+  pg_temp.sec_check('anon', null, $q$select 1 where public.delivery_prices(pg_temp.demo_id()) is not null$q$, 'empty',
     p_setup => $q$select pg_temp.make_areas(); update public.shops set is_active = false where slug = 'kefada-demo'$q$)),
 ('anon', 'delivery areas: can''t be written',
   pg_temp.sec_check('anon', null, $q$insert into public.shop_delivery_areas (shop_id, name, fee) values (pg_temp.demo_id(), '{"en": "X"}', 1)$q$, 'denied')),
@@ -3638,7 +3640,8 @@ insert into sec_results (who, test, result) values
     $q$select public.save_delivery_settings(pg_temp.demo_id(), true, 'areas', 0, '{}', false, null, null, false, null,
          '[{"name": {"en": "Hamra"}, "fee": 2, "free_over": 25, "extra_minutes": 10}, {"name": {"en": "Verdun"}, "fee": 3, "visible": false}]', false);
        select 1 from public.shop_delivery_areas a join public.shops s on s.id = a.shop_id
-        where s.slug = 'kefada-demo' and s.delivery_mode = 'areas' and not s.areas_whatsapp_on
+        join public.delivery_price_lists l on l.id = a.list_id and l.mode = 'areas'
+        where s.slug = 'kefada-demo' and not s.areas_whatsapp_on
           and a.name ->> 'en' = 'Hamra' and a.free_over = 25 and a.position = 1$q$, 'rows',
     p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
 ('owner', 'delivery areas: areas mode needs a shown area',
@@ -3665,7 +3668,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
     $q$select public.save_delivery_settings((select id from public.shops where slug = 'other-test-shop'), true, 'areas', 0, '{}', false, null, null, false, null,
          jsonb_build_array(jsonb_build_object('id', pg_temp.area('Hamra'), 'name', '{"en": "Mine"}'::jsonb, 'fee', 9)), true);
-       select 1 from public.shop_delivery_areas where name ->> 'en' = 'Hamra' and fee = 2 and shop_id = pg_temp.demo_id()$q$, 'rows',
+       select 1 where pg_temp.area_fee('Hamra') = 2$q$, 'rows',
     p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.make_areas()$q$)),
 -- place_order with areas
 ('place_order', 'areas: the area''s fee is charged (control)',
@@ -4402,7 +4405,7 @@ insert into sec_results (who, test, result) values
      where p.pronamespace = 'public'::regnamespace
        and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
        and has_function_privilege('anon', p.oid, 'EXECUTE')
-       and p.proname not in ('shop_best_sellers', 'full_slots')$q$, 'empty')),
+       and p.proname not in ('shop_best_sellers', 'full_slots', 'delivery_prices')$q$, 'empty')),
 ('config', 'logged-in users can run only the allowed public functions',
   pg_temp.sec_check(null, null, $q$select p.proname from pg_proc p
      where p.pronamespace = 'public'::regnamespace
@@ -4413,6 +4416,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -4990,9 +4994,12 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.as_owner()$q$)),
 ('owner', 'delivery lists: a company used by orders is hidden, not deleted (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
-    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', '[]');
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company',
+         jsonb_build_array(jsonb_build_object('id', (select id from public.delivery_companies where name = 'Other Express' and shop_id = pg_temp.demo_id()), 'name', 'Other Express')));
        select 1 from public.delivery_companies where id = pg_temp.co() and not active$q$, 'rows',
-    p_setup => $q$select pg_temp.cash_with_company(); select pg_temp.as_owner()$q$)),
+    p_setup => $q$select pg_temp.cash_with_company(); update public.orders set balance_open = false, stage = 'delivered' where id = pg_temp.last_order_id();
+      select pg_temp.add_company('Other Express'); update public.shops set main_company_id = (select id from public.delivery_companies where name = 'Other Express' and shop_id = pg_temp.demo_id()) where id = pg_temp.demo_id();
+      select pg_temp.as_owner()$q$)),
 ('staff', 'hand-over: to a company with a tracking number = batch #1 (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(),
@@ -5159,7 +5166,8 @@ insert into sec_results (who, test, result) values
 -- The company delivered the order (fee $3, return fee $2 set on the company first).
 create or replace function pg_temp.fees_on()
 returns void language sql as $f$
-  update public.delivery_companies set fee_delivery = 3, fee_return = 2 where shop_id = pg_temp.demo_id();
+  update public.delivery_price_lists set mode = 'fixed', fixed_fee = 3, return_fee = 2
+   where company_id in (select id from public.delivery_companies where shop_id = pg_temp.demo_id());
 $f$;
 create or replace function pg_temp.delivered_with_fees()
 returns void language sql as $f$
@@ -5855,6 +5863,187 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.wi_order()$q$)),
 ('anon', 'whish items only: the money helpers are private',
   pg_temp.sec_check('anon', null, $q$select private.cash_part(o) from public.orders o limit 1$q$, 'denied'));
+
+-- =====================================================================
+-- G13. Delivery price lists (migration 20261228100000)
+-- =====================================================================
+create or replace function pg_temp.pl(p_company uuid)
+returns uuid language sql security definer as $f$
+  select id from public.delivery_price_lists where shop_id = pg_temp.demo_id() and company_id is not distinct from p_company $f$;
+create or replace function pg_temp.co_named(p_name text)
+returns uuid language sql security definer as $f$
+  select id from public.delivery_companies where shop_id = pg_temp.demo_id() and name = p_name $f$;
+-- Two companies: A Express (Main, fixed $7, return fee $2) and B Fast (fixed $5); the shop delivers by company.
+create or replace function pg_temp.two_companies()
+returns void language sql as $f$
+  update public.shops set delivery_by = 'company', main_company_id = null where id = pg_temp.demo_id();
+  select pg_temp.add_company('A Express');
+  select pg_temp.add_company('B Fast');
+  select private.save_list(pg_temp.pl(pg_temp.co_named('A Express')), '{"mode": "fixed", "fixed_fee": 7, "return_fee": 2}');
+  select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "fixed", "fixed_fee": 5, "return_fee": 1}');
+$f$;
+-- A cash delivery order (Beirut), confirmed by staff.
+create or replace function pg_temp.pl_order()
+returns void language sql as $f$
+  select pg_temp.pay_order('cod');
+  select pg_temp.as_staff();
+  select public.order_stage(pg_temp.last_order_id(), 'confirmed');
+$f$;
+create or replace function pg_temp.hand_to(p_name text)
+returns void language sql as $f$
+  select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co_named(p_name), '{}'::jsonb);
+$f$;
+
+insert into sec_results (who, test, result) values
+('staff', 'price lists: members read them (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.delivery_price_lists l where l.shop_id = pg_temp.demo_id() and l.return_fee = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_staff()$q$)),
+('other shop', 'price lists: another shop sees none of ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 from public.delivery_price_lists l where l.shop_id = pg_temp.demo_id()
+       union all select 1 from public.delivery_price_fees f join public.delivery_price_lists l on l.id = f.list_id where l.shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.add_other_shop_owner()$q$)),
+('anon', 'price lists: the public can''t read the tables',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.delivery_price_lists$q$, 'denied')),
+('anon', 'price lists: the shop page never gets a company name, a return fee or another list',
+  pg_temp.sec_check('anon', null,
+    $q$select 1 where public.delivery_prices(pg_temp.demo_id())::text ~* 'Express|Fast|return'
+         or (public.delivery_prices(pg_temp.demo_id()) ->> 'fixed_fee')::numeric <> 7$q$, 'empty',
+    p_setup => $q$select pg_temp.two_companies()$q$)),
+('staff', 'price lists: staff can''t change one',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.price_list_save(pg_temp.demo_id(), pg_temp.pl(pg_temp.co_named('A Express')), '{"mode": "fixed", "fixed_fee": 1}')$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_staff()$q$)),
+('other shop', 'price lists: another shop''s owner can''t change ours',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.price_list_save((select id from public.shops where slug = 'other-test-shop'), pg_temp.pl(pg_temp.co_named('A Express')), '{"mode": "fixed", "fixed_fee": 1}')$q$, 'error', 'Price list not found',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.add_other_shop_owner()$q$)),
+('owner', 'price lists: the owner saves a company''s list (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.price_list_save(pg_temp.demo_id(), pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"Beirut": 4}, "return_fee": 3}');
+       select 1 from public.delivery_price_lists l join public.delivery_price_fees f on f.list_id = l.id
+        where l.id = pg_temp.pl(pg_temp.co_named('B Fast')) and l.mode = 'governorate' and l.return_fee = 3 and f.governorate = 'Beirut' and f.fee = 4$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_owner()$q$)),
+('owner', 'price lists: the own list never has a return fee',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.price_list_save(pg_temp.demo_id(), pg_temp.pl(null), '{"mode": "fixed", "fixed_fee": 2, "return_fee": 3}');
+       select 1 from public.delivery_price_lists where id = pg_temp.pl(null) and return_fee is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('server', 'checkout: the Main company''s list is what the customer pays (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and delivery_fee = 7$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.pay_order('cod')$q$)),
+('server', 'checkout: another Main company = its list (switch Main → the fee changes)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and delivery_fee = 5$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); update public.shops set main_company_id = pg_temp.co_named('B Fast') where id = pg_temp.demo_id();
+      select pg_temp.pay_order('cod')$q$)),
+('server', 'checkout: own drivers = the own list (Beirut $3), not the companies''',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and delivery_fee = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select private.save_list(pg_temp.pl(null), '{"mode": "governorate", "fees": {"Beirut": 3}}');
+      update public.shops set delivery_by = 'own' where id = pg_temp.demo_id(); select pg_temp.pay_order('cod')$q$)),
+('staff', 'hand-over: the company''s fee = ITS own list (B $5 while the customer paid A''s $7) (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and delivery_fee = 7 and company_fee = 5 and not company_fee_check$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.pl_order(); select pg_temp.hand_to('B Fast')$q$)),
+('staff', 'hand-over: a later price change never changes a handed-over order',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = 5$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.pl_order(); select pg_temp.hand_to('B Fast');
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "fixed", "fixed_fee": 9}')$q$)),
+('staff', 'free delivery: the customer pays $0, the company fee is still its area fee; cash = items − fee (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o, private.balance_line(o) b where o.id = pg_temp.last_order_id()
+       and o.delivery_fee = 0 and o.company_fee = 7 and b.collect = o.total and b.due = o.total - 7$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('A Express')), '{"mode": "fixed", "fixed_fee": 7, "free_on": true, "free_above": 1}');
+      select pg_temp.pl_order(); select pg_temp.hand_to('A Express'); select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$)),
+('staff', 'free delivery + already paid (deposit = total): "You owe the company $7" minus line (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o, private.balance_line(o) b where o.id = pg_temp.last_order_id()
+       and b.collect = 0 and b.fee = 7 and b.due = -7$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('A Express')), '{"mode": "fixed", "fixed_fee": 7, "free_on": true, "free_above": 1}');
+      select pg_temp.pl_order(); select public.request_deposit(pg_temp.last_order_id(), pg_temp.order_total()); select public.deposit_paid(pg_temp.last_order_id());
+      select pg_temp.hand_to('A Express'); select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$)),
+('staff', 'hand-over: no match in the company''s list = the fee the customer paid, marked "check fee"',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = delivery_fee and company_fee_check$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"North": 6}}');
+      select pg_temp.pl_order(); select pg_temp.hand_to('B Fast')$q$)),
+('staff', 'hand-over: fixing the fee by hand clears "check fee" (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.order_set_company_fee(pg_temp.last_order_id(), 4);
+       select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = 4 and not company_fee_check$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"North": 6}}');
+      select pg_temp.pl_order(); select pg_temp.hand_to('B Fast')$q$)),
+('staff', 'returns: the return fee comes from that company''s list (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_return_fee = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.pl_order(); select pg_temp.hand_to('B Fast');
+      select public.order_return(pg_temp.last_order_id(), 'refused_door', true)$q$)),
+('owner', 'companies: the Main company can''t be removed',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', jsonb_build_array(jsonb_build_object('id', pg_temp.co_named('B Fast'), 'name', 'B Fast')))$q$, 'error', 'make another company Main first',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_owner()$q$)),
+('owner', 'companies: the Main company can''t be set inactive',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', jsonb_build_array(
+         jsonb_build_object('id', pg_temp.co_named('A Express'), 'name', 'A Express', 'active', false),
+         jsonb_build_object('id', pg_temp.co_named('B Fast'), 'name', 'B Fast')))$q$, 'error', 'make another company Main first',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_owner()$q$)),
+('owner', 'companies: one with parcels on the way can''t be removed (set it inactive instead)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', jsonb_build_array(jsonb_build_object('id', pg_temp.co_named('A Express'), 'name', 'A Express')))$q$, 'error', 'set it inactive',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.pl_order(); select pg_temp.hand_to('B Fast'); select pg_temp.as_owner()$q$)),
+('owner', 'companies: … but it can be set inactive; its hand-over stays (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.save_delivery_partners(pg_temp.demo_id(), 'company', jsonb_build_array(
+         jsonb_build_object('id', pg_temp.co_named('A Express'), 'name', 'A Express'),
+         jsonb_build_object('id', pg_temp.co_named('B Fast'), 'name', 'B Fast', 'active', false)));
+       select 1 from public.delivery_companies c join public.order_handovers h on h.company_id = c.id where c.id = pg_temp.co_named('B Fast') and not c.active$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.pl_order(); select pg_temp.hand_to('B Fast'); select pg_temp.as_owner()$q$)),
+('owner', 'Main company: the owner picks another one (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.set_main_company(pg_temp.demo_id(), pg_temp.co_named('B Fast'));
+       select 1 from public.shops where id = pg_temp.demo_id() and main_company_id = pg_temp.co_named('B Fast')$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_owner()$q$)),
+('staff', 'Main company: staff can''t change it',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.set_main_company(pg_temp.demo_id(), pg_temp.co_named('B Fast'))$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_staff()$q$)),
+('owner', 'Main company: never one of another shop, nor an inactive one',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.set_main_company(pg_temp.demo_id(), (select id from public.delivery_companies where name = 'Their Co'))$q$, 'error', 'active delivery companies',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_owner();
+      insert into public.delivery_companies (shop_id, name) select id, 'Their Co' from public.shops where slug = 'other-test-shop'$q$)),
+('owner', 'Main company: owners can''t set it directly (function only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.shops set main_company_id = null where id = pg_temp.demo_id()$q$, 'denied',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.as_owner()$q$)),
+('server', 'who delivers: company → own drivers starts the own list from the Main company''s ($7)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.delivery_price_lists where id = pg_temp.pl(null) and mode = 'fixed' and fixed_fee = 7$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); update public.delivery_price_lists set customized = false where id = pg_temp.pl(null);
+      update public.shops set delivery_by = 'own' where id = pg_temp.demo_id()$q$)),
+('server', 'who delivers: an own list the owner saved is never overwritten',
+  pg_temp.sec_check(null, null, $q$select 1 from public.delivery_price_lists where id = pg_temp.pl(null) and fixed_fee = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select private.save_list(pg_temp.pl(null), '{"mode": "fixed", "fixed_fee": 2}');
+      update public.shops set delivery_by = 'own' where id = pg_temp.demo_id()$q$)),
+('server', 'who delivers: back to company = the Main list as it was ($7), nothing lost',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and delivery_fee = 7$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); update public.shops set delivery_by = 'own' where id = pg_temp.demo_id();
+      update public.shops set delivery_by = 'company' where id = pg_temp.demo_id(); select pg_temp.pay_order('cod')$q$)),
+('server', 'new company: its list starts as a copy of what customers see (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.delivery_price_lists where id = pg_temp.pl(pg_temp.co_named('C Late')) and mode = 'fixed' and fixed_fee = 7$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.add_company('C Late')$q$)),
+('database', 'moved settings: glow-demo = City Express Main with the shop''s settings + $2 return fee; Fast Lane has its own list',
+  pg_temp.sec_check(null, null, $q$select 1 from public.shops s
+       join public.delivery_companies c on c.id = s.main_company_id and c.name = 'City Express'
+       join public.delivery_price_lists l on l.company_id = c.id and l.return_fee = 2
+      where s.slug = 'glow-demo'
+        and exists (select 1 from public.delivery_price_lists f join public.delivery_companies x on x.id = f.company_id where x.name = 'Fast Lane Delivery' and x.shop_id = s.id)$q$, 'rows')),
+('database', 'moved settings: menu-demo (own drivers) keeps its areas in its own list',
+  pg_temp.sec_check(null, null, $q$select 1 from public.shops s join public.delivery_price_lists l on l.id = private.active_list(s.id) and l.company_id is null and l.mode = 'areas'
+      where s.slug = 'menu-demo' and exists (select 1 from public.shop_delivery_areas a where a.list_id = l.id and a.visible)$q$, 'rows')),
+('database', 'every shop has its own list',
+  pg_temp.sec_check(null, null, $q$select s.slug from public.shops s where not exists (select 1 from public.delivery_price_lists l where l.shop_id = s.id and l.company_id is null)$q$, 'empty')),
+('anon', 'price lists: the public can''t save or pick a Main company',
+  pg_temp.sec_check('anon', null, $q$select public.set_main_company(pg_temp.demo_id(), null)$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS
