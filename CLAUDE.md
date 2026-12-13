@@ -71,6 +71,9 @@ FEATURES only, never for product rules.**
   `supabase/snippets/make_shop_owner.sql` (email typed there, list of slugs).
 - RLS is on for every table, and API grants are explicit (auto-grant is off
   in the Supabase project): every new table/function needs its own GRANTs.
+- **Every DELETE / UPDATE inside a function needs a WHERE** (even `where true` on a temp
+  table): Supabase's pg_safeupdate refuses them otherwise ("DELETE requires a WHERE
+  clause"); the local PGlite test database does NOT catch this.
 - **`place_order()` is SERVER-ONLY** (service_role): the checkout server
   action calls it with the admin client, after its honeypot + 4-second
   checks. It decides prices, delivery fee (fixed or per governorate, free
