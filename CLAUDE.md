@@ -1104,7 +1104,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     = the same result. `game_state` (page data: slices = labels only, never chances), `game_mine` (My account).
     Same pick rule in TS `pickPrize` (`lib/loyalty/game.ts`, unit-tested with fixed rolls).
   - Customer: tracking page (finished order with a play) `GamePlay` (`components/storefront/game-play.tsx`): SVG wheel
-    (theme tokens, `.sf-wheel` transition, off for reduced motion) / scratch card (canvas + "Show my prize"); result
+    (theme tokens; spins with the Web Animations API ~5 turns, stops on the slice + outlines it; off for reduced motion) / scratch card (canvas + "Show my prize"); result
     "$3 off your next order! Saved in My account → Rewards · until 12 Jan" (`resultText`, `gameDate`). My account →
     "Your plays" (links to each order's tracking page). Owners turning the game Off hide unplayed plays (kept).
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only

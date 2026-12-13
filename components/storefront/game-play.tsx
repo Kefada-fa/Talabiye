@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { fill, t } from "@/lib/i18n";
 import { gameDate, resultText, wheelAngle, type GameSlice, type GameState } from "@/lib/loyalty/game";
 import type { PlayResult } from "@/lib/loyalty/game-data";
@@ -53,7 +53,7 @@ export function GamePlay({ initial, play, rewardsHref }: {
       {!state.played && <p className="text-sm text-sf-muted">{fill(T.intro, { date: gameDate(state.playUntil) })}</p>}
 
       {isWheel ? (
-        <Wheel slices={state.slices} angle={angle} onDone={showResult} still={initial.played} />
+        <Wheel slices={state.slices} angle={angle} onDone={showResult} still={initial.played} win={shown && res ? res.slice : null} />
       ) : (
         state.played && !shown && res ? <ScratchCard text={resultText(res)} onDone={showResult} /> : (
           <div aria-hidden className="grid h-36 w-full max-w-xs place-items-center rounded-2xl bg-sf-accent font-sf-heading text-2xl font-semibold text-sf-on-accent">
@@ -90,7 +90,9 @@ export function GamePlay({ initial, play, rewardsHref }: {
 }
 
 /** The wheel: owner's prizes as slices (labels only), pointer on top, turns to the server's slice. */
-function Wheel({ slices, angle, onDone, still }: { slices: GameSlice[]; angle: number; onDone: () => void; still: boolean }) {
+function Wheel({ slices, angle, onDone, still, win }: {
+  slices: GameSlice[]; angle: number; onDone: () => void; still: boolean; win: number | null;
+}) {
   const n = Math.max(slices.length, 1);
   const each = 360 / n;
   const fills = ["var(--sf-accent)", "var(--sf-accent-2)", "var(--sf-surface)"];
@@ -102,20 +104,27 @@ function Wheel({ slices, angle, onDone, still }: { slices: GameSlice[]; angle: n
     return [100 + r * Math.cos(a), 100 + r * Math.sin(a)];
   };
   const ref = useRef<SVGGElement>(null);
-  useEffect(() => {
-    if (angle === 0 || still) return;
-    if (reduced()) { onDone(); return; }
+  const from = useRef(angle); // where the wheel stands now
+  // The spin (Web Animations: no stylesheet needed): ~5 turns that slow down and stop with the pointer on the
+  // middle of the server's slice. Started before the browser paints, so the end position never flashes.
+  useLayoutEffect(() => {
+    const start = from.current;
+    from.current = angle;
+    if (angle === start || still) return;
     const el = ref.current;
-    const end = () => onDone();
-    el?.addEventListener("transitionend", end, { once: true });
-    const safety = window.setTimeout(end, 5000); // shows the result even if the transition never ends
-    return () => { el?.removeEventListener("transitionend", end); window.clearTimeout(safety); };
+    if (!el || reduced() || typeof el.animate !== "function") { onDone(); return; }
+    const anim = el.animate(
+      [{ transform: `rotate(${start}deg)` }, { transform: `rotate(${angle}deg)` }],
+      { duration: 4800, easing: "cubic-bezier(0.12, 0.6, 0.1, 1)", fill: "forwards" },
+    );
+    anim.onfinish = () => onDone();
+    return () => { anim.onfinish = null; };
   }, [angle, still, onDone]);
 
   return (
     <div className="relative w-full max-w-72" aria-hidden>
       <svg viewBox="0 0 200 200" className="block w-full drop-shadow">
-        <g ref={ref} className="sf-wheel" style={{ transform: `rotate(${angle}deg)`, transformOrigin: "100px 100px" }}>
+        <g ref={ref} style={{ transform: `rotate(${angle}deg)`, transformOrigin: "100px 100px" }}>
           {slices.map((s, i) => {
             const [x1, y1] = pt(i * each, 96);
             const [x2, y2] = pt((i + 1) * each, 96);
@@ -127,8 +136,8 @@ function Wheel({ slices, angle, onDone, still }: { slices: GameSlice[]; angle: n
                 <path
                   d={n === 1 ? "M100 4 A96 96 0 1 1 99.99 4 Z" : `M100 100 L${x1} ${y1} A96 96 0 ${each > 180 ? 1 : 0} 1 ${x2} ${y2} Z`}
                   fill={fills[colour(i)]}
-                  stroke="var(--sf-border)"
-                  strokeWidth="0.75"
+                  stroke={win === i ? "var(--sf-text)" : "var(--sf-border)"}
+                  strokeWidth={win === i ? 3 : 0.75}
                 />
                 <text
                   x={tx} y={ty} fill={inks[colour(i)]} fontSize={n > 8 ? 8 : 10} fontWeight={600} textAnchor="middle" dominantBaseline="middle"

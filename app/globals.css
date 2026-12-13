@@ -240,12 +240,7 @@ body {
   .sf-anim, .sf-marquee, .sf-blob, .sf-rise, .sf-highlight, .sf-pulse-dot, .sf-drawer, .sf-fade, .sf-bounce, .sf-sheet { animation: none !important; }
   .sf-highlight { outline: 4px solid var(--sf-accent); outline-offset: 4px; }
   html { scroll-behavior: auto !important; }
-  .sf-wheel { transition: none !important; }
 }
-
-/* The game after an order (components/storefront/game-play.tsx): the wheel turns to the slice the
-   SERVER picked; with reduced motion it jumps there (and the result shows at once). */
-.sf-wheel { transition: transform 4.2s cubic-bezier(0.17, 0.67, 0.12, 0.99); }
 
 /* Kitchen ticket (80 mm roll printers): only the ticket, no margins. */
 @media print {
