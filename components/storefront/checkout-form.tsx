@@ -199,12 +199,27 @@ export function CheckoutForm({
     );
   }
 
+  // The chosen reward (an estimate; place_order decides). The minimum stays BEFORE it; free delivery counts the items AFTER it (= place_order).
+  const rewardLines = items.map((i) => ({ productId: i.productId, variantId: i.variantId, unitPrice: i.unitPrice, hasAddons: (i.choices?.addons?.length ?? 0) > 0 }));
+  const chosen = loyalty?.linked ? [...loyalty.ready, ...loyalty.pointsRewards].find((o) => o.key === rewardKey) ?? null : null;
+  const chosenFree = chosen?.kind === "free_item" ? freeUnitIn(chosen, rewardLines) : null;
+  const usable = chosen && loyalty?.linked && !rewardBlock(chosen, { method, useTypes: loyalty.useTypes, base: subtotal, points: loyalty.points, freeUnit: chosenFree }) ? chosen : null;
+  const rewardOff = usable ? rewardAmount(usable.kind, usable.value, subtotal, chosenFree) : 0;
+  const reward = usable ? { label: rewardTitle(usable), amount: rewardOff } : null;
+  // Each line after its share of the reward (TVA is worked out after it, like the database).
+  const freeIndex = usable?.kind === "free_item" ? items.findIndex((i) => i.productId === usable.productId && (!usable.variantId || i.variantId === usable.variantId) && i.unitPrice === chosenFree) : -1;
+  const shares = rewardOff > 0 ? allocateDiscount(items.map((i) => i.unitPrice * i.quantity), rewardOff, freeIndex >= 0 ? { index: freeIndex, share: rewardOff } : null) : null;
+  const taxLines = shares ? items.map((i, n) => ({ ...i, unitPrice: i.unitPrice * i.quantity - shares[n], quantity: 1 })) : items;
+  const afterReward = sumMoney([subtotal, -rewardOff]);
+  // A free item shows as FREE on its own line (the summary's subtotal is then after it, no minus line).
+  const freeLine = usable?.kind === "free_item" && freeIndex >= 0 ? { index: freeIndex, off: rewardOff } : null;
+
   // Delivery fee estimate (the database decides the real one).
   const area = areas.find((a) => a.governorate === governorate);
   const ownArea = ownAreas ? shopAreas.find((a) => a.id === areaId) ?? null : null;
   const shopFreeOver = shop.freeDeliveryOn ? shop.freeDeliveryAbove : null;
-  const freeDelivery = method === "delivery" && (ownArea ? areaDelivery(shop, ownArea, subtotal).free : !ownAreas && shopFreeOver !== null && subtotal >= shopFreeOver);
-  const freeHint = freeDeliveryHint(shop, { method, ownAreas, area: ownArea, subtotal });
+  const freeDelivery = method === "delivery" && (ownArea ? areaDelivery(shop, ownArea, afterReward).free : !ownAreas && shopFreeOver !== null && afterReward >= shopFreeOver);
+  const freeHint = freeDeliveryHint(shop, { method, ownAreas, area: ownArea, subtotal: afterReward });
   // Before an area / governorate is chosen: say what to do, not "Calculated at checkout".
   const deliveryPending = ownAreas ? t.cart.chooseArea : t.cart.chooseGovernorate;
   // ONE wait-time text (etaText): prep + busy (+ the chosen area's minutes for delivery).
@@ -255,20 +270,6 @@ export function CheckoutForm({
   // Closed shop or below the minimum: no "Place order" (the database checks too).
   // Restaurant picks are ordered from Part C on (place_order checks them).
   const blocked = restaurant?.closedText ?? checkoutBlock(shop, subtotal, minimum);
-  // The chosen reward (an estimate; place_order decides). Minimum + free delivery stay BEFORE it.
-  const rewardLines = items.map((i) => ({ productId: i.productId, variantId: i.variantId, unitPrice: i.unitPrice, hasAddons: (i.choices?.addons?.length ?? 0) > 0 }));
-  const chosen = loyalty?.linked ? [...loyalty.ready, ...loyalty.pointsRewards].find((o) => o.key === rewardKey) ?? null : null;
-  const chosenFree = chosen?.kind === "free_item" ? freeUnitIn(chosen, rewardLines) : null;
-  const usable = chosen && loyalty?.linked && !rewardBlock(chosen, { method, useTypes: loyalty.useTypes, base: subtotal, points: loyalty.points, freeUnit: chosenFree }) ? chosen : null;
-  const rewardOff = usable ? rewardAmount(usable.kind, usable.value, subtotal, chosenFree) : 0;
-  const reward = usable ? { label: rewardTitle(usable), amount: rewardOff } : null;
-  // Each line after its share of the reward (TVA is worked out after it, like the database).
-  const freeIndex = usable?.kind === "free_item" ? items.findIndex((i) => i.productId === usable.productId && (!usable.variantId || i.variantId === usable.variantId) && i.unitPrice === chosenFree) : -1;
-  const shares = rewardOff > 0 ? allocateDiscount(items.map((i) => i.unitPrice * i.quantity), rewardOff, freeIndex >= 0 ? { index: freeIndex, share: rewardOff } : null) : null;
-  const taxLines = shares ? items.map((i, n) => ({ ...i, unitPrice: i.unitPrice * i.quantity - shares[n], quantity: 1 })) : items;
-  const afterReward = sumMoney([subtotal, -rewardOff]);
-  // A free item shows as FREE on its own line (the summary's subtotal is then after it, no minus line).
-  const freeLine = usable?.kind === "free_item" && freeIndex >= 0 ? { index: freeIndex, off: rewardOff } : null;
   const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
   const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
   // Whish = items only (delivery company shops): the delivery fee goes to the driver in cash.

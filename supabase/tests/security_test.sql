@@ -6862,6 +6862,32 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('anon', null, $q$select * from public.game_plays$q$, 'denied'));
 
 -- =====================================================================
+-- G19. Free delivery counts the items AFTER the reward (migration 20270101170000)
+-- =====================================================================
+-- kefada-demo: free delivery from $20 (its active list); the $25 item alone = free delivery.
+create or replace function pg_temp.free_from_20() returns void language sql security definer as $f$
+  update public.delivery_price_lists set free_on = true, free_above = 20 where id = private.active_list(pg_temp.demo_id());
+  update public.shops set free_delivery_on = true, free_delivery_above = 20 where id = pg_temp.demo_id();
+$f$;
+insert into sec_results (who, test, result) values
+('server', 'free delivery: a $10 reward takes $25 under $20 → the delivery fee comes back ($3), total follows',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o where o.id = pg_temp.last_order_id()
+      and o.delivery_fee = 3 and o.discount = 10 and o.total = 18$q$, 'rows',
+    p_setup => $q$select pg_temp.free_from_20(); select pg_temp.loy('stamps'); select pg_temp.loy_link();
+      select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet('amount', 10)))$q$)),
+('server', 'free delivery: the reply shows the delivery fee that came back',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet('amount', 10))) ->> 'delivery_fee')::numeric = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.free_from_20(); select pg_temp.loy('stamps'); select pg_temp.loy_link()$q$)),
+('server', 'free delivery: a $5 reward keeps $25 at $20 → still free',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.delivery_fee = 0 and o.total = 20$q$, 'rows',
+    p_setup => $q$select pg_temp.free_from_20(); select pg_temp.loy('stamps'); select pg_temp.loy_link();
+      select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet('amount', 5)))$q$)),
+('server', 'free delivery: a free item alone pays delivery (items after the reward = $0)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.delivery_fee = 3 and o.total = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.free_from_20(); select pg_temp.loy('stamps'); select pg_temp.loy_link();
+      select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet('free_item')))$q$));
+
+-- =====================================================================
 -- RESULTS
 -- =====================================================================
 insert into sec_results (who, test, result)

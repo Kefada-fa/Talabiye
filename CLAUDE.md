@@ -1052,7 +1052,9 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
 - **Loyalty Part 2 = using rewards (migration 20261231100000, place_order_pay v2, same signature):**
   - A reward is ONE per order / per bill and lives in `orders.discount` (+ `reward_id / reward_label / reward_amount`,
     lines `order_items.reward_free`), so totals, Whish (`whishDue`), cash to collect, deposit, sheets and balances follow
-    by themselves. place_order decides the minimum + free delivery BEFORE the reward; stamp minimum / points use the
+    by themselves. place_order decides the minimum BEFORE the reward; free delivery counts the items AFTER it
+    (migration 20270101170000: `private.reward_delivery_back` puts the normal fee back — courier_fee for items-only
+    Whish — when the reward takes the items under the free-delivery amount; the checkout estimate does the same); stamp minimum / points use the
     products after it. TVA is worked out again after the reward (`private.order_tva_recalc`: the free line takes its
     unit first, the rest spread by line value in cents, remainder on the biggest line = `allocateDiscount` in
     `lib/loyalty/reward.ts`, unit-tested). Free item = the item must be in the cart (`private.free_unit`: unit price
