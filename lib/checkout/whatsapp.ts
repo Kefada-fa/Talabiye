@@ -18,13 +18,14 @@ export function buildWhatsappMessage(r: Receipt): string {
     ...r.items.flatMap((i) => [
       fill(m.line, {
         qty: i.quantity,
-        name: i.option ? `${i.name} (${i.option})` : i.name,
+        name: (i.option ? `${i.name} (${i.option})` : i.name) + (i.free ? ` — ${t.loyalty.free}` : ""),
         total: formatPrice(i.lineTotal),
       }),
       ...(i.extras ?? []).map((x) => fill(m.extra, { text: x })),
     ]),
     ...(r.moreItems > 0 ? [`• … +${r.moreItems}`] : []),
     "",
+    ...(r.reward && r.reward.amount > 0 ? [`${fill(t.loyalty.checkout.line, { label: r.reward.label })}: −${formatPrice(r.reward.amount)}`] : []),
     ...(r.method === "delivery" && !split
       ? [r.freeDelivery ? m.freeDelivery : fill(m.delivery, { fee: formatPrice(r.deliveryFee) })]
       : []),

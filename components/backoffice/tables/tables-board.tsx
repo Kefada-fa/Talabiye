@@ -1,6 +1,7 @@
 "use client";
 
 import { PrintButton } from "@/components/backoffice/print-sheet";
+import { BillLoyaltyBox } from "./bill-loyalty";
 import { usePoll } from "@/lib/backoffice/use-poll";
 import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
@@ -364,6 +365,8 @@ function Panel({ table, bill, board, picker, now, pending, act, onClose }: { tab
           </section>
         );
       })}
+
+      {bill && bill.status === "open" && <BillLoyaltyBox billId={bill.id} busy={pending} act={act} />}
 
       {bill && (
         <section className="flex flex-col gap-1 rounded-xl bg-bo-page p-3 text-sm">

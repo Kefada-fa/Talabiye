@@ -23,6 +23,8 @@ import { orderErrorText } from "@/lib/checkout/order-errors";
 import { createPublicClient } from "@/lib/supabase/public";
 import { getTableMode } from "@/lib/restaurant/table-session";
 import { TableRoundForm } from "@/components/storefront/table/table-round-form";
+import { getMyLoyalty, loyaltyOn } from "@/lib/loyalty/my";
+import type { CheckoutLoyalty } from "@/components/storefront/checkout-rewards";
 
 export const metadata: Metadata = { title: t.checkout.title };
 
@@ -88,9 +90,20 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   const formToken = createFormToken();
 
   const language = await getShopLanguage(shop);
-  const [restaurant, shopAreas, products] = await Promise.all([checkoutRestaurant(shop, language), getShopAreas(shop), shop.tva ? getProducts(shop.id) : []]);
+  const [restaurant, shopAreas, products] = await Promise.all([checkoutRestaurant(shop, language), getShopAreas(shop), getProducts(shop.id)]);
+  const loyalty = await checkoutLoyalty(shop.id, products);
   const exemptIds = products.filter((p) => p.tvaExempt).map((p) => p.id);
-  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} /></>;
+  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} loyalty={loyalty} /></>;
+}
+
+/** Loyalty at checkout: this phone's rewards (My orders link), or a short "open your link" box. */
+async function checkoutLoyalty(shopId: string, products: Awaited<ReturnType<typeof getProducts>>): Promise<CheckoutLoyalty | null> {
+  const my = await getMyLoyalty(shopId, products);
+  if (my) {
+    if (my.ready.length === 0 && my.pointsRewards.length === 0) return null;
+    return { linked: true, useTypes: my.settings.useTypes, points: my.points, ready: my.ready, pointsRewards: my.pointsRewards };
+  }
+  return (await loyaltyOn(shopId)) ? { linked: false } : null;
 }
 
 /** Restaurant mode at checkout: order types (+ dine-in), ASAP / time slots, pickup card. Null for other shops. */

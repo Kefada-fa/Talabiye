@@ -10,6 +10,8 @@ import { ORDER_ERROR_STATE, orderErrorText } from "@/lib/checkout/order-errors";
 import { clearTableCookie, getTableMode, saveTableCookie } from "@/lib/restaurant/table-session";
 import type { TableBillView } from "@/lib/restaurant/table-bill";
 import { readBillView } from "@/lib/restaurant/table-bill";
+import { myDevice } from "@/lib/storefront/my-orders";
+import type { RewardPick } from "@/lib/loyalty/reward";
 
 /**
  * Table mode (10b+ Part B). Everything here goes through the signed table
@@ -116,6 +118,9 @@ export async function sendRoundAction(_prev: RoundState, formData: FormData): Pr
       })),
     };
   }
+  // A phone opened from the My orders link joins the bill (it earns when the bill closes).
+  const my = await myDevice();
+  if (my) await admin.rpc("table_link_customer", { p_bill: reply.table.bill_id, p_device: my });
   // This phone now belongs to that bill (its session ends when the bill closes).
   await saveTableCookie(shop.base, { ...tok, bill: reply.table.bill_id, table: reply.table.table, at: Date.now() });
   return { error: null, done: { orderId: reply.order_id, round: reply.table.round_no, held: reply.table.held, table: reply.table.table } };
@@ -145,6 +150,9 @@ export async function tableBillAction(slug: string): Promise<{ ended: true } | {
     await clearTableCookie(shop.base);
     return { ended: true };
   }
+  // The loyalty reward on this bill (a discount already in the total).
+  const { data: rw } = await admin.from("table_bills").select("reward_label, reward_amount").eq("id", bill.billId).eq("shop_id", shop.id).maybeSingle();
+  bill.reward = rw?.reward_label ? { label: rw.reward_label as string, amount: Number(rw.reward_amount) } : null;
   // A moved / merged bill: the cookie follows it.
   if (bill.billId !== tok.bill || bill.table !== tok.table) await saveTableCookie(shop.base, { ...tok, bill: bill.billId, table: bill.table, at: tok.at });
   return { ended: false, bill };
@@ -176,5 +184,28 @@ export async function tableCallAction(slug: string, what: "waiter" | "bill", raw
   }
   const r = data as { ok: boolean; error?: string };
   if (!r.ok) return { ok: false, error: r.error === "phone" ? t.table.errors.phone : r.error === "table_session_ended" ? t.checkout.orderErrors.table_session_ended : t.table.errors.generic };
+  return { ok: true };
+}
+
+/**
+ * "Use a reward on this bill" (Step 10b++): ONLY a phone opened from the customer's My orders link
+ * (its cookie), on the bill of THIS phone's table session. pick = null takes it off again.
+ */
+export async function tableRewardAction(slug: string, pick: RewardPick | null): Promise<{ ok: boolean; error?: string }> {
+  if (!isValidSlug(slug)) return { ok: false, error: t.table.errors.generic };
+  const shop = await getShopBySlug(slug);
+  if (!shop) return { ok: false, error: t.table.errors.generic };
+  const mode = await getTableMode(shop);
+  if (mode?.state !== "on" || !mode.token.bill) return { ok: false, error: t.checkout.orderErrors.table_session_ended };
+  const device = await myDevice();
+  if (!device) return { ok: false, error: t.checkout.orderErrors.reward_not_linked };
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const clean = pick && "wallet" in pick && UUID.test(pick.wallet) ? { wallet: pick.wallet }
+    : pick && "points" in pick && UUID.test(pick.points) ? { points: pick.points } : null;
+  if (pick && !clean) return { ok: false, error: t.table.errors.generic };
+  const admin = createAdminClient();
+  if (!admin) return { ok: false, error: t.table.errors.generic };
+  const { error } = await admin.rpc("table_bill_reward", { p_bill: mode.token.bill, p_device: device, p_pick: clean });
+  if (error) return { ok: false, error: friendly(error) };
   return { ok: true };
 }

@@ -15,6 +15,8 @@ import { photoUrl } from "@/lib/storefront/photos";
 import { getMyOrders, type MyOrder } from "@/lib/storefront/my-orders";
 import { ReorderButton } from "@/components/storefront/track-bits";
 import { AddressCard, ForgetPhone } from "@/components/storefront/my-bits";
+import { MyRewards } from "@/components/storefront/my-rewards";
+import { getMyLoyalty } from "@/lib/loyalty/my";
 
 type Props = PageProps<"/[slug]/my">;
 
@@ -93,6 +95,8 @@ async function My({ params, searchParams }: Pick<Props, "params" | "searchParams
   }
 
   const { data } = r;
+  // Rewards (Step 10b++): the same phone (My orders cookie) — never by a typed number.
+  const loyalty = await getMyLoyalty(shop.id);
   const live = data.orders.find(isLive) ?? null;
   const past = data.orders.filter((o) => o !== live);
 
@@ -113,6 +117,8 @@ async function My({ params, searchParams }: Pick<Props, "params" | "searchParams
           <Link href={shopHref(base, `/track/${live.trackToken}`)} className={`${btn} bg-sf-bg text-sf-text`}>{M.track}</Link>
         </section>
       )}
+
+      {loyalty && (loyalty.kind !== "off" || loyalty.ready.length > 0) && <MyRewards data={loyalty} />}
 
       {(past.length > 0 || !live) && (
       <section aria-labelledby="my-past" className="flex flex-col gap-2">

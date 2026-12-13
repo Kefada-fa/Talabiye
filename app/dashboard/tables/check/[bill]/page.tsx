@@ -13,6 +13,7 @@ import { tvaLabel, tvaValue } from "@/lib/checkout/tva";
 import { lbpAmount } from "@/lib/storefront/view";
 import { requestNow } from "@/lib/restaurant/data";
 import { PrintNow } from "@/components/backoffice/restaurant/print-now";
+import { createClient } from "@/lib/supabase/server";
 
 const tt = t.backoffice.tables;
 const p = tt.print;
@@ -52,6 +53,9 @@ async function Check({ params }: { params: PageProps<"/dashboard/tables/check/[b
   const address = shop ? ownerText(shop.addressText, shop.defaultLanguage, shop.defaultLanguage) : "";
   const phone = shop?.callNumber || shop?.whatsappNumber || null;
   const lbp = lbpAmount(bill.total, shop?.lbpRate ?? null);
+  // Loyalty reward on the bill (already a discount in the rounds' totals).
+  const { data: rw } = await (await createClient()).from("table_bills").select("reward_label, reward_amount").eq("id", id).maybeSingle();
+  const reward = rw?.reward_label && Number(rw.reward_amount) > 0 ? { label: String(rw.reward_label), amount: Number(rw.reward_amount) } : null;
   return (
     <div className="flex flex-col items-start gap-4">
       <div className="flex flex-wrap items-center gap-3 print:hidden">
@@ -85,6 +89,7 @@ async function Check({ params }: { params: PageProps<"/dashboard/tables/check/[b
         ))}
         <hr className="my-2 border-dashed border-black" />
         <Row label={p.subtotal} value={formatPrice(bill.subtotal)} />
+        {reward && <Row label={fill(t.loyalty.checkout.line, { label: reward.label })} value={`−${formatPrice(reward.amount)}`} />}
         {bill.service > 0 && <Row label={fill(p.service, { pct: bill.servicePct })} value={formatPrice(bill.service)} />}
         {bill.tvaRate !== null && bill.tva > 0 && <Row label={tvaLabel(bill.tvaRate, bill.tvaIncluded)} value={tvaValue(bill.tva, bill.tvaIncluded)} />}
         <hr className="my-1 border-black" />

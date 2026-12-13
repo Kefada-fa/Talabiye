@@ -23,6 +23,22 @@ import { parseCart } from "@/lib/checkout/cart-input";
 import { cleanPin } from "@/lib/maps/config";
 import { PLACED_COOKIE, addPlaced, keepPlaced, signPlaced } from "@/lib/storefront/placed-orders";
 import { myPlaced, placedCookieOptions, placedStates } from "@/lib/storefront/placed-data";
+import { myDevice } from "@/lib/storefront/my-orders";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The chosen loyalty reward from the form (null = none / not readable). */
+function parseRewardPick(v: string): { wallet: string } | { points: string } | null {
+  if (!v || v.length > 200) return null;
+  try {
+    const x = JSON.parse(v) as Record<string, unknown>;
+    if (typeof x.wallet === "string" && UUID.test(x.wallet)) return { wallet: x.wallet };
+    if (typeof x.points === "string" && UUID.test(x.points)) return { points: x.points };
+  } catch {
+    // not JSON
+  }
+  return null;
+}
 
 /** A line's picks as short receipt lines: "Drink: Cola", "Cheese", "No onions", "Note: …". */
 function receiptExtras(i: { addons?: string[] | null; removals?: string[] | null; note?: string | null; deal?: { step: string; item: string }[] | null }): string[] | undefined {
@@ -112,7 +128,9 @@ type PlaceOrderReply =
         removals?: string[] | null;
         note?: string | null;
         deal?: { step: string; item: string }[] | null;
+        free?: boolean;
       }[];
+      reward?: { label: string; amount: number | string } | null;
       fulfil_time?: string | null;
       table_number?: string | null;
       tva?: { rate: number; included: boolean; amount: number; added: number; number: string | null } | null;
@@ -226,6 +244,9 @@ export async function placeOrderAction(
   }
 
   const isDelivery = method === "delivery";
+  // Loyalty reward: {"wallet": id} | {"points": id}; only with this phone's My orders cookie.
+  const reward = parseRewardPick(text(formData, "reward"));
+  const device = reward ? await myDevice() : null;
   // Cash or Whish (the database refuses Whish when the shop has it off / for dine-in).
   const payment = formData.get("payment") === "whish" ? "whish" : "cod";
   const { data, error } = await admin.rpc("place_order_pay", {
@@ -251,6 +272,7 @@ export async function placeOrderAction(
       language: ["en", "ar", "fr"].includes(language) ? language : "en",
       slot,
       table: method === "dine_in" ? table : null,
+      ...(reward && device ? { reward, my_device: device } : {}),
       ...(isDelivery
         ? {
             area_id: /^[0-9a-f-]{36}$/i.test(areaId) ? areaId : null,
@@ -313,6 +335,7 @@ export async function placeOrderAction(
       quantity: i.quantity,
       lineTotal: Number(i.line_total),
       extras: receiptExtras(i),
+      ...(i.free ? { free: true } : {}),
     })),
     moreItems: 0,
     subtotal: Number(reply.subtotal),
@@ -342,6 +365,7 @@ export async function placeOrderAction(
     trackToken,
     // Items-only Whish: the delivery company's fee, paid in cash to its driver (not the shop's money).
     whishCash: reply.courier_fee != null ? Number(reply.courier_fee) : 0,
+    reward: reply.reward ? { label: reply.reward.label, amount: Number(reply.reward.amount) } : null,
   };
 
   const path = receiptPath(shop.base, reply.order_number);

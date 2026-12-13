@@ -19,6 +19,8 @@ export type KitchenLine = {
   removals: string[];
   note: string | null;
   deal: { step: string; item: string }[];
+  /** One unit is the customer's loyalty reward: "FREE (reward)". */
+  free: boolean;
 };
 
 export type KitchenOrder = {
@@ -61,6 +63,7 @@ function readLine(r: Record<string, unknown>): KitchenLine {
     removals: strings(r.removals),
     note: typeof r.kitchen_note === "string" ? r.kitchen_note : null,
     deal,
+    free: r.reward_free === true,
   };
 }
 
@@ -102,7 +105,7 @@ export function readKitchenOrder(o: Record<string, unknown>): KitchenOrder {
 export const KITCHEN_SELECT =
   "id, display_number, kitchen_state, status, method, table_number, round_no, guest_name, kitchen_changed_at, kitchen_change_note, fulfil_date, fulfil_time, created_at, ready_at, prep_minutes, notes, " +
   "payment_method, area_name, area_extra_minutes, city, street, building, floor, apartment, lat, lng, " +
-  "customers (name), order_items (name, option_label, quantity, addons, removals, kitchen_note, deal_choices, created_at)";
+  "customers (name), order_items (name, option_label, quantity, addons, removals, kitchen_note, deal_choices, reward_free, created_at)";
 
 /** Orders on the kitchen screen (last 2 days, oldest first). */
 export async function getKitchenOrders(shopId: string): Promise<KitchenOrder[] | null> {
@@ -141,7 +144,9 @@ export async function getKitchenOrder(orderId: string): Promise<(KitchenOrder & 
 // ---------------------------------------------------------------------
 export type ReceiptOrder = KitchenOrder & {
   shop: { name: string; address: string | null; phone: string | null; lbpRate: number | null };
-  priced: { name: string; option: string | null; quantity: number; extras: string[]; total: number }[];
+  priced: { name: string; option: string | null; quantity: number; extras: string[]; total: number; free: boolean }[];
+  /** The loyalty reward (a discount already in the total). */
+  reward: { label: string; amount: number } | null;
   subtotal: number;
   deliveryFee: number;
   /** Items-only Whish: the delivery is the company's business — no delivery line in the back office. */
@@ -157,8 +162,8 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
   const { data } = await supabase
     .from("orders")
     .select(
-      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, ` +
-        "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, created_at), " +
+      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, ` +
+        "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, reward_free, created_at), " +
         "shops (name, address_text, call_number, whatsapp_number, lbp_on, lbp_rate, default_language)",
     )
     .eq("id", orderId)
@@ -184,8 +189,10 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
         quantity: k.quantity,
         extras: [...k.deal.map((d) => `${d.step}: ${d.item}`), ...k.addons, ...k.removals.map((r) => fill(t.backoffice.restaurant.kitchen.no, { name: r }))],
         total: Math.round(Number(l.unit_price ?? 0) * k.quantity * 100) / 100,
+        free: k.free,
       };
     }),
+    reward: o.reward_label && Number(o.reward_amount) > 0 ? { label: String(o.reward_label), amount: Number(o.reward_amount) } : null,
     subtotal: Number(o.subtotal ?? 0),
     deliveryFee: Number(o.delivery_fee ?? 0),
     courier: o.courier_fee != null,

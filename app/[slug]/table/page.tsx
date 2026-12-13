@@ -7,6 +7,10 @@ import { getShopBySlug } from "@/lib/storefront/data";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { getTableMode } from "@/lib/restaurant/table-session";
 import { TableBill } from "@/components/storefront/table/table-bill";
+import { TableRewards } from "@/components/storefront/table/table-rewards";
+import { getMyLoyalty, loyaltyOn } from "@/lib/loyalty/my";
+import { getProducts } from "@/lib/storefront/data";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = { title: t.table.billTitle, robots: { index: false } };
 
@@ -35,5 +39,31 @@ async function Bill({ params }: { params: PageProps<"/[slug]/table">["params"] }
       </div>
     );
   }
-  return <TableBill slug={shop.slug} base={shop.base} table={mode.table} lbpRate={shop.lbpRate} />;
+  return (
+    <>
+      <TableBill slug={shop.slug} base={shop.base} table={mode.table} lbpRate={shop.lbpRate} />
+      <BillRewards shopId={shop.id} slug={shop.slug} bill={mode.token.bill ?? null} />
+    </>
+  );
+}
+
+/** "Use a reward on this bill": only a phone opened from its My orders link (cookie); typing a phone shows nothing. */
+async function BillRewards({ shopId, slug, bill }: { shopId: string; slug: string; bill: string | null }) {
+  if (!bill) return null;
+  const my = await getMyLoyalty(shopId, await getProducts(shopId));
+  if (!my) return (await loyaltyOn(shopId)) ? <p className="sf-notice rounded-xl p-3 text-sm">{t.loyalty.table.linkFirst}</p> : null;
+  if (!my.settings.useTypes.includes("dine_in")) return null;
+  const admin = createAdminClient();
+  const { data: b } = admin ? await admin.from("table_bills").select("reward_id, reward_label, reward_amount, status").eq("id", bill).eq("shop_id", shopId).maybeSingle() : { data: null };
+  if (!b || b.status !== "open") return null;
+  const options = [...my.ready, ...my.pointsRewards];
+  if (options.length === 0 && !b.reward_id) return null;
+  return (
+    <TableRewards
+      slug={slug}
+      points={my.points}
+      options={options}
+      chosen={b.reward_id ? { label: b.reward_label as string, amount: Number(b.reward_amount) } : null}
+    />
+  );
 }

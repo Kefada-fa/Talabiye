@@ -22,6 +22,7 @@ export function KitchenTicket({ o, className = "" }: { o: KitchenOrder; classNam
         {o.lines.map((l, i) => (
           <li key={i}>
             <p className="text-base font-bold">{l.quantity} × {l.name}{l.option ? ` (${l.option})` : ""}</p>
+            {l.free && <p className="ps-3 font-bold uppercase">** {t.loyalty.free} **</p>}
             {l.deal.map((d, j) => <p key={`d${j}`} className="ps-3">&gt; {d.step}: {d.item}</p>)}
             {l.addons.map((a, j) => <p key={`a${j}`} className="ps-3">+ {a}</p>)}
             {l.removals.map((r, j) => <p key={`r${j}`} className="ps-3 font-bold uppercase">{fill(k.no, { name: r })}</p>)}

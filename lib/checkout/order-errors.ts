@@ -5,6 +5,7 @@
  * into the customer's words (en.ts). Unknown codes → null (generic error).
  */
 import { fill, t } from "../i18n";
+import { money } from "../loyalty/rules";
 
 export const ORDER_ERROR_STATE = "P0010";
 
@@ -14,6 +15,8 @@ const CODES = [
   "deal_incomplete", "deal_item_unavailable", "deals_off", "area_choose", "area_invalid", "location_invalid", "dine_in_qr", "item_not_for_type", "whish_off",
   // Table rounds (10b+ Part B)
   "table_code_invalid", "table_paused", "device_blocked", "table_session_ended", "table_rounds_limit", "table_waiting_limit",
+  // Loyalty rewards (10b++ Part 2)
+  "reward_type", "reward_gone", "reward_points", "reward_min", "reward_item", "reward_not_linked", "reward_phone", "reward_bill_taken",
 ] as const;
 export type OrderErrorCode = (typeof CODES)[number];
 
@@ -41,10 +44,12 @@ export function orderErrorText(code: string | undefined, details: string | null 
     }
     case "item_not_for_type":
       return fill(e.item_not_for_type, { item: s("item"), type: t.dish.types[p.type as "delivery" | "pickup" | "dine_in"] ?? s("type") });
+    case "reward_min":
+      return fill(e.reward_min, { min: money(Number(p.min ?? 0)) });
     case "item_not_now":
       return fill(e.item_not_now, { item: s("item"), from: short(p.from), to: short(p.to) });
     default:
-      return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now" | "item_not_for_type">], {
+      return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now" | "item_not_for_type" | "reward_min">], {
         item: s("item"), group: s("group"), max: s("max"), option: s("option"), step: s("step"), choice: s("choice"),
       });
   }

@@ -527,6 +527,7 @@ function OrderPanel({
                   <li key={i} className="flex justify-between gap-3 text-sm">
                     <span>
                       <strong>{l.quantity} ×</strong> {l.name}{l.option ? ` · ${l.option}` : ""}
+                      {l.free && <span className="ms-1 rounded-full bg-status-paid-bg px-2 text-xs font-bold text-status-paid-fg">{t.loyalty.free}</span>}
                       {l.extras.length > 0 && <span className="block text-xs text-bo-muted">{l.extras.join(" · ")}</span>}
                     </span>
                     <span className="shrink-0 tabular-nums">{formatPrice(l.total)}</span>
@@ -535,6 +536,7 @@ function OrderPanel({
               </ul>
               <dl className="mt-1 flex flex-col gap-0.5 border-t border-bo-border pt-2 text-sm">
                 <div className="flex justify-between"><dt>{L.panel.subtotal}</dt><dd className="tabular-nums">{formatPrice(d.subtotal)}</dd></div>
+                {d.reward && <div className="flex justify-between gap-3 font-semibold text-status-paid-fg"><dt>{fill(t.loyalty.checkout.line, { label: d.reward.label })}</dt><dd className="tabular-nums">−{formatPrice(d.reward.amount)}</dd></div>}
                 {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{L.panel.delivery}</dt><dd className="tabular-nums">{formatPrice(d.deliveryFee)}</dd></div>}
                 {d.extraFees.map((x, i) => <div key={i} className="flex justify-between"><dt>{x.label}</dt><dd className="tabular-nums">{formatPrice(x.amount)}</dd></div>)}
                 <div className="flex justify-between font-bold"><dt>{L.panel.total}</dt><dd className="tabular-nums">{formatPrice(d.total)}</dd></div>

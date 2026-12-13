@@ -30,6 +30,8 @@ export type TableBillView = {
   total: number;
   billAsked: boolean;
   waiterCalled: boolean;
+  /** Loyalty reward on the bill (filled by the server action; null = none). */
+  reward?: { label: string; amount: number } | null;
 };
 
 const num = (x: unknown) => (typeof x === "number" ? x : typeof x === "string" ? Number(x) || 0 : 0);

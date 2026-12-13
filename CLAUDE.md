@@ -1031,6 +1031,33 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   Expiry: pg_cron `loyalty-expire` daily + before `loyalty_month`. Settings → Loyalty (`loyalty-page.tsx`, sticky
   Save, warnings before switching type / Off / stamps per card; This month = `loyalty_month`, owners). Staff see only
   "Customers with rewards" (Part 3). Live panel line = `loyalty_brief(order)` (members) + `loyaltyLine()`.
+- **Loyalty Part 2 = using rewards (migration 20261231100000, place_order_pay v2, same signature):**
+  - A reward is ONE per order / per bill and lives in `orders.discount` (+ `reward_id / reward_label / reward_amount`,
+    lines `order_items.reward_free`), so totals, Whish (`whishDue`), cash to collect, deposit, sheets and balances follow
+    by themselves. place_order decides the minimum + free delivery BEFORE the reward; stamp minimum / points use the
+    products after it. TVA is worked out again after the reward (`private.order_tva_recalc`: the free line takes its
+    unit first, the rest spread by line value in cents, remainder on the biggest line = `allocateDiscount` in
+    `lib/loyalty/reward.ts`, unit-tested). Free item = the item must be in the cart (`private.free_unit`: unit price
+    without add-ons), stock goes down as usual, printed "FREE (reward)".
+  - ONLY a phone opened from its My orders link (`sf_my` device → `private.device_customer`) can use rewards; the
+    order's phone must be that customer (`reward_phone`). Checkout sends `p_extras.reward` ({wallet|points: id}) +
+    `my_device` (from the cookie); `place_order_pay` strips them, calls place_order, then `private.apply_order_reward`.
+    Errors P0010 reward_type / reward_gone / reward_points / reward_min / reward_item / reward_not_linked / reward_phone /
+    reward_bill_taken. Wallet reward = `held` on the order → `used` once the order is done → back to ready (or expired)
+    when it's cancelled / refused / returned (`private.release_reward`); points = spent at checkout (ledger spend),
+    refunded the same way.
+  - Customer: checkout "Your rewards" (`components/storefront/checkout-rewards.tsx`, only use_types; blocked ones
+    greyed with a reason; "Add <item>" when the free item isn't in the cart), My orders → Rewards (`my-rewards.tsx`,
+    `loyalty_my` server-only via `getMyLoyalty` in `lib/loyalty/my.ts`: card / points, ready, points rewards,
+    "Stamp/Points coming soon" for delivered-but-unpaid, history), receipt + WhatsApp reward line.
+  - **Table bills:** a bill earns ONLY with a customer: phones that sent a round with their My orders cookie join it
+    (`table_link_customer`, server-only), staff can add a phone (`table_bill_add_phone`, history "added by <name>")
+    and pick who earns (`table_bill_set_customer`; default the first). `table_bill_customers` (no grants). Earn on
+    close (`private.loyalty_settle_bill`, ledger `bill_id`), take back on reopen. Reward on a bill:
+    `table_bill_reward` (server-only, table page "Use a reward on this bill") → spread over the live rounds by
+    `private.bill_reward_sync` (trigger on rounds), used at close, released when the bill is cancelled or staff press
+    Remove (`table_bill_reward_remove`). Tables board box `components/backoffice/tables/bill-loyalty.tsx`
+    (`table_bill_loyalty`, members). Reward line on Live panel, receipt, kitchen ticket, table check.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

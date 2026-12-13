@@ -126,6 +126,7 @@ export function OrderTotals({
   tva = null,
   lbpRate = null,
   split = null,
+  reward = null,
 }: {
   subtotal: number;
   deliveryFee: number | null;
@@ -143,13 +144,22 @@ export function OrderTotals({
    * "Cash to the driver (delivery fee) $4" replace the Delivery and Total lines.
    */
   split?: { whish: number; cash: number; paid?: boolean } | null;
+  /** Loyalty reward (a discount): "Reward: Free Mixed grill plate −$12.50". */
+  reward?: { label: string; amount: number } | null;
 }) {
+  const off = reward && reward.amount > 0 ? reward.amount : 0;
   return (
     <dl className="flex flex-col gap-2 rounded-2xl border border-sf-border bg-sf-surface p-4 text-sm">
       <div className="flex justify-between">
         <dt className="text-sf-muted">{t.cart.subtotal}</dt>
         <dd className="tabular-nums">{formatPrice(subtotal)}</dd>
       </div>
+      {reward && (
+        <div className="flex justify-between gap-3">
+          <dt className="min-w-0 font-semibold text-sf-accent-text">{fill(t.loyalty.checkout.line, { label: reward.label })}</dt>
+          <dd className="shrink-0 font-semibold tabular-nums text-sf-accent-text">−{formatPrice(reward.amount)}</dd>
+        </div>
+      )}
       {!hideDelivery && !split && (
         <div className="flex justify-between">
           <dt className="text-sf-muted">{t.cart.delivery}</dt>
@@ -191,12 +201,12 @@ export function OrderTotals({
       ) : (
       <div className="flex justify-between border-t border-sf-border pt-2 text-base font-semibold">
         <dt>{t.cart.total}</dt>
-        <dd className="tabular-nums">{formatPrice(sumMoney([subtotal, deliveryFee ?? 0, ...extras.map((x) => x.amount), tva?.added ?? 0]))}</dd>
+        <dd className="tabular-nums">{formatPrice(sumMoney([subtotal, -off, deliveryFee ?? 0, ...extras.map((x) => x.amount), tva?.added ?? 0]))}</dd>
       </div>
       )}
       {lbpRate && !split && (
         <p className="text-end text-xs text-sf-muted tabular-nums">
-          {fill(t.tva.lbp, { amount: lbpAmount(sumMoney([subtotal, deliveryFee ?? 0, ...extras.map((x) => x.amount), tva?.added ?? 0]), lbpRate) ?? "" })}
+          {fill(t.tva.lbp, { amount: lbpAmount(sumMoney([subtotal, -off, deliveryFee ?? 0, ...extras.map((x) => x.amount), tva?.added ?? 0]), lbpRate) ?? "" })}
         </p>
       )}
     </dl>

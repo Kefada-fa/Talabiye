@@ -133,6 +133,7 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
               <span className="min-w-0">
                 {item.quantity} × {item.name}
                 {item.option && <span className="text-sf-muted"> — {item.option}</span>}
+                {item.free && <span className="font-semibold text-sf-accent-text"> · {t.loyalty.free}</span>}
                 {item.extras && item.extras.length > 0 && <span className="block text-xs text-sf-muted">{item.extras.join(" · ")}</span>}
               </span>
               <span className="shrink-0 tabular-nums">{formatPrice(item.lineTotal)}</span>
@@ -149,6 +150,7 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           tva={receipt.tva ?? null}
           lbpRate={receipt.lbpRate ?? null}
           split={receipt.paymentMethod === "whish" ? customerSplit(receipt.total, receipt.whishCash) : null}
+          reward={receipt.reward ?? null}
         />
         {receipt.tva?.number && <p className="text-xs text-sf-muted">{fill(t.tva.number, { number: receipt.tva.number })}</p>}
         {receipt.fulfilDate && receipt.fulfilTime && (

@@ -178,3 +178,42 @@ export async function saveTablesAction(list: TableInput[]): Promise<{ ok: true }
   if (error) return { ok: false, error: friendly(error) };
   return { ok: true };
 }
+
+// ---------------------------------------------------------------------
+// Loyalty on a bill (Step 10b++ Part 2): who earns + the reward (members)
+// ---------------------------------------------------------------------
+export type BillLoyalty = {
+  kind: string;
+  customerId: string | null;
+  reward: { label: string; amount: number } | null;
+  perCard: number;
+  customers: { id: string; name: string; phoneEnd: string; addedBy: string | null; stamps: number | null; points: number | null }[];
+};
+export async function billLoyaltyAction(billId: string): Promise<BillLoyalty | null> {
+  if (!id(billId)) return null;
+  const { data, error } = await (await createClient()).rpc("table_bill_loyalty", { p_bill: billId });
+  if (error || !data) return null;
+  const d = data as Record<string, unknown>;
+  const rw = d.reward as { label?: string; amount?: number | string } | null;
+  return {
+    kind: String(d.kind ?? "off"),
+    customerId: (d.customer_id as string | null) ?? null,
+    reward: rw ? { label: String(rw.label ?? ""), amount: Number(rw.amount ?? 0) } : null,
+    perCard: Number(d.per_card ?? 8),
+    customers: ((d.customers ?? []) as Record<string, unknown>[]).map((c) => ({
+      id: String(c.id), name: String(c.name ?? ""), phoneEnd: String(c.phone_end ?? ""),
+      addedBy: (c.added_by as string | null) ?? null,
+      stamps: c.stamps == null ? null : Number(c.stamps), points: c.points == null ? null : Number(c.points),
+    })),
+  };
+}
+export async function billAddPhoneAction(billId: string, phone: string, name: string) {
+  if (!id(billId) || phone.length > 20 || name.length > 100) return { ok: false as const, error: e.generic };
+  return run("table_bill_add_phone", { p_bill: billId, p_phone: phone, p_name: name || null });
+}
+export async function billSetCustomerAction(billId: string, customerId: string) {
+  return id(billId) && id(customerId) ? run("table_bill_set_customer", { p_bill: billId, p_customer: customerId }) : { ok: false as const, error: e.generic };
+}
+export async function billRemoveRewardAction(billId: string) {
+  return id(billId) ? run("table_bill_reward_remove", { p_bill: billId }) : { ok: false as const, error: e.generic };
+}

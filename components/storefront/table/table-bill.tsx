@@ -105,6 +105,9 @@ export function TableBill({ slug, base, table, lbpRate }: { slug: string; base: 
 
       <section className="flex flex-col gap-1 rounded-2xl bg-sf-surface p-4 text-sm">
         <p className="flex justify-between"><span>{tb.subtotal}</span><span className="tabular-nums">{formatPrice(bill.subtotal)}</span></p>
+        {bill.reward && bill.reward.amount > 0 && (
+          <p className="flex justify-between gap-3 font-semibold text-sf-accent-text"><span className="min-w-0">{fill(t.loyalty.checkout.line, { label: bill.reward.label })}</span><span className="tabular-nums">−{formatPrice(bill.reward.amount)}</span></p>
+        )}
         {bill.service > 0 && <p className="flex justify-between"><span>{fill(tb.service, { pct: bill.servicePct })}</span><span className="tabular-nums">{formatPrice(bill.service)}</span></p>}
         {bill.tva && bill.tva.amount > 0 && <p className="flex justify-between"><span>{tvaLabel(bill.tva.rate, bill.tva.included)}</span><span className="tabular-nums">{tvaValue(bill.tva.amount, bill.tva.included)}</span></p>}
         <p className="flex justify-between border-t border-sf-border pt-2 text-base font-bold"><span>{tb.total}</span><span className="tabular-nums">{formatPrice(bill.total)}</span></p>

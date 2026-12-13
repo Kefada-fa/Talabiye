@@ -75,3 +75,58 @@ test("Live panel line", async () => {
   assert.equal(loyaltyLine({ kind: "points", stamps: 0, perCard: 8, points: 340, ready: 0 }), "340 points");
   assert.equal(loyaltyLine({ kind: "off", stamps: 3, perCard: 8, points: 0, ready: 2 }), "2 rewards ready");
 });
+
+test("reward amount = the database (free item, $ off up to the products, % off in cents)", async () => {
+  const { rewardAmount } = await import("../lib/loyalty/reward");
+  assert.equal(rewardAmount("free_item", null, 30, 12.5), 12.5);
+  assert.equal(rewardAmount("free_item", null, 30, null), 0);
+  assert.equal(rewardAmount("amount", 5, 25, null), 5);
+  assert.equal(rewardAmount("amount", 40, 25, null), 25); // never below $0
+  assert.equal(rewardAmount("percent", 10, 33.35, null), 3.34); // half up
+  assert.equal(rewardAmount("percent", 100, 20, null), 20);
+});
+
+test("the discount is spread over the lines like the database (free line first, remainder on the biggest)", async () => {
+  const { allocateDiscount } = await import("../lib/loyalty/reward");
+  assert.deepEqual(allocateDiscount([25], 5, null), [5]);
+  assert.deepEqual(allocateDiscount([10, 20], 3, null), [1, 2]);
+  assert.deepEqual(allocateDiscount([10, 10, 10], 1, null), [0.33, 0.34, 0.33].map((x, i) => (i === 0 ? 0.34 : 0.33)));
+  assert.deepEqual(allocateDiscount([12.5, 20], 12.5, { index: 0, share: 12.5 }), [12.5, 0]);
+  const s = allocateDiscount([7.99, 3.01, 11], 2.5, null);
+  assert.equal(Math.round(s.reduce((a, b) => a + b, 0) * 100) / 100, 2.5);
+});
+
+test("which rewards can be used (type, item in cart, sold out, points, minimum)", async () => {
+  const { freeUnitIn, rewardBlock, rewardTitle } = await import("../lib/loyalty/reward");
+  const o = {
+    key: "w:1", pick: { wallet: "1" }, source: "card" as const, kind: "free_item" as const, value: null, productId: "p1", variantId: null,
+    item: "Mixed grill plate", option: null, name: null, cost: null, minOrder: 0, expiresAt: null,
+    itemState: "ok" as const, itemTypes: ["delivery", "pickup", "dine_in"] as ("delivery" | "pickup" | "dine_in")[], basePrice: 12.5,
+  };
+  const lines = [{ productId: "p1", variantId: null, unitPrice: 14, hasAddons: true }, { productId: "p2", variantId: null, unitPrice: 3, hasAddons: false }];
+  assert.equal(freeUnitIn(o, lines), 12.5); // the add-ons are not free
+  assert.equal(freeUnitIn(o, lines.slice(1)), null);
+  const ctx = { method: "delivery" as const, useTypes: ["delivery" as const], base: 17, points: 0, freeUnit: 12.5 };
+  assert.equal(rewardBlock(o, ctx), null);
+  assert.equal(rewardBlock(o, { ...ctx, method: "pickup" }), "type");
+  assert.equal(rewardBlock(o, { ...ctx, freeUnit: null }), "not_in_cart");
+  assert.equal(rewardBlock({ ...o, itemState: "sold_out" }, ctx), "sold_out");
+  assert.equal(rewardBlock({ ...o, itemTypes: ["pickup"] }, ctx), "not_for_type");
+  assert.equal(rewardBlock({ ...o, kind: "amount", value: 5, cost: 500 }, { ...ctx, points: 499 }), "points");
+  assert.equal(rewardBlock({ ...o, kind: "amount", value: 5, minOrder: 20 }, ctx), "min");
+  assert.equal(rewardTitle(o), "Free Mixed grill plate");
+  assert.equal(rewardTitle({ ...o, kind: "percent", value: 10 }), "10% off");
+  assert.equal(rewardTitle({ ...o, name: "Free dessert" }), "Free dessert");
+});
+
+test("the customer's WhatsApp message shows the reward and the FREE line", async () => {
+  const { buildWhatsappMessage } = await import("../lib/checkout/whatsapp");
+  const msg = buildWhatsappMessage({
+    v: 2, slug: "s", shopName: "Beit", whatsapp: null, orderNumber: 1, displayNumber: "BZ-0001",
+    items: [{ name: "Mixed grill plate", option: null, quantity: 1, lineTotal: 12.5, free: true }], moreItems: 0,
+    subtotal: 12.5, deliveryFee: 2, freeDelivery: false, total: 2, customerName: "Rami", method: "delivery", place: "Hamra",
+    paymentMethod: "cod", reward: { label: "Free Mixed grill plate", amount: 12.5 },
+  });
+  assert.match(msg, /Mixed grill plate — FREE \(reward\)/);
+  assert.match(msg, /Reward: Free Mixed grill plate: −\$12\.50/);
+});

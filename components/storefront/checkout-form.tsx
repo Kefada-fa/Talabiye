@@ -24,6 +24,8 @@ import { cartTva, OrderTotals } from "./cart-view";
 import { TypeNotice, useOrderTypeGuard } from "./order-type-guard";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { Honeypot } from "./honeypot";
+import { CheckoutRewards, type CheckoutLoyalty } from "./checkout-rewards";
+import { allocateDiscount, freeUnitIn, rewardAmount, rewardBlock, rewardTitle } from "@/lib/loyalty/reward";
 
 const initialState: CheckoutState = { error: null };
 
@@ -53,6 +55,7 @@ export function CheckoutForm({
   restaurant = null,
   shopAreas = [],
   exemptIds = [],
+  loyalty = null,
 }: {
   shop: StoreShop;
   areas: DeliveryArea[];
@@ -61,6 +64,8 @@ export function CheckoutForm({
   restaurant?: CheckoutRestaurant | null;
   shopAreas?: ShopArea[]; // own delivery areas (Settings → Delivery → My own areas)
   exemptIds?: string[]; // TVA-exempt items (for the TVA line; place_order decides)
+  /** Loyalty (Step 10b++): this phone's rewards (My orders link) or the "open your link" box. */
+  loyalty?: CheckoutLoyalty | null;
 }) {
   const slug = shop.slug;
   const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges } = useCart(slug);
@@ -121,6 +126,8 @@ export function CheckoutForm({
   const [landmark, setLandmark] = useState("");
   const [days] = useState(() => (shop.dayChoiceOn ? dayChoices({ maxAhead: shop.dayMaxAhead, todayUntil: shop.dayTodayUntil }) : []));
   const [day, setDay] = useState("");
+  // One reward per order (null = keep my rewards for later).
+  const [rewardKey, setRewardKey] = useState<string | null>(null);
 
   // Restaurant timing replaces the "delivery day" choice.
   const useSlots = !!restaurant && restaurant.timing && restaurant.slots.length > 0;
@@ -198,17 +205,29 @@ export function CheckoutForm({
   // Closed shop or below the minimum: no "Place order" (the database checks too).
   // Restaurant picks are ordered from Part C on (place_order checks them).
   const blocked = restaurant?.closedText ?? checkoutBlock(shop, subtotal, minimum);
+  // The chosen reward (an estimate; place_order decides). Minimum + free delivery stay BEFORE it.
+  const rewardLines = items.map((i) => ({ productId: i.productId, variantId: i.variantId, unitPrice: i.unitPrice, hasAddons: (i.choices?.addons?.length ?? 0) > 0 }));
+  const chosen = loyalty?.linked ? [...loyalty.ready, ...loyalty.pointsRewards].find((o) => o.key === rewardKey) ?? null : null;
+  const chosenFree = chosen?.kind === "free_item" ? freeUnitIn(chosen, rewardLines) : null;
+  const usable = chosen && loyalty?.linked && !rewardBlock(chosen, { method, useTypes: loyalty.useTypes, base: subtotal, points: loyalty.points, freeUnit: chosenFree }) ? chosen : null;
+  const rewardOff = usable ? rewardAmount(usable.kind, usable.value, subtotal, chosenFree) : 0;
+  const reward = usable ? { label: rewardTitle(usable), amount: rewardOff } : null;
+  // Each line after its share of the reward (TVA is worked out after it, like the database).
+  const freeIndex = usable?.kind === "free_item" ? items.findIndex((i) => i.productId === usable.productId && (!usable.variantId || i.variantId === usable.variantId) && (i.choices?.addons?.length ? Math.min(i.unitPrice, usable.basePrice ?? i.unitPrice) : i.unitPrice) === chosenFree) : -1;
+  const shares = rewardOff > 0 ? allocateDiscount(items.map((i) => i.unitPrice * i.quantity), rewardOff, freeIndex >= 0 ? { index: freeIndex, share: rewardOff } : null) : null;
+  const taxLines = shares ? items.map((i, n) => ({ ...i, unitPrice: i.unitPrice * i.quantity - shares[n], quantity: 1 })) : items;
+  const afterReward = sumMoney([subtotal, -rewardOff]);
   const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
   const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
   // Whish = items only (delivery company shops): the delivery fee goes to the driver in cash.
   const courierKeeps = payment === "whish" && method === "delivery" && !!shop.whish?.itemsOnly;
   // TVA estimate: lines + delivery (if taxed — never the courier's fee) + gift wrap — place_order decides.
-  const tva = cartTva(shop, items, { exemptIds, delivery: taxedDelivery(deliveryFee ?? 0, courierKeeps), fees: extras.map((x) => x.amount) });
+  const tva = cartTva(shop, taxLines, { exemptIds, delivery: taxedDelivery(deliveryFee ?? 0, courierKeeps), fees: extras.map((x) => x.amount) });
   // "On Whish $14" + "Cash to the driver $4": never one total that mixes the two.
   const split = courierKeeps && deliveryFee !== null
-    ? customerSplit(sumMoney([subtotal, deliveryFee, ...extras.map((x) => x.amount), tva?.added ?? 0]), deliveryFee)
+    ? customerSplit(sumMoney([afterReward, deliveryFee, ...extras.map((x) => x.amount), tva?.added ?? 0]), deliveryFee)
     : null;
-  const whishItems = sumMoney([subtotal, ...extras.map((x) => x.amount), tva?.added ?? 0]);
+  const whishItems = sumMoney([afterReward, ...extras.map((x) => x.amount), tva?.added ?? 0]);
 
   return (
     <form onSubmit={validate} noValidate className="flex flex-col gap-6">
@@ -217,6 +236,7 @@ export function CheckoutForm({
       <input type="hidden" name="form_token" value={formToken} />
       {/* The language the customer is reading the shop in (saved on the order). */}
       <input type="hidden" name="language" value={language} />
+      {usable && <input type="hidden" name="reward" value={JSON.stringify(usable.pick)} />}
 
       {/* Honeypot: hidden from people, tempting for bots. Must stay empty. */}
       <Honeypot />
@@ -522,6 +542,11 @@ export function CheckoutForm({
         )}
       </section>
 
+      {/* ---- Your rewards (loyalty) ---- */}
+      {loyalty && (
+        <CheckoutRewards data={loyalty} method={method} base={subtotal} lines={rewardLines} value={rewardKey} onChange={setRewardKey} shopBase={shop.base} />
+      )}
+
       {/* ---- Summary ---- */}
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t.checkout.summary}</h2>
@@ -539,7 +564,7 @@ export function CheckoutForm({
             </li>
           ))}
         </ul>
-        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} tva={tva} split={split} />
+        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} tva={tva} split={split} reward={reward} />
         {freeHint !== null && (
           <p className="text-sm text-sf-muted">
             {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(freeHint) })}

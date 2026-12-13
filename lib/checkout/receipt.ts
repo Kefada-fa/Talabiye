@@ -19,6 +19,8 @@ export type ReceiptLine = {
   quantity: number;
   lineTotal: number;
   extras?: string[]; // restaurant picks ("Drink: Cola", "No onions"…)
+  /** One unit of this line is the loyalty reward ("FREE (reward)"). */
+  free?: boolean;
 };
 
 export type Receipt = {
@@ -56,6 +58,8 @@ export type Receipt = {
   trackToken?: string | null;
   /** Whish = items only: the delivery fee paid in cash on delivery (0 / missing = none). */
   whishCash?: number;
+  /** Loyalty reward (a discount already in the total). */
+  reward?: { label: string; amount: number } | null;
 };
 
 /** The order page address: base = "" on the shop subdomain, "/<slug>" on the main domain. */
