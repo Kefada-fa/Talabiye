@@ -1048,7 +1048,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   in `discount`). Points = `private.loyalty_points` = `pointsFor()` (`lib/loyalty/rules.ts`, cents, rounded down).
   Expiry: pg_cron `loyalty-expire` daily + before `loyalty_month`. Settings → Loyalty (`loyalty-page.tsx`, sticky
   Save, warnings before switching type / Off / stamps per card; This month = `loyalty_month`, owners). Staff see only
-  "Customers with rewards" (Part 3). Live panel line = `loyalty_brief(order)` (members) + `loyaltyLine()`.
+  "Customers with rewards" (Part 3, see below). Live panel line = `loyalty_brief(order)` (members) + `loyaltyLine()`.
 - **Loyalty Part 2 = using rewards (migration 20261231100000, place_order_pay v2, same signature):**
   - A reward is ONE per order / per bill and lives in `orders.discount` (+ `reward_id / reward_label / reward_amount`,
     lines `order_items.reward_free`), so totals, Whish (`whishDue`), cash to collect, deposit, sheets and balances follow
@@ -1076,6 +1076,15 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     `private.bill_reward_sync` (trigger on rounds), used at close, released when the bill is cancelled or staff press
     Remove (`table_bill_reward_remove`). Tables board box `components/backoffice/tables/bill-loyalty.tsx`
     (`table_bill_loyalty`, members). Reward line on Live panel, receipt, kitchen ticket, table check.
+- **Loyalty Part 3 = Customers with rewards (migration 20270101150000):** Settings → Loyalty → "Customers with rewards"
+  (`components/backoffice/settings/loyalty-customers.tsx`; staff see ONLY this tab). `loyalty_customers(shop, ready_only,
+  search)` (members) = {kind, per_card, customers}: email accounts with stamps / points / ready rewards, latest name /
+  phone / language from their orders, sorted ready rewards → their value → progress → last order, search name / email /
+  phone digits, max 300. Row: Message on WhatsApp (`rewardsMessage`, the customer's language EN / AR, ends with the
+  shop's `/account` link), History (`loyalty_customer_history`, members: ledger with Adjust reason + who, wallet),
+  Adjust (OWNERS: `loyalty_adjust(shop, account, qty, reason)`, the shop's current unit, reason 3–200, never below 0,
+  added stamps fill cards). Rules + texts in `lib/loyalty/customers.ts` (unit-tested), actions in
+  `app/dashboard/settings/loyalty-actions.ts`.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

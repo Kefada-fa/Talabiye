@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'table_bill_add_email', 'table_bill_set_account', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'table_bill_add_email', 'table_bill_set_account', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -6637,6 +6637,98 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.loy_bill()$q$)),
 ('anon', 'rewards: the reward helpers are private',
   pg_temp.sec_check('anon', null, $q$select private.release_reward(gen_random_uuid(), 'x')$q$, 'denied'));
+
+-- =====================================================================
+-- G17. Loyalty Part 3: Customers with rewards (migration 20270101150000)
+-- =====================================================================
+-- A second customer (b@example.test) with a ready $5 reward.
+create or replace function pg_temp.loy_b_reward()
+returns void language sql security definer as $f$
+  insert into public.customer_rewards (shop_id, account_id, source, kind, value, min_order, expires_at)
+  values (pg_temp.demo_id(), private.account_for(pg_temp.demo_id(), 'b@example.test'), 'card', 'amount', 5, 0, now() + interval '30 days')
+$f$;
+create or replace function pg_temp.loy_list(p_ready boolean default false, p_q text default null)
+returns setof jsonb language sql as $f$ select jsonb_array_elements(public.loyalty_customers(pg_temp.demo_id(), p_ready, p_q) -> 'customers') $f$;
+
+insert into sec_results (who, test, result) values
+('staff', 'customers: staff see the list (email, name, phone, stamps)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from pg_temp.loy_list() x where x ->> 'email' = 'test@example.test' and x ->> 'name' = 'Test'
+        and x ->> 'phone' like '+961%' and (x ->> 'stamps')::int = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_staff()$q$)),
+('owner', 'customers: ready rewards come first',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 where (public.loyalty_customers(pg_temp.demo_id()) -> 'customers' -> 0 ->> 'email') = 'b@example.test'
+        and (public.loyalty_customers(pg_temp.demo_id()) -> 'customers' -> 0 ->> 'ready')::int = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.loy_b_reward(); select pg_temp.as_owner()$q$)),
+('owner', 'customers: "only ready rewards" hides the others',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 from pg_temp.loy_list(true) x where x ->> 'email' = 'test@example.test'$q$, 'empty',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.loy_b_reward(); select pg_temp.as_owner()$q$)),
+('owner', 'customers: search by email part',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 where (select count(*) from pg_temp.loy_list(false, 'B@EXAMPLE')) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.loy_b_reward(); select pg_temp.as_owner()$q$)),
+('owner', 'customers: search by phone digits',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 from pg_temp.loy_list(false, '70 123 456') x where x ->> 'email' = 'test@example.test'$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_owner()$q$)),
+('owner', 'customers: someone with nothing (no stamps, no rewards) is not listed',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 from pg_temp.loy_list() x where x ->> 'email' = 'nobody@example.test'$q$, 'empty',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_cust_make('nobody@example.test'); select pg_temp.as_owner()$q$)),
+('anon', 'customers: visitors can''t read the list',
+  pg_temp.sec_check('anon', null, $q$select public.loyalty_customers(pg_temp.demo_id())$q$, 'denied')),
+('auth', 'customers: another shop''s user can''t read the list',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000009', $q$select public.loyalty_customers(pg_temp.demo_id())$q$, 'denied')),
+('staff', 'customers: staff read a customer''s history (the earn line)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from jsonb_array_elements(public.loyalty_customer_history(pg_temp.demo_id(), pg_temp.loy_cust_make()) -> 'lines') l
+        where l ->> 'kind' = 'earn'$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_staff()$q$)),
+('auth', 'customers: another shop''s user can''t read a history',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000009',
+    $q$select public.loyalty_customer_history(pg_temp.demo_id(), pg_temp.loy_cust_make())$q$, 'denied')),
+('owner', 'customers: history of an account of another shop is refused',
+  pg_temp.sec_check(null, null, $q$select public.loyalty_customer_history(pg_temp.demo_id(), gen_random_uuid())$q$, 'error', 'Not a customer',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('owner', 'adjust: the owner adds 3 stamps with a reason (history keeps reason + who)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_accounts a
+      where a.account_id = pg_temp.loy_cust_make() and a.stamps = 4
+        and exists (select 1 from public.loyalty_ledger l where l.account_id = a.account_id and l.kind = 'adjust'
+                     and l.qty = 3 and l.reason = 'Missed stamps' and l.by_name is not null)$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_owner();
+      select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), 3, 'Missed stamps')$q$)),
+('owner', 'adjust: added stamps fill a card (1 + 8 = a reward + 1 stamp)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_accounts a
+      where a.account_id = pg_temp.loy_cust_make() and a.stamps = 1
+        and (select count(*) from public.customer_rewards r where r.account_id = a.account_id and r.state = 'ready') = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_owner();
+      select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), 8, 'Old paper card')$q$)),
+('owner', 'adjust: points in a points shop',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_accounts where account_id = pg_temp.loy_cust_make() and points = 50$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('points'); select pg_temp.loy_cust_make(); select pg_temp.as_owner();
+      select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), 50, 'Welcome gift')$q$)),
+('owner', 'adjust: can''t take away more than the customer has',
+  pg_temp.sec_check(null, null, $q$select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), -2, 'Mistake')$q$, 'error', 'only has 1',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_owner()$q$)),
+('owner', 'adjust: a reason is required',
+  pg_temp.sec_check(null, null, $q$select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), 1, ' ')$q$, 'error', 'short reason',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_owner()$q$)),
+('owner', 'adjust: refused while loyalty is off',
+  pg_temp.sec_check(null, null, $q$select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), 1, 'Gift')$q$, 'error', 'Loyalty is off',
+    p_setup => $q$select pg_temp.loy('off'); select pg_temp.loy_cust_make(); select pg_temp.as_owner()$q$)),
+('owner', 'adjust: an account of another shop is refused',
+  pg_temp.sec_check(null, null, $q$select public.loyalty_adjust(pg_temp.demo_id(), gen_random_uuid(), 1, 'Gift')$q$, 'error', 'Not a customer',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.as_owner()$q$)),
+('staff', 'adjust: staff can''t adjust',
+  pg_temp.sec_check(null, null, $q$select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), 1, 'Gift')$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_staff()$q$)),
+('auth', 'adjust: another shop''s user can''t',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000009',
+    $q$select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), 1, 'Gift')$q$, 'denied')),
+('anon', 'adjust: visitors can''t',
+  pg_temp.sec_check('anon', null, $q$select public.loyalty_adjust(gen_random_uuid(), gen_random_uuid(), 1, 'Gift')$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS

@@ -49,7 +49,7 @@ async function SectionLoader({ params }: { params: PageProps<"/dashboard/setting
     section.slug === "theme" || section.slug === "page-sections" || section.slug === "filters" || section.slug === "link-bio" ? getDesignData(ctx.current.id) : undefined,
     isRestaurant ? getRestaurantData(ctx.current.id, ctx.current.role === "owner") : undefined,
     section.slug === "delivery" ? getDeliveryPartners(ctx.current.id) : undefined,
-    section.slug === "loyalty" ? getLoyaltyData(ctx.current.id, ctx.current.role === "owner") : undefined,
+    section.slug === "loyalty" ? getLoyaltyData(ctx.current.id, ctx.current.role === "owner", { name: ctx.current.name, slug: ctx.current.slug }) : undefined,
   ]);
   if (!settings) return null;
 

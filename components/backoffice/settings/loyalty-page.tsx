@@ -10,6 +10,7 @@ import {
   type LoyaltyForm, type OrderType, type RewardKind, type RewardRow,
 } from "@/lib/loyalty/rules";
 import { TabBar, TabPanel, useTabState } from "@/components/backoffice/tabs";
+import { LoyaltyCustomersTab } from "./loyalty-customers";
 import { Choice, inputClass, moneyText, Note, primaryButton, secondaryButton, SectionCard, TextField, useSection } from "./kit";
 
 const s = t.backoffice.settings;
@@ -59,10 +60,7 @@ export function LoyaltyPage({ data, isOwner }: { data: LoyaltyData; isOwner: boo
         </TabPanel>
       )}
       <TabPanel idBase="loyalty" id="customers" active={active}>
-        <section className="rounded-bo-card border border-bo-border bg-bo-card p-5 md:p-6">
-          <h2 className="font-bo-heading text-xl font-semibold">{L.tabs.customers}</h2>
-          <p className="mt-2 text-sm text-bo-muted">{L.customersSoon}</p>
-        </section>
+        <LoyaltyCustomersTab isOwner={isOwner} shopName={data.shop.name} accountLink={data.shop.accountLink} />
       </TabPanel>
     </div>
   );

@@ -5,6 +5,7 @@ import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
 import { shopOrderTypes, validateLoyalty, type LoyaltyForm } from "@/lib/loyalty/rules";
 import type { SaveResult } from "@/lib/settings/types";
+import { readCustomers, readHistory, type LoyaltyCustomers, type LoyaltyHistory } from "@/lib/loyalty/customers";
 
 const s = t.backoffice.settings;
 
@@ -31,6 +32,54 @@ export async function saveLoyaltyAction(form: LoyaltyForm): Promise<SaveResult> 
   });
   if (error) {
     console.error("[loyalty]", error.code, error.message);
+    if (error.code === "42501") return { ok: false, error: s.errors.notOwner };
+    return { ok: false, error: error.code === "22023" ? error.message : s.errors.generic };
+  }
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------
+// Part 3: Customers with rewards (members read; OWNERS adjust). The shop always comes from the
+// dashboard context; the database checks membership / ownership again.
+// ---------------------------------------------------------------------
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const C = t.backoffice.loyalty.customers;
+
+export async function loyaltyCustomersAction(readyOnly: boolean, search: string): Promise<{ ok: true; data: LoyaltyCustomers } | { ok: false; error: string }> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current) return { ok: false, error: C.error };
+  const q = typeof search === "string" ? search.trim().slice(0, 100) : "";
+  const { data, error } = await (await createClient()).rpc("loyalty_customers", {
+    p_shop_id: ctx.current.id, p_ready_only: readyOnly === true, p_search: q || null,
+  });
+  if (error) {
+    console.error("[loyalty customers]", error.code, error.message);
+    return { ok: false, error: C.error };
+  }
+  return { ok: true, data: readCustomers(data) };
+}
+
+export async function loyaltyHistoryAction(accountId: string): Promise<{ ok: true; data: LoyaltyHistory } | { ok: false; error: string }> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !UUID.test(accountId)) return { ok: false, error: C.error };
+  const { data, error } = await (await createClient()).rpc("loyalty_customer_history", { p_shop_id: ctx.current.id, p_account: accountId });
+  if (error) {
+    console.error("[loyalty history]", error.code, error.message);
+    return { ok: false, error: C.error };
+  }
+  return { ok: true, data: readHistory(data) };
+}
+
+/** Owners: + / − stamps or points with a reason (the database refuses below 0, staff, other shops). */
+export async function loyaltyAdjustAction(accountId: string, qty: number, reason: string): Promise<SaveResult> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || ctx.current.role !== "owner") return { ok: false, error: s.errors.notOwner };
+  const r = typeof reason === "string" ? reason.trim() : "";
+  if (!UUID.test(accountId) || !Number.isInteger(qty) || qty === 0 || Math.abs(qty) > 10000) return { ok: false, error: s.errors.fixFields };
+  if (r.length < 3 || r.length > 200) return { ok: false, error: t.backoffice.loyalty.customers.adjustReasonHint };
+  const { error } = await (await createClient()).rpc("loyalty_adjust", { p_shop_id: ctx.current.id, p_account: accountId, p_qty: qty, p_reason: r });
+  if (error) {
+    console.error("[loyalty adjust]", error.code, error.message);
     if (error.code === "42501") return { ok: false, error: s.errors.notOwner };
     return { ok: false, error: error.code === "22023" ? error.message : s.errors.generic };
   }

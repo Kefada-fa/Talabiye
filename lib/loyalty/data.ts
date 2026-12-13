@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { shopUrl } from "@/lib/storefront/shop-url";
 import type { LoyaltyKind, LoyaltySettings, OrderType, PointsReward, RewardKind } from "./rules";
 
 export type LoyaltyProduct = { id: string; name: string; variants: { id: string; label: string }[] };
@@ -12,6 +13,8 @@ export type LoyaltyData = {
   products: LoyaltyProduct[];
   dineIn: boolean;
   month: LoyaltyMonth | null;
+  /** For the Customers tab's WhatsApp message: the shop's name + its My account address. */
+  shop: { name: string; accountLink: string };
 };
 
 type Row = Record<string, unknown>;
@@ -36,12 +39,13 @@ export function readLoyaltySettings(r: Row): LoyaltySettings {
 }
 
 /** Settings → Loyalty. Owners get everything; staff only what the Customers tab needs (Part 3). */
-export async function getLoyaltyData(shopId: string, isOwner: boolean): Promise<LoyaltyData> {
+export async function getLoyaltyData(shopId: string, isOwner: boolean, shopInfo: { name: string; slug: string }): Promise<LoyaltyData> {
   const supabase = await createClient();
+  const shop = { name: shopInfo.name, accountLink: shopUrl(shopInfo.slug, "/account") };
   const rest = supabase.from("shop_restaurant_settings").select("restaurant_on, dine_in_on").eq("shop_id", shopId).maybeSingle();
   if (!isOwner) {
     const { data: r } = await rest;
-    return { settings: null, rewards: [], products: [], dineIn: !!(r?.restaurant_on && r?.dine_in_on), month: null };
+    return { settings: null, rewards: [], products: [], dineIn: !!(r?.restaurant_on && r?.dine_in_on), month: null, shop };
   }
   const [s, rw, pr, r, m] = await Promise.all([
     supabase.from("shop_loyalty_settings").select("*").eq("shop_id", shopId).maybeSingle(),
@@ -79,6 +83,7 @@ export async function getLoyaltyData(shopId: string, isOwner: boolean): Promise<
       prizes: Number(month.prizes ?? 0), prizesValue: Number(month.prizes_value ?? 0),
       customers: Number(month.customers ?? 0), cameBackPct: n(month.came_back_pct),
     } : null,
+    shop,
   };
 }
 
