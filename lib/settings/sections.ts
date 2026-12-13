@@ -32,6 +32,7 @@ export const SETTINGS_SECTIONS = [
   { slug: "checkout-options", group: "selling", label: s.checkoutOptions.title, intro: s.checkoutOptions.intro },
   { slug: "deposits", group: "selling", label: s.paymentsTitle, intro: s.whish.intro },
   { slug: "taxes", group: "selling", label: s.taxes.title, intro: s.taxes.intro },
+  { slug: "loyalty", group: "selling", label: t.backoffice.loyalty.title, intro: t.backoffice.loyalty.intro },
   // Shop page
   { slug: "theme", group: "shopPage", label: s.theme.title, intro: s.theme.intro },
   { slug: "page-sections", group: "shopPage", label: s.pageSections.title, intro: s.pageSections.intro },

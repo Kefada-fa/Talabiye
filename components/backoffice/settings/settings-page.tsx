@@ -22,6 +22,8 @@ import { AddonGroupsManager } from "@/components/backoffice/restaurant/addon-gro
 import { DealsList } from "@/components/backoffice/restaurant/deals-list";
 import { TablesEditor } from "@/components/backoffice/tables/tables-editor";
 import { DeliveryPage } from "./delivery-page";
+import { LoyaltyPage } from "./loyalty-page";
+import type { LoyaltyData } from "@/lib/loyalty/data";
 import type { Partners } from "@/lib/orders/delivery";
 import {
   LinkPreviewSection,
@@ -40,7 +42,7 @@ function LinkBioPage({ settings, design }: { settings: ShopSettings; design?: De
 
 type RestaurantSlug = "restaurant" | "add-ons" | "meal-deals";
 
-const VIEWS: Record<Exclude<SettingsSectionSlug, "account" | "delivery" | RestaurantSlug>, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
+const VIEWS: Record<Exclude<SettingsSectionSlug, "account" | "delivery" | "loyalty" | RestaurantSlug>, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
   theme: ThemeSection,
   "page-sections": PageSectionsEditor,
   filters: FiltersSection,
@@ -71,6 +73,7 @@ export function SettingsSectionView({
   design,
   restaurant,
   partners,
+  loyalty,
   now = 0,
 }: {
   section: SettingsSectionSlug;
@@ -82,6 +85,8 @@ export function SettingsSectionView({
   restaurant?: RestaurantData;
   /** Settings → Delivery: companies + drivers (Step 11 B1). */
   partners?: Partners;
+  /** Settings → Loyalty (Step 10b++). */
+  loyalty?: LoyaltyData;
   now?: number;
 }) {
   if (section === "account") return <AccountSection email={email} />;
@@ -92,6 +97,14 @@ export function SettingsSectionView({
           {readOnly && <Note tone="warning">{s.readOnly}</Note>}
           <DeliveryPage settings={settings} partners={partners ?? { companies: [], drivers: [] }} />
         </div>
+      </SettingsProvider>
+    );
+  }
+  if (section === "loyalty") {
+    if (!loyalty) return null;
+    return (
+      <SettingsProvider readOnly={readOnly}>
+        <LoyaltyPage data={loyalty} isOwner={!readOnly} />
       </SettingsProvider>
     );
   }

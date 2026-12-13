@@ -1,5 +1,6 @@
 "use client";
 
+import { loyaltyLine } from "@/lib/loyalty/rules";
 import { PrintButton, printSilently } from "@/components/backoffice/print-sheet";
 import { usePoll } from "@/lib/backoffice/use-poll";
 import Link from "next/link";
@@ -491,7 +492,10 @@ function OrderPanel({
 
             <section className="flex flex-col gap-1">
               <h3 className="text-xs font-bold uppercase text-bo-muted">{L.panel.customer}</h3>
-              <p className="font-semibold">{d.customer ?? "—"}</p>
+              <p className="font-semibold">
+                {d.customer ?? "—"}
+                {d.loyalty && loyaltyLine(d.loyalty) && <span className="font-normal text-bo-muted"> · {loyaltyLine(d.loyalty)}</span>}
+              </p>
               {d.phone && (
                 <div className="flex flex-wrap gap-2">
                   <a href={`tel:${d.phone}`} className={btn}>{L.panel.call} {d.phone}</a>

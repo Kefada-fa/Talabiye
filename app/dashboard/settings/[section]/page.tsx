@@ -8,6 +8,7 @@ import { getShopSettings } from "@/lib/backoffice/settings";
 import { getDesignData } from "@/lib/backoffice/design";
 import { getRestaurantData, requestNow } from "@/lib/restaurant/data";
 import { getDeliveryPartners } from "@/lib/orders/delivery";
+import { getLoyaltyData } from "@/lib/loyalty/data";
 import { findSettingsSection, SETTINGS_BASE } from "@/lib/settings/sections";
 import { PageTitle } from "@/components/backoffice/ui";
 import { SettingsSectionView } from "@/components/backoffice/settings/settings-page";
@@ -42,12 +43,13 @@ async function SectionLoader({ params }: { params: PageProps<"/dashboard/setting
   if (!ctx.current) return null; // the layout shows "No shop yet"
   // Read with the user's own session: members can read, only owners can save.
   const isRestaurant = section.slug === "restaurant" || section.slug === "add-ons" || section.slug === "meal-deals";
-  const [settings, design, restaurant, partners] = await Promise.all([
+  const [settings, design, restaurant, partners, loyalty] = await Promise.all([
     getShopSettings(ctx.current.id),
     // Theme + Page sections also need the items, approved reviews, colour dots.
     section.slug === "theme" || section.slug === "page-sections" || section.slug === "filters" || section.slug === "link-bio" ? getDesignData(ctx.current.id) : undefined,
     isRestaurant ? getRestaurantData(ctx.current.id, ctx.current.role === "owner") : undefined,
     section.slug === "delivery" ? getDeliveryPartners(ctx.current.id) : undefined,
+    section.slug === "loyalty" ? getLoyaltyData(ctx.current.id, ctx.current.role === "owner") : undefined,
   ]);
   if (!settings) return null;
 
@@ -64,6 +66,7 @@ async function SectionLoader({ params }: { params: PageProps<"/dashboard/setting
         design={design}
         restaurant={restaurant}
         partners={partners}
+        loyalty={loyalty}
         now={requestNow()}
       />
     </>

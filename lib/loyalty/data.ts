@@ -1,0 +1,92 @@
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import type { LoyaltyKind, LoyaltySettings, OrderType, PointsReward, RewardKind } from "./rules";
+
+export type LoyaltyProduct = { id: string; name: string; variants: { id: string; label: string }[] };
+export type LoyaltyMonth = {
+  rewardsUsed: number; rewardsValue: number; prizes: number; prizesValue: number; customers: number; cameBackPct: number | null;
+};
+export type LoyaltyData = {
+  settings: LoyaltySettings | null;   // null for staff (owners only)
+  rewards: PointsReward[];
+  products: LoyaltyProduct[];
+  dineIn: boolean;
+  month: LoyaltyMonth | null;
+};
+
+type Row = Record<string, unknown>;
+const n = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+const types = (x: unknown) => (Array.isArray(x) ? x : []).filter((v): v is OrderType => v === "delivery" || v === "pickup" || v === "dine_in");
+
+export function readLoyaltySettings(r: Row): LoyaltySettings {
+  return {
+    kind: (r.kind as LoyaltyKind) ?? "off",
+    stampMin: Number(r.stamp_min ?? 0),
+    stampsPerCard: Number(r.stamps_per_card ?? 8),
+    cardRewardKind: (r.card_reward_kind as RewardKind) ?? "free_item",
+    cardRewardValue: n(r.card_reward_value),
+    cardRewardProductId: (r.card_reward_product_id as string | null) ?? null,
+    cardRewardVariantId: (r.card_reward_variant_id as string | null) ?? null,
+    cardRewardDays: n(r.card_reward_days),
+    pointsPerUsd: Number(r.points_per_usd ?? 10),
+    earnTypes: types(r.earn_types),
+    useTypes: types(r.use_types),
+    expiryMonths: n(r.expiry_months),
+  };
+}
+
+/** Settings → Loyalty. Owners get everything; staff only what the Customers tab needs (Part 3). */
+export async function getLoyaltyData(shopId: string, isOwner: boolean): Promise<LoyaltyData> {
+  const supabase = await createClient();
+  const rest = supabase.from("shop_restaurant_settings").select("restaurant_on, dine_in_on").eq("shop_id", shopId).maybeSingle();
+  if (!isOwner) {
+    const { data: r } = await rest;
+    return { settings: null, rewards: [], products: [], dineIn: !!(r?.restaurant_on && r?.dine_in_on), month: null };
+  }
+  const [s, rw, pr, r, m] = await Promise.all([
+    supabase.from("shop_loyalty_settings").select("*").eq("shop_id", shopId).maybeSingle(),
+    supabase.from("loyalty_rewards").select("id, name, kind, value, product_id, variant_id, cost, min_order, active").eq("shop_id", shopId).order("position"),
+    supabase.from("products").select("id, name, kind, product_variants (id, label, sort_order)").eq("shop_id", shopId).order("name"),
+    rest,
+    supabase.rpc("loyalty_month", { p_shop_id: shopId }),
+  ]);
+  const month = m.data as Row | null;
+  return {
+    settings: s.data ? readLoyaltySettings(s.data as Row) : null,
+    rewards: ((rw.data ?? []) as Row[]).map((x) => ({
+      id: x.id as string,
+      name: ((x.name as Record<string, string> | null)?.en ?? "") as string,
+      kind: x.kind as RewardKind,
+      value: n(x.value),
+      productId: (x.product_id as string | null) ?? null,
+      variantId: (x.variant_id as string | null) ?? null,
+      cost: Number(x.cost),
+      minOrder: Number(x.min_order ?? 0),
+      active: x.active !== false,
+    })),
+    products: ((pr.data ?? []) as Row[])
+      .filter((p) => p.kind !== "deal")
+      .map((p) => ({
+        id: p.id as string,
+        name: p.name as string,
+        variants: ((p.product_variants ?? []) as Row[])
+          .sort((a, b) => Number(a.sort_order) - Number(b.sort_order))
+          .map((v) => ({ id: v.id as string, label: v.label as string })),
+      })),
+    dineIn: !!(r.data?.restaurant_on && r.data?.dine_in_on),
+    month: month ? {
+      rewardsUsed: Number(month.rewards_used ?? 0), rewardsValue: Number(month.rewards_value ?? 0),
+      prizes: Number(month.prizes ?? 0), prizesValue: Number(month.prizes_value ?? 0),
+      customers: Number(month.customers ?? 0), cameBackPct: n(month.came_back_pct),
+    } : null,
+  };
+}
+
+/** The Live panel's line: "stamp card 7/8 · 1 reward ready" (members). */
+export type LoyaltyBrief = { kind: LoyaltyKind; stamps: number; perCard: number; points: number; ready: number };
+export async function getLoyaltyBrief(orderId: string): Promise<LoyaltyBrief | null> {
+  const { data } = await (await createClient()).rpc("loyalty_brief", { p_order_id: orderId });
+  const b = data as Row | null;
+  if (!b) return null;
+  return { kind: b.kind as LoyaltyKind, stamps: Number(b.stamps ?? 0), perCard: Number(b.per_card ?? 8), points: Number(b.points ?? 0), ready: Number(b.ready ?? 0) };
+}

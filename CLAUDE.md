@@ -1015,6 +1015,22 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     (kitchen ticket on confirm). In-app browsers open the sheet page instead. CSV stays a download.
   - **Delivery balances** link / pages only when `balancesAvailable()` (an active company, an open balance or a
     past collection); otherwise "Not available".
+- **Loyalty (Step 10b++, Part 1 = migration 20261230100000; parts 2–5 = using rewards, customers list, game, demo):**
+  every value is an OWNER setting. `shop_loyalty_settings` (one row per shop, trigger; OWNERS read, saved ONLY by
+  `loyalty_save_settings(shop, settings, rewards)`): kind off | stamps | points, stamp_min, stamps_per_card, card reward
+  (free item + option / $ off / % off, valid days), points_per_usd, earn_types / use_types (delivery, pickup, dine_in —
+  dine-in only for restaurants with dine-in), expiry_months. `loyalty_rewards` = the points rewards list (owners).
+  `loyalty_accounts` (stamps AND points kept, so switching type / Off loses nothing), `loyalty_ledger` (history),
+  `customer_rewards` (wallet: ready / held / used / expired / revoked): NO direct access for anyone (functions only).
+  **Earning = trigger `orders_loyalty` → `private.loyalty_settle`:** done = PAID and delivered / picked up (dine-in
+  without a bill: served), whichever comes last; once only (per-customer advisory lock + ledger rows); not ticked /
+  below the minimum = a "skip" line (type_off / below_min / zero); an earned order that stops being done (returned,
+  cancelled, refused, collection undone) gives it back, never below 0, and an unused card it filled is revoked.
+  Table rounds never earn here (a closed bill = 1 dine-in order, Part 2). Base = subtotal − discount (rewards will sit
+  in `discount`). Points = `private.loyalty_points` = `pointsFor()` (`lib/loyalty/rules.ts`, cents, rounded down).
+  Expiry: pg_cron `loyalty-expire` daily + before `loyalty_month`. Settings → Loyalty (`loyalty-page.tsx`, sticky
+  Save, warnings before switching type / Off / stamps per card; This month = `loyalty_month`, owners). Staff see only
+  "Customers with rewards" (Part 3). Live panel line = `loyalty_brief(order)` (members) + `loyaltyLine()`.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

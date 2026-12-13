@@ -6,6 +6,7 @@ import { beirutDayStart, DONE_STAGES, isDeliveryBy, isStage, type DeliveryBy, ty
 import { TEMPLATE_COLUMNS, TEMPLATE_KEYS, type TemplateKey } from "@/lib/settings/validate";
 import { msgLang, type MsgLang } from "@/lib/whatsapp-messages";
 import { addressLines } from "./address";
+import { getLoyaltyBrief, type LoyaltyBrief } from "@/lib/loyalty/data";
 import { getBalanceBanner } from "./balances-data";
 import { isReturnReason, type ReturnReason } from "./returns";
 
@@ -287,18 +288,21 @@ export type LiveDetail = ReceiptOrder & {
   reviewed: boolean;
   /** Placed "Whish = items only" (snapshot): Whish = the items, the delivery fee in cash to the driver. */
   whishItemsOnly: boolean;
+  /** Step 10b++: the customer's stamp card / points + ready rewards (null = no loyalty). */
+  loyalty: LoyaltyBrief | null;
 };
 
 /** One order for the side panel (RLS: only the member's shops). */
 export async function getLiveDetail(orderId: string): Promise<LiveDetail | null> {
   const supabase = await createClient();
-  const [receipt, extra] = await Promise.all([
+  const [receipt, extra, loyalty] = await Promise.all([
     getReceiptOrder(orderId),
     supabase
       .from("orders")
       .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token")
       .eq("id", orderId)
       .maybeSingle(),
+    getLoyaltyBrief(orderId),
   ]);
   const o = extra.data as Record<string, unknown> | null;
   if (!receipt || !o) return null;
@@ -324,6 +328,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     statusValue: o.status as LiveCard["status"],
     paymentMethod: o.payment_method === "whish" ? "whish" : "cod",
     whishItemsOnly: o.whish_items_only === true,
+    loyalty,
     kitchen: o.kitchen_state !== null && o.kitchen_state !== undefined,
     phone: customer?.phone ?? null,
     fullAddress,

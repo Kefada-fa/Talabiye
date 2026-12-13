@@ -4416,7 +4416,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -6098,6 +6098,168 @@ insert into sec_results (who, test, result) values
       select private.save_list(pg_temp.pl(pg_temp.co_named('A Express')), '{"mode": "governorate", "fees": {"North": 6}}')$q$)),
 ('anon', 'coverage: the coverage helper is private',
   pg_temp.sec_check('anon', null, $q$select private.list_reach(null, o) from public.orders o limit 1$q$, 'denied'));
+
+-- =====================================================================
+-- G15. Loyalty core (migration 20261230100000)
+-- =====================================================================
+-- Loyalty on for the demo shop: p_kind stamps|points, any other settings in p_extra (admin).
+create or replace function pg_temp.loy(p_kind text, p_extra jsonb default '{}')
+returns void language plpgsql as $f$
+begin
+  update public.shop_loyalty_settings set kind = p_kind, card_reward_kind = 'amount', card_reward_value = 5,
+    stamp_min = coalesce((p_extra ->> 'stamp_min')::numeric, 10),
+    stamps_per_card = coalesce((p_extra ->> 'per_card')::integer, 8),
+    points_per_usd = coalesce((p_extra ->> 'rate')::integer, 10),
+    earn_types = coalesce((select array_agg(x) from jsonb_array_elements_text(p_extra -> 'earn') x), array['delivery', 'pickup', 'dine_in'])
+  where shop_id = pg_temp.demo_id();
+  update public.shops set delivery_by = 'own' where id = pg_temp.demo_id();
+end $f$;
+-- A delivery order ($25 Building Blocks) confirmed, then marked paid (= delivered).
+create or replace function pg_temp.loy_done()
+returns void language sql as $f$
+  select pg_temp.pl_order();
+  select public.mark_paid(pg_temp.last_order_id());
+$f$;
+create or replace function pg_temp.loy_cust()
+returns uuid language sql security definer as $f$ select customer_id from public.orders where id = pg_temp.last_order_id() $f$;
+create or replace function pg_temp.loy_acct()
+returns public.loyalty_accounts language sql security definer as $f$
+  select * from public.loyalty_accounts where customer_id = pg_temp.loy_cust() $f$;
+
+insert into sec_results (who, test, result) values
+('server', 'loyalty: every shop has a settings row, Off by default',
+  pg_temp.sec_check(null, null, $q$select 1 from public.shops s left join public.shop_loyalty_settings l on l.shop_id = s.id where l.kind is distinct from 'off'$q$, 'empty')),
+('server', 'loyalty: a paid + delivered order earns 1 stamp',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 1
+      and (select count(*) from public.loyalty_ledger where order_id = pg_temp.last_order_id() and kind = 'earn' and qty = 1) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done()$q$)),
+('server', 'loyalty: points = floor(products after discounts x points per $1) ($25 x 10 = 250)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).points = 250 and (pg_temp.loy_acct()).stamps = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('points'); select pg_temp.loy_done()$q$)),
+('server', 'loyalty: an order earns ONCE (settling it again changes nothing)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 1
+      and (select count(*) from public.loyalty_ledger where order_id = pg_temp.last_order_id()) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done();
+      select private.loyalty_settle(o) from public.orders o where o.id = pg_temp.last_order_id();
+      update public.orders set notes = 'again' where id = pg_temp.last_order_id();
+      select private.loyalty_settle(o) from public.orders o where o.id = pg_temp.last_order_id()$q$)),
+('server', 'loyalty: delivered but NOT paid yet earns nothing (yet)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order();
+      update public.orders set stage = 'delivered' where id = pg_temp.last_order_id()$q$)),
+('server', 'loyalty: an order type that isn''t ticked earns nothing ("no stamp" line, reason type_off)',
+  pg_temp.sec_check(null, null, $q$select 1 where coalesce((pg_temp.loy_acct()).stamps, 0) = 0
+      and exists (select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id() and kind = 'skip' and reason = 'type_off')$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps', '{"earn": ["pickup"]}'); select pg_temp.loy_done()$q$)),
+('server', 'loyalty: below the stamp minimum earns nothing ("no stamp" line, reason below_min)',
+  pg_temp.sec_check(null, null, $q$select 1 where coalesce((pg_temp.loy_acct()).stamps, 0) = 0
+      and exists (select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id() and kind = 'skip' and reason = 'below_min')$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps', '{"stamp_min": 30}'); select pg_temp.loy_done()$q$)),
+('server', 'loyalty: Off = nothing is recorded',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.loy('off'); select pg_temp.loy_done()$q$)),
+('server', 'loyalty: a full card puts the reward in the wallet and starts again',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 0 and (pg_temp.loy_acct()).cards_done = 1
+      and (select count(*) from public.customer_rewards where customer_id = pg_temp.loy_cust() and state = 'ready'
+           and source = 'card' and kind = 'amount' and value = 5 and expires_at > now() + interval '89 days') = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps', '{"per_card": 2}'); select pg_temp.loy_done(); select pg_temp.loy_done()$q$)),
+('server', 'loyalty: a cancelled order never earns',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order();
+      select public.cancel_order(pg_temp.last_order_id(), 'Customer changed mind')$q$)),
+('server', 'loyalty: a returned order that had earned gives it back (history line)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).points = 0
+      and exists (select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id() and kind = 'take_back' and qty = -250 and reason = 'returned')$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('points'); select pg_temp.loy_done();
+      select public.order_return(pg_temp.last_order_id(), 'damaged', false, null)$q$)),
+('server', 'loyalty: taking back never goes below 0',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).points = 0
+      and exists (select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id() and kind = 'take_back' and qty = -100 and balance = 0)$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('points'); select pg_temp.loy_done();
+      update public.loyalty_accounts set points = 100 where customer_id = pg_temp.loy_cust();
+      select public.order_return(pg_temp.last_order_id(), 'damaged', false, null)$q$)),
+('server', 'loyalty: a returned order takes back the (unused) card it filled (its other stamp stays)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 1 and (pg_temp.loy_acct()).cards_done = 0
+      and not exists (select 1 from public.customer_rewards where customer_id = pg_temp.loy_cust() and state = 'ready')
+      and exists (select 1 from public.customer_rewards where customer_id = pg_temp.loy_cust() and state = 'revoked')$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps', '{"per_card": 2}'); select pg_temp.loy_done(); select pg_temp.loy_done();
+      select public.order_return(pg_temp.last_order_id(), 'damaged', false, null)$q$)),
+('server', 'loyalty: stamps / points expire after N months without an earning order',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 0
+      and exists (select 1 from public.loyalty_ledger where customer_id = pg_temp.loy_cust() and kind = 'expire' and qty = -1)$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done();
+      update public.loyalty_accounts set expires_at = now() - interval '1 day' where customer_id = pg_temp.loy_cust();
+      select private.loyalty_expire()$q$)),
+('server', 'loyalty: ready rewards past their date expire',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_rewards where customer_id = pg_temp.loy_cust() and state = 'expired'$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps', '{"per_card": 2}'); select pg_temp.loy_done(); select pg_temp.loy_done();
+      update public.customer_rewards set expires_at = now() - interval '1 minute' where customer_id = pg_temp.loy_cust();
+      select private.loyalty_expire()$q$)),
+('server', 'loyalty: switching Stamps -> Points keeps the stamps (hidden, back when switched back)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 1 and (pg_temp.loy_acct()).points = 250$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.loy('points'); select pg_temp.loy_done()$q$)),
+('owner', 'loyalty: owners save the settings + points rewards',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.loyalty_save_settings(pg_temp.demo_id(),
+        '{"kind": "points", "stamp_min": 10, "stamps_per_card": 8, "card_reward_kind": "amount", "card_reward_value": 5,
+          "points_per_usd": 10, "earn_types": ["delivery", "pickup"], "use_types": ["delivery"], "expiry_months": 12}',
+        '[{"name": {"en": "$5 off"}, "kind": "amount", "value": 5, "cost": 500}]');
+       select 1 from public.loyalty_rewards where shop_id = pg_temp.demo_id() and cost = 500$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('owner', 'loyalty: a stamp card needs its reward (free item without an item is refused)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.loyalty_save_settings(pg_temp.demo_id(),
+        '{"kind": "stamps", "stamp_min": 10, "stamps_per_card": 8, "card_reward_kind": "free_item",
+          "points_per_usd": 10, "earn_types": ["delivery"], "use_types": ["delivery"]}', '[]')$q$, 'error', 'Choose the free item',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('owner', 'loyalty: at least one order type must earn',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.loyalty_save_settings(pg_temp.demo_id(),
+        '{"kind": "points", "stamps_per_card": 8, "points_per_usd": 10, "earn_types": [], "use_types": ["delivery"]}', '[]')$q$,
+    'error', 'at least one kind of order that earns',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('owner', 'loyalty: a free item must be an item of THIS shop',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    format($q$select public.loyalty_save_settings(pg_temp.demo_id(),
+        '{"kind": "points", "stamps_per_card": 8, "points_per_usd": 10, "earn_types": ["delivery"], "use_types": ["delivery"]}',
+        '[{"name": {"en": "Free"}, "kind": "free_item", "product_id": "%s", "cost": 100}]')$q$,
+      (select id from public.products where shop_id <> (select id from public.shops where slug = 'kefada-demo') limit 1)),
+    'error', 'Choose the free item',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('staff', 'loyalty: staff can''t change loyalty settings',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.loyalty_save_settings(pg_temp.demo_id(), '{"kind": "off"}', '[]')$q$, 'denied',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'loyalty: staff don''t see the settings table (owners only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.shop_loyalty_settings where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'loyalty: staff can''t read the This month numbers',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.loyalty_month(pg_temp.demo_id())$q$, 'denied',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('owner', 'loyalty: owners read the This month numbers (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select 1 where (public.loyalty_month(pg_temp.demo_id()) ->> 'customers')::integer = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_owner()$q$)),
+('staff', 'loyalty: staff see the order''s loyalty line (stamp card 1/8)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.loyalty_brief(pg_temp.last_order_id()) @> '{"kind": "stamps", "stamps": 1, "per_card": 8}'$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done()$q$)),
+('auth', 'loyalty: a user of another shop can''t read an order''s loyalty line',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000009',
+    $q$select public.loyalty_brief(pg_temp.last_order_id())$q$, 'denied',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done()$q$)),
+('staff', 'loyalty: accounts, history and wallet are never readable directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.loyalty_accounts union all select 1 from public.loyalty_ledger union all select 1 from public.customer_rewards$q$, 'denied',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('anon', 'loyalty: anon reads nothing (settings)',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.shop_loyalty_settings$q$, 'denied')),
+('anon', 'loyalty: anon can''t call loyalty functions',
+  pg_temp.sec_check('anon', null, $q$select public.loyalty_brief(gen_random_uuid())$q$, 'denied')),
+('anon', 'loyalty: the earning helpers are private',
+  pg_temp.sec_check('anon', null, $q$select private.loyalty_expire()$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS
