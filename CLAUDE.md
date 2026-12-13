@@ -998,6 +998,23 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   "Save changes" (`saveDeliveryPageAction`: basics + own list + changed companies / drivers); price lists, Make
   main and Add a company / driver (`addPartnerAction`) save on their own. Items-only Whish: the
   "Cash to the driver" line gets "≈ X LBP" (order page, tracking, My orders).
+- **Owner test fixes (migration 20261229100000):**
+  - **Coverage:** a company only takes orders it DELIVERS TO: `private.list_reach(list, order)` = `listReach`
+    (`lib/delivery/price-lists.ts`, same cases): fixed = everywhere; per governorate = has a fee there; areas = a
+    SHOWN area matches (id or any-language name); no list / place unreadable (old orders) = unknown → still goes,
+    "check fee". `orders_handover` refuses "no" (P0010 `company_no_coverage`, detail {company, orders}). Live
+    `HandoverDialog` (`setup.reach` = `getCompanyReach`, `LiveCard.place`): a company that delivers to none of
+    the chosen orders is greyed "Doesn't deliver to Akkar"; in bulk it lists the blocked ones and hands over the
+    rest. Price-list editor: "Delivers here" / "Doesn't deliver" per governorate and area.
+  - **Whish amount = `whishDue()`** (`lib/orders/whish-split.ts`) from the order's SNAPSHOT: reminder (EN/AR),
+    Live panel ("Whish: $19" + delivery fee in cash, or "$23 — full amount (incl. delivery)" for orders placed
+    before the setting / own drivers / setting off), tracking + order pages.
+  - **Printing without a new tab:** any back-office page with `?sheet=1` shows only the sheet (`AppShell`;
+    `[data-sheet] .print\:hidden` hidden too). `PrintButton` (`components/backoffice/print-sheet.tsx`) = in-page
+    popup (frame with `&preview=1`, Print / Close); `printSilently(url)` = hidden frame for automatic prints
+    (kitchen ticket on confirm). In-app browsers open the sheet page instead. CSV stays a download.
+  - **Delivery balances** link / pages only when `balancesAvailable()` (an active company, an open balance or a
+    past collection); otherwise "Not available".
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

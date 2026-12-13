@@ -6,6 +6,7 @@ import { fill, t } from "@/lib/i18n";
 import type { KitchenOrder } from "@/lib/restaurant/kitchen";
 import { getKitchenAction, kitchenClearAction, kitchenReadyAction, type KitchenResult } from "@/app/dashboard/live/actions";
 import { useLiveSound } from "./live-sound";
+import { PrintButton } from "@/components/backoffice/print-sheet";
 
 const k = t.backoffice.restaurant.kitchen;
 const L = t.backoffice.live;
@@ -118,7 +119,7 @@ function Ticket({ o, now, busy, onReady, onClear }: { o: KitchenOrder; now: numb
       {o.changed !== null && (
         <p role="status" className="rounded-xl bg-bo-attention-bg p-2 text-sm font-semibold text-bo-attention-text">
           {k.changed}{o.changed ? ` — ${o.changed}` : ""}{" "}
-          <a href={`/dashboard/kitchen/ticket/${o.id}`} target="_blank" rel="noopener" className="underline">{k.reprint}</a>
+          <PrintButton href={`/dashboard/kitchen/ticket/${o.id}`} className="underline" label={<>{k.reprint}</>} />
         </p>
       )}
       {o.time && o.day && <p className="rounded-lg bg-bo-attention-bg px-3 py-1.5 text-sm font-bold text-bo-attention-text">{fill(k.forTime, { day: o.day, time: o.time })}</p>}
@@ -155,9 +156,7 @@ function Ticket({ o, now, busy, onReady, onClear }: { o: KitchenOrder; now: numb
           <button type="button" disabled={busy} onClick={onReady} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-4 font-semibold text-white hover:bg-bo-accent-hover disabled:opacity-60">
             {L.kitchen.ready}
           </button>
-          <a href={`/dashboard/kitchen/ticket/${o.id}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
-            {k.print}
-          </a>
+          <PrintButton href={`/dashboard/kitchen/ticket/${o.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{k.print}</>} />
         </div>
       )}
     </article>

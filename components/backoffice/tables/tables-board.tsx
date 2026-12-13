@@ -1,5 +1,6 @@
 "use client";
 
+import { PrintButton } from "@/components/backoffice/print-sheet";
 import { usePoll } from "@/lib/backoffice/use-poll";
 import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
@@ -339,7 +340,7 @@ function Panel({ table, bill, board, picker, now, pending, act, onClose }: { tab
                 <button type="button" className={`${btn} min-h-9 px-3 text-xs`} onClick={() => setMode({ k: "add", orderId: r.id })}>{tt.addToRound}</button>
                 <button type="button" className={`${btn} min-h-9 px-3 text-xs`} onClick={() => setMode({ k: "moveRound", round: r })}>{tt.moveRound}</button>
                 {r.fromPhone && <button type="button" className={`${btn} min-h-9 px-3 text-xs`} onClick={() => setMode({ k: "block", round: r })}>{tt.block}</button>}
-                {r.changed && <a href={`/dashboard/kitchen/ticket/${r.id}`} target="_blank" rel="noopener" className={`${btn} min-h-9 px-3 text-xs`}>{tt.reprint}</a>}
+                {r.changed && <PrintButton href={`/dashboard/kitchen/ticket/${r.id}`} className={`${btn} min-h-9 px-3 text-xs`} label={<>{tt.reprint}</>} />}
                 {/* Kitchen screen off: the round's own Preparing → Ready; Served once it's at the table. */}
                 {roundMoves(r, board.kitchenOn).map((m) => (
                   <button key={m} type="button" disabled={pending} className={`${m === "served" ? btnMain : btn} min-h-9 px-3 text-xs`} onClick={() => void act(() => roundStageAction(r.id, m))}>
@@ -347,7 +348,7 @@ function Panel({ table, bill, board, picker, now, pending, act, onClose }: { tab
                   </button>
                 ))}
                 {!board.kitchenOn && r.stage === "confirmed" && (
-                  <a href={`/dashboard/kitchen/ticket/${r.id}`} target="_blank" rel="noopener" className={`${btn} min-h-9 px-3 text-xs`}>{tt.printTicket}</a>
+                  <PrintButton href={`/dashboard/kitchen/ticket/${r.id}`} className={`${btn} min-h-9 px-3 text-xs`} label={<>{tt.printTicket}</>} />
                 )}
               </div>
             )}
@@ -376,7 +377,7 @@ function Panel({ table, bill, board, picker, now, pending, act, onClose }: { tab
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} onClick={() => setMode({ k: "add", orderId: null })}>{tt.addItem}</button>
         {bill && <button type="button" className={btn} onClick={() => setMode({ k: "moveBill" })}>{tt.moveTable}</button>}
-        {bill && <a className={btn} href={`/dashboard/tables/check/${bill.id}`} target="_blank" rel="noopener">{tt.printCheck}</a>}
+        {bill && <PrintButton href={`/dashboard/tables/check/${bill.id}`} className={btn} label={<>{tt.printCheck}</>} />}
         {bill && <button type="button" className={btn} onClick={async () => { setMode({ k: "history", rows: null }); setMode({ k: "history", rows: await billHistoryAction(bill.id) }); }}>{tt.history}</button>}
       </div>
       {mode?.k === "add" && mode.orderId === null && (
@@ -493,7 +494,7 @@ function ClosedToday({ board, pending, act }: { board: TablesBoard; pending: boo
               <span className="font-bold tabular-nums">{formatPrice(b.total)}</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <a className={btn} href={`/dashboard/tables/check/${b.id}`} target="_blank" rel="noopener">{tt.printCheck}</a>
+              <PrintButton href={`/dashboard/tables/check/${b.id}`} className={btn} label={<>{tt.printCheck}</>} />
               {board.owner && <button type="button" className={btn} onClick={() => setReopening(b.id)}>{tt.reopen}</button>}
             </div>
             {reopening === b.id && (
@@ -542,7 +543,7 @@ function QrTab({ qrs, owner, pending, onNewCode }: { qrs: QrCard[]; owner: boole
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <a href="/dashboard/tables/qr" target="_blank" rel="noopener" className={btnMain}>{tt.printAll}</a>
+        <PrintButton href="/dashboard/tables/qr" className={btnMain} label={<>{tt.printAll}</>} />
         <p className="text-sm text-bo-muted">{tt.qrNote}</p>
       </div>
       {qrs.length === 0 ? (

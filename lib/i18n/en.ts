@@ -919,6 +919,14 @@ export const en = {
 
   // Back office (/dashboard) — the platform's own interface for shops.
   backoffice: {
+    // In-page print popup (components/backoffice/print-sheet.tsx)
+    print: {
+      title: "Print",
+      print: "Print",
+      close: "Close",
+      loading: "Loading…",
+      failed: "This browser can't print from here — the sheet opened on its own page.",
+    },
     restaurant: {
       // Settings → Restaurant
       title: "Restaurant",

@@ -8,7 +8,7 @@ import { getDashboardContext } from "@/lib/backoffice/context";
 import { canUndoCollection, NO_COMPANY } from "@/lib/orders/balances";
 import { balancesAvailable, getCollection } from "@/lib/orders/balances-data";
 import { Card } from "@/components/backoffice/ui";
-import { PrintNow } from "@/components/backoffice/restaurant/print-now";
+import { PrintButton } from "@/components/backoffice/print-sheet";
 import { dueText } from "@/components/backoffice/live/collection-list";
 import { UndoCollection } from "@/components/backoffice/live/balances";
 
@@ -43,7 +43,7 @@ async function Collection({ params, searchParams }: Pick<PageProps<"/dashboard/l
         <Link href={`/dashboard/live/balances/${k.companyId ?? NO_COMPANY}`} className="inline-flex min-h-11 items-center font-semibold text-bo-accent">
           ← {k.company ?? B.noCompany}
         </Link>
-        <PrintNow label={B.print} auto={false} />
+        <PrintButton href={`/dashboard/live/balances/collection/${k.id}`} label={B.print} className="min-h-11 rounded-xl bg-bo-accent px-4 font-semibold text-white hover:bg-bo-accent-hover" />
       </div>
       {saved && !k.deletedAt && <p role="status" className="rounded-xl bg-status-paid-bg p-3 font-semibold text-status-paid-fg print:hidden">{fill(B.collected, { n: k.number })}</p>}
       {k.deletedAt && (

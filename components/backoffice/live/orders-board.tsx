@@ -1,5 +1,6 @@
 "use client";
 
+import { PrintButton, printSilently } from "@/components/backoffice/print-sheet";
 import { usePoll } from "@/lib/backoffice/use-poll";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
@@ -80,14 +81,6 @@ function paymentChip(
 }
 
 /** Kitchen tickets open in a new tab: the window is opened during the tap (pop-up blockers), filled after the save. */
-function ticketWindow(ids: string[]): Window | null {
-  if (ids.length === 0) return null;
-  try {
-    return window.open("about:blank", "_blank");
-  } catch {
-    return null;
-  }
-}
 const ticketUrl = (ids: string[]) => (ids.length === 1 ? `/dashboard/kitchen/ticket/${ids[0]}` : `/dashboard/kitchen/tickets?ids=${ids.join(",")}`);
 
 export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBoard; setup: BoardSetup; active?: boolean }) {
@@ -143,18 +136,15 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
   /** Runs an action; opens kitchen tickets for confirmed restaurant orders when the setting asks for it. */
   const run = (fn: () => Promise<BoardResult>, printIds: string[] = []) =>
     new Promise<boolean>((resolve) => {
-      const win = setup.printOnConfirm && !setup.kitchenOn ? ticketWindow(printIds) : null;
+      const autoPrint = setup.printOnConfirm && !setup.kitchenOn && printIds.length > 0;
       startTransition(async () => {
         try {
           const ok = take(await fn());
-          if (win) {
-            if (ok) win.location.href = ticketUrl(printIds);
-            else win.close();
-          }
+          // Straight to the print dialog on this page (hidden frame), no new tab.
+          if (ok && autoPrint) printSilently(ticketUrl(printIds));
           setPanelVersion((v) => v + 1);
           resolve(ok);
         } catch {
-          win?.close();
           setError(L.errors.generic);
           resolve(false);
         }
@@ -583,9 +573,9 @@ function OrderPanel({
 
             <section className="flex flex-wrap gap-x-4">
               {d.kitchen && (
-                <a href={`/dashboard/kitchen/ticket/${d.id}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{L.panel.printTicket}</a>
+                <PrintButton href={`/dashboard/kitchen/ticket/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{L.panel.printTicket}</>} />
               )}
-              <a href={`/dashboard/kitchen/receipt/${d.id}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{L.panel.printReceipt}</a>
+              <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{L.panel.printReceipt}</>} />
               <Link href={`/dashboard/invoices/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{L.panel.fullInvoice}</Link>
             </section>
 

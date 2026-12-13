@@ -10,6 +10,7 @@ import { blockedOrders, type ReachList } from "@/lib/delivery/price-lists";
 import { NO_COMPANY } from "@/lib/orders/balances";
 import type { HandoverResult } from "@/app/dashboard/live/actions";
 import { countsAsRefusal, restockDefault, RETURN_REASONS, returnOutcome, type ReturnReason } from "@/lib/orders/returns";
+import { PrintButton } from "@/components/backoffice/print-sheet";
 
 /* Step 11 B1/B3 on the Live board: hand-over dialog, balance banner, tracking + company fee, returns. */
 const D = t.backoffice.live.delivery;
@@ -81,7 +82,7 @@ export function HandoverDialog({
       <Sheet title={D.handTitle[kind]} onClose={onClose}>
         <p role="status" className="rounded-xl bg-status-paid-bg p-3 font-semibold text-status-paid-fg">{fill(D.saved, { n: done.number })}</p>
         <div className="flex flex-wrap gap-2">
-          <a href={`/dashboard/live/handover/${done.id}`} target="_blank" rel="noopener" className={btnMain}>{kind === "company" ? D.printPickup : D.printRun}</a>
+          <PrintButton href={`/dashboard/live/handover/${done.id}`} className={btnMain} label={<>{kind === "company" ? D.printPickup : D.printRun}</>} />
           <a href={`/dashboard/live/handover/${done.id}/csv`} className={btn}>{D.csv}</a>
           <button type="button" className={btn} onClick={() => onTell(ids)}>{D.tellNext}</button>
         </div>
@@ -208,9 +209,7 @@ export function DeliveryBox({
       {d.partner && <p className="font-semibold">{fill(d.company ? D.withCompany : D.withDriver, { name: d.partner })}</p>}
       {d.handover && (
         <p className="flex flex-wrap gap-x-4 text-sm">
-          <a href={`/dashboard/live/handover/${d.handover.id}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-bo-accent underline underline-offset-4">
-            {fill(D.batch, { n: d.handover.number })}
-          </a>
+          <PrintButton href={`/dashboard/live/handover/${d.handover.id}`} className="inline-flex min-h-11 items-center font-semibold text-bo-accent underline underline-offset-4" label={<>{fill(D.batch, { n: d.handover.number })}</>} />
         </p>
       )}
       {d.company && (

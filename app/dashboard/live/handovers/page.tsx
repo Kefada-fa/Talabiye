@@ -5,6 +5,7 @@ import { fill, plural, t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { getHandovers } from "@/lib/orders/delivery";
 import { Card, PageTitle } from "@/components/backoffice/ui";
+import { PrintButton } from "@/components/backoffice/print-sheet";
 
 const D = t.backoffice.live.delivery;
 const when = new Intl.DateTimeFormat(t.locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Beirut" });
@@ -40,7 +41,7 @@ async function List() {
               </p>
               <p className="text-sm text-bo-muted">{D.sheetTitle[h.kind]} · {when.format(Date.parse(h.createdAt))}</p>
             </div>
-            <a href={`/dashboard/live/handover/${h.id}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-3 text-sm font-semibold">{D.sheetPrint}</a>
+            <PrintButton href={`/dashboard/live/handover/${h.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-3 text-sm font-semibold" label={<>{D.sheetPrint}</>} />
             <a href={`/dashboard/live/handover/${h.id}/csv`} className="inline-flex min-h-11 items-center rounded-xl border border-bo-border px-3 text-sm font-semibold">{D.csv}</a>
           </Card>
         </li>

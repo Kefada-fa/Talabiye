@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { switchShopAction } from "@/lib/backoffice/actions";
 import { getLiveNeedsAction } from "@/app/dashboard/live/actions";
@@ -71,6 +71,8 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  // ?sheet=1 = the sheet only (print popup / hidden print frame): no menu, no bars, no polling.
+  const sheet = useSearchParams().get("sheet") === "1";
   const navItems: readonly NavItem[] = restaurantOn ? [...NAV.slice(0, 4), MENU_ITEM, ...NAV.slice(4)] : NAV;
   const moreItems: readonly NavItem[] = restaurantOn ? [MENU_ITEM, ...MORE_ITEMS] : MORE_ITEMS;
   // (The layout gives AppShell a new `key` per shop, so this starts fresh
@@ -88,6 +90,7 @@ export function AppShell({
 
   // Refresh the count on every page change and every 60 seconds.
   useEffect(() => {
+    if (sheet) return;
     let alive = true;
     const refresh = () =>
       getLiveNeedsAction(shop.id)
@@ -99,7 +102,15 @@ export function AppShell({
       alive = false;
       clearInterval(timer);
     };
-  }, [pathname, shop.id]);
+  }, [pathname, shop.id, sheet]);
+
+  if (sheet) {
+    return (
+      <main data-sheet className="flex-1 bg-white">
+        {children}
+      </main>
+    );
+  }
 
   return (
     <div className="flex min-h-full flex-1">

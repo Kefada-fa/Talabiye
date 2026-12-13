@@ -251,6 +251,10 @@ body {
   .a4-sheet { page: a4sheet; }
 }
 
+/* Sheet-only view (?sheet=1, the print popup / hidden print frame): exactly what prints — the
+   page's on-screen controls (print:hidden) are hidden too. */
+[data-sheet] .print\:hidden { display: none !important; }
+
 /* Checkout map pin (components/storefront/map-pin.tsx): a drawn pin. */
 .sf-map-pin span {
   display: block; width: 28px; height: 28px; border-radius: 50% 50% 50% 0;
