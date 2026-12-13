@@ -16,10 +16,16 @@ import { shopBaseFor } from "@/lib/storefront/shop-base";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { WhishPay } from "@/components/storefront/whish-pay";
 import { whishOverdue } from "@/lib/orders/track";
-import { customerSplit } from "@/lib/orders/whish-split";
+import { customerSplit, whishDue } from "@/lib/orders/whish-split";
 import { uploadWhishProofAction } from "./actions";
 
 type Props = PageProps<"/[slug]/order/[orderNumber]">;
+
+/** THE Whish amount (whishDue): the receipt's total = items + the company's fee the driver gets in cash. */
+function whishBox(r: { total: number; whishCash?: number; deliveryFee: number | null }) {
+  const cash = r.whishCash ?? 0;
+  return whishDue({ payment: "whish", itemsOnly: cash > 0, shopTotal: r.total - cash, courierFee: cash, deliveryFee: r.deliveryFee ?? 0 }) ?? { amount: r.total, cashFee: 0, full: false };
+}
 
 export const metadata: Metadata = {
   title: t.order.summary,
@@ -83,8 +89,8 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
 
       {whish && (
         <WhishPay
-          amount={Math.max(0, receipt.total - (receipt.whishCash ?? 0))}
-          cashFee={receipt.whishCash ?? 0}
+          amount={whishBox(receipt).amount}
+          cashFee={whishBox(receipt).cashFee}
           dueAt={receipt.whishDueAt ?? null}
           overdue={whishOverdue(receipt.whishDueAt)}
           name={whish.name}

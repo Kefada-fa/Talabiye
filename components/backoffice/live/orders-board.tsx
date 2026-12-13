@@ -4,6 +4,7 @@ import { usePoll } from "@/lib/backoffice/use-poll";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { formatPrice } from "@/lib/format";
+import { whishDue } from "@/lib/orders/whish-split";
 import { fill, plural, t } from "@/lib/i18n";
 import { googleMapsLink } from "@/lib/maps/config";
 import { waLink } from "@/lib/whatsapp";
@@ -621,6 +622,21 @@ function OrderPanel({
   );
 }
 
+/** How much the customer sends on Whish (the order's snapshot) — and why ("full amount (incl. delivery)"). */
+function WhishAmount({ d }: { d: LiveDetail }) {
+  const due = whishDue({
+    payment: d.paymentMethod, itemsOnly: d.whishItemsOnly, shopTotal: d.total, courierFee: d.courierFee ?? null,
+    deliveryFee: d.deliveryFee, depositPaid: d.deposit.status === "paid" ? d.deposit.amount : 0,
+  });
+  if (!due) return null;
+  return (
+    <div className="text-sm">
+      <p className="font-semibold">{fill(due.full ? L.money.whishFull : L.money.whishAmount, { amount: formatPrice(due.amount) })}</p>
+      {due.cashFee > 0 && <p className="text-bo-muted">{fill(L.money.whishCashFee, { fee: formatPrice(due.cashFee) })}</p>}
+    </div>
+  );
+}
+
 /** Whish (received / to cash) or the cash order's deposit (ask / received). */
 function MoneyBox({
   d, setup, now, busy, onRun,
@@ -644,6 +660,7 @@ function MoneyBox({
     return (
       <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3">
         <h3 className="text-xs font-bold uppercase text-bo-muted">{M.title}</h3>
+        <WhishAmount d={d} />
         {d.whish.dueAt && !late && <p className="text-sm">{fill(M.whishDue, { time: clock.format(Date.parse(d.whish.dueAt)) })}</p>}
         {late && d.whish.dueAt && <p className="rounded-lg bg-status-refused-bg p-2 text-sm font-semibold text-status-refused-fg">{fill(M.whishLate, { time: clock.format(Date.parse(d.whish.dueAt)) })}</p>}
         <p className="text-sm">{d.whish.hasProof ? M.whishProof : M.whishNoProof}</p>

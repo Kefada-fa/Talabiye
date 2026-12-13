@@ -567,7 +567,7 @@ declare
   o       record;
 begin
   update public.shops set pickup_on = true, pickup_note = 'Pick up from our studio in Achrafieh.', delivery_by = 'company',
-         whish_on = true, whish_name = 'Glow Beauty Demo', whish_number = '+96170000000', whish_minutes = 30,
+         whish_on = true, whish_items_only = true, whish_name = 'Glow Beauty Demo', whish_number = '+96170000000', whish_minutes = 30,
          whish_note = 'Write your order number in the Whish note.' where id = v_shop;
   update public.shop_private_settings set deposit_on = true, deposit_type = 'fixed', deposit_amount = 5,
          deposit_instructions = 'Send it on Whish to 70 000 000 (Glow Beauty Demo).' where shop_id = v_shop;

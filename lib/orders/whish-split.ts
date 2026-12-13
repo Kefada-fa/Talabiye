@@ -56,3 +56,25 @@ export function customerSplit(total: number, courierFee: number | null | undefin
 
 /** The delivery fee TVA is worked out on: none when the courier keeps it (items-only Whish). */
 export const taxedDelivery = (fee: number, courierKeepsFee: boolean): number => (courierKeepsFee ? 0 : fee);
+
+/**
+ * THE Whish amount of an order, from its SNAPSHOT (never from today's shop setting):
+ *   - items only (orders.whish_items_only): Whish = the shop's total (the items), + the delivery fee
+ *     in cash to the driver (orders.courier_fee);
+ *   - full amount (placed before the setting, own drivers, or setting off): Whish = everything,
+ *     delivery included (`full` = there was a delivery fee in it — staff see "full amount (incl. delivery)").
+ * `shopTotal` = orders.total (the shop's order); a paid deposit comes off. Null for cash orders.
+ */
+export function whishDue(o: {
+  payment: string;
+  itemsOnly: boolean;
+  shopTotal: number;
+  courierFee: number | null;
+  deliveryFee: number;
+  depositPaid?: number;
+}): { amount: number; cashFee: number; full: boolean } | null {
+  if (o.payment !== "whish") return null;
+  const amount = cents(Math.max(0, o.shopTotal - (o.depositPaid ?? 0)));
+  if (o.itemsOnly) return { amount, cashFee: cents(Math.max(0, o.courierFee ?? 0)), full: false };
+  return { amount, cashFee: 0, full: o.deliveryFee > 0 };
+}

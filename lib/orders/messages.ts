@@ -9,6 +9,7 @@ import { waLink } from "@/lib/whatsapp";
 import type { TemplateKey } from "@/lib/settings/validate";
 import { itemsText, leftToPay, MSG_WORDS, orderMessage, type MsgLang, type MsgLine } from "@/lib/whatsapp-messages";
 import { DONE_STAGES, type Stage } from "./stages";
+import { whishDue } from "./whish-split";
 
 export type MsgSetup = {
   shopName: string;
@@ -65,6 +66,10 @@ export function messagesFor(o: MsgOrder, hasWhish: boolean): TemplateKey[] {
 export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, reviewLink = "", now = Date.now()): string {
   const depositPaid = o.deposit.status === "paid" ? o.deposit.amount : 0;
   const left = leftToPay({ total: o.total, paid: o.status === "paid", depositPaid });
+  // The Whish reminder: THE Whish amount of the order's snapshot (items only → + the delivery fee line).
+  const due = key === "whish"
+    ? whishDue({ payment: o.whish ? "whish" : "cod", itemsOnly: !!o.courierPays, shopTotal: o.total, courierFee: o.courierFee ?? null, deliveryFee: 0, depositPaid })
+    : null;
   const values = {
     name: o.name ?? "",
     order_number: o.number,
@@ -74,7 +79,7 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     deposit: formatPrice(o.deposit.amount),
     review_link: reviewLink,
     shop: setup.shopName,
-    to_pay: formatPrice(left),
+    to_pay: formatPrice(due ? due.amount : left),
     whish_name: setup.whish?.name ?? "",
     whish_number: setup.whish ? formatLebanesePhone(setup.whish.number) : "",
     pay_by: o.whish?.dueAt ? clock.format(Date.parse(o.whish.dueAt)) : "",
@@ -85,7 +90,7 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     extra: key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null,
     nothingToPay: left === 0,
     courierPays: !!o.courierPays,
-    courierFee: o.courierFee && o.courierFee > 0 ? formatPrice(o.courierFee) : null,
+    courierFee: due ? (due.cashFee > 0 ? formatPrice(due.cashFee) : null) : o.courierFee && o.courierFee > 0 ? formatPrice(o.courierFee) : null,
     overdue: !!o.whish?.dueAt && Date.parse(o.whish.dueAt) < now,
     whishOn: !!setup.whish,
   });

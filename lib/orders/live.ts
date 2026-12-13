@@ -278,6 +278,8 @@ export type LiveDetail = ReceiptOrder & {
   myToken: string | null;
   /** The customer already reviewed this order (any state): no more "Ask for a review". */
   reviewed: boolean;
+  /** Placed "Whish = items only" (snapshot): Whish = the items, the delivery fee in cash to the driver. */
+  whishItemsOnly: boolean;
 };
 
 /** One order for the side panel (RLS: only the member's shops). */
@@ -287,7 +289,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token")
+      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token")
       .eq("id", orderId)
       .maybeSingle(),
   ]);
@@ -314,6 +316,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     stage: isStage(o.stage) ? o.stage : null,
     statusValue: o.status as LiveCard["status"],
     paymentMethod: o.payment_method === "whish" ? "whish" : "cod",
+    whishItemsOnly: o.whish_items_only === true,
     kitchen: o.kitchen_state !== null && o.kitchen_state !== undefined,
     phone: customer?.phone ?? null,
     fullAddress,

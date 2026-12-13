@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { courierCash, customerSplit, customerTotal, itemsOnlyActive, itemsOnlyAllowed, shopCollect, taxedDelivery } from "../lib/orders/whish-split";
+import { courierCash, customerSplit, customerTotal, itemsOnlyActive, itemsOnlyAllowed, shopCollect, taxedDelivery, whishDue } from "../lib/orders/whish-split";
 import { orderTva } from "../lib/checkout/tva";
 import { buildWhatsappMessage } from "../lib/checkout/whatsapp";
 import type { Receipt } from "../lib/checkout/receipt";
@@ -111,4 +111,35 @@ test("whish items only: the Whish reminder adds the delivery fee to pay the driv
   assert.match(en, /Delivery fee \$4\.00: pay it in cash to the driver\./);
   assert.match(messageFor("whish", { ...o, lang: "ar" }, setup), /رسوم التوصيل \$4\.00/);
   assert.doesNotMatch(messageFor("whish", { ...o, courierFee: null, courierPays: false }, setup), /Delivery fee/); // control
+});
+
+test("THE Whish amount (whishDue) comes from the order's snapshot", () => {
+  // items only: $19 on Whish + $4 delivery in cash to the driver
+  assert.deepEqual(whishDue({ payment: "whish", itemsOnly: true, shopTotal: 19, courierFee: 4, deliveryFee: 0 }), { amount: 19, cashFee: 4, full: false });
+  // full amount (placed before the setting / own drivers / setting off): $23, delivery included
+  assert.deepEqual(whishDue({ payment: "whish", itemsOnly: false, shopTotal: 23, courierFee: null, deliveryFee: 4 }), { amount: 23, cashFee: 0, full: true });
+  // pickup / free delivery: full amount but no delivery in it → no "incl. delivery" label
+  assert.deepEqual(whishDue({ payment: "whish", itemsOnly: false, shopTotal: 19, courierFee: null, deliveryFee: 0 }), { amount: 19, cashFee: 0, full: false });
+  // a paid deposit comes off; cash orders have no Whish amount
+  assert.equal(whishDue({ payment: "whish", itemsOnly: false, shopTotal: 23, courierFee: null, deliveryFee: 4, depositPaid: 5 })?.amount, 18);
+  assert.equal(whishDue({ payment: "cod", itemsOnly: false, shopTotal: 23, courierFee: null, deliveryFee: 4 }), null);
+});
+
+test("Whish reminder: items-only order = $19 + delivery line; full-amount order = $23, no delivery line (EN + AR)", () => {
+  const setup = {
+    shopName: "Glow", whish: { name: "Glow", number: "+96170000000", note: null }, deposit: { instructions: null },
+    templates: { confirm: null, deposit: null, whish: null, onway_own: null, onway_company: null, review: null }, shopBase: null,
+  } as unknown as MsgSetup;
+  const base: MsgOrder = {
+    number: "GLOD-0012", name: "Maya", phone: "+96170111012", lang: "en", stage: "new", status: "unconfirmed", method: "delivery",
+    total: 19, whish: { status: "waiting", dueAt: null }, deposit: { status: "none", amount: 0 }, courierPays: true, courierFee: 4,
+  };
+  const items = messageFor("whish", base, setup);
+  assert.match(items, /send \$19\.00/);
+  assert.match(items, /Delivery fee \$4\.00/);
+  assert.match(messageFor("whish", { ...base, lang: "ar" }, setup), /\$19\.00[\s\S]*رسوم التوصيل \$4\.00/);
+  const full = messageFor("whish", { ...base, total: 23, courierPays: false, courierFee: null }, setup);
+  assert.match(full, /send \$23\.00/);
+  assert.doesNotMatch(full, /Delivery fee/);
+  assert.doesNotMatch(messageFor("whish", { ...base, total: 23, courierPays: false, courierFee: null, lang: "ar" }, setup), /رسوم التوصيل/);
 });

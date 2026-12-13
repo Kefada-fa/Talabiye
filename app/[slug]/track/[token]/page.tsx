@@ -19,7 +19,7 @@ import { shopHref } from "@/lib/storefront/shop-url";
 import { photoUrl } from "@/lib/storefront/photos";
 import { getTrack, type TrackData } from "@/lib/storefront/track-data";
 import { OrderTotals } from "@/components/storefront/cart-view";
-import { customerSplit } from "@/lib/orders/whish-split";
+import { customerSplit, whishDue } from "@/lib/orders/whish-split";
 import { WhishPay } from "@/components/storefront/whish-pay";
 import { ReorderButton, TrackRefresh } from "@/components/storefront/track-bits";
 import { uploadTrackProofAction } from "./actions";
@@ -114,8 +114,8 @@ async function Track({ params }: { params: Props["params"] }) {
       {/* Waiting for Whish: who to send to + the screenshot. */}
       {waitsForWhish(o) && o.whish?.name && o.whish.number && (
         <WhishPay
-          amount={o.whishAmount ?? o.toPay}
-          cashFee={o.whishAmount !== null && o.whishAmount < o.total ? o.cash : 0}
+          amount={trackWhish(o).amount}
+          cashFee={trackWhish(o).cashFee}
           dueAt={o.whish.dueAt}
           overdue={whishOverdue(o.whish.dueAt)}
           name={o.whish.name}
@@ -223,6 +223,15 @@ function reorderLines(o: TrackData) {
       unitPrice: l.quantity ? Math.round((l.total / l.quantity) * 100) / 100 : l.total,
       photo: l.photo ? photoUrl(l.photo) : null,
     }));
+}
+
+/** THE Whish amount (whishDue): items only when the Whish part is less than the customer total. */
+function trackWhish(o: TrackData) {
+  const itemsOnly = o.whishAmount !== null && o.whishAmount < o.total;
+  return whishDue({
+    payment: "whish", itemsOnly, shopTotal: itemsOnly ? (o.whishAmount as number) : o.toPay,
+    courierFee: itemsOnly ? o.total - (o.whishAmount as number) : null, deliveryFee: o.deliveryFee,
+  }) ?? { amount: o.toPay, cashFee: 0, full: false };
 }
 
 /** Whish = items only: "On Whish $14 (Paid ✓)" + "Cash to the driver (delivery fee) $4". */
