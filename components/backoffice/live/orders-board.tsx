@@ -390,22 +390,26 @@ function BulkBar({
   onClear: () => void;
   onRun: (a: BulkAction) => void;
 }) {
-  const actions = bulkFor(col, setup.by);
+  // Only the actions at least one ticked order can do (e.g. ready orders never show "Ready" again).
+  const actions = bulkFor(col, setup.by)
+    .map((a) => ({ a, misfits: orders.filter((o) => !bulkFits(a, o, ctx)).length }))
+    .filter((x) => x.misfits < orders.length);
+  const mixed = actions.filter((x) => x.misfits > 0);
   return (
     <div role="region" aria-label={L.bulk.bar} className="sticky bottom-20 z-10 flex flex-wrap items-center gap-2 rounded-bo-card border border-bo-border bg-bo-card p-3 shadow-lg md:bottom-4">
       <p className="me-auto font-semibold">{plural(orders.length, L.bulk.selected)}</p>
-      {actions.map((a) => {
-        const misfits = orders.filter((o) => !bulkFits(a, o, ctx)).length;
-        return (
-          <span key={a} className="flex flex-col items-end">
-            <button type="button" disabled={busy || misfits > 0} onClick={() => onRun(a)} className={btnMain}>
-              {bulkLabel(a, setup.by)}
-            </button>
-            {misfits > 0 && <span className="text-xs text-bo-muted">{plural(misfits, L.bulk.notFit)}</span>}
-          </span>
-        );
-      })}
+      {actions.map(({ a, misfits }) => (
+        <button key={a} type="button" disabled={busy || misfits > 0} onClick={() => onRun(a)} className={btnMain}>
+          {bulkLabel(a, setup.by)}
+        </button>
+      ))}
       <button type="button" onClick={onClear} className={btn}>{L.bulk.clear}</button>
+      {actions.length === 0 && <p className="w-full text-sm text-bo-muted">{L.bulk.noneFit}</p>}
+      {mixed.map(({ a, misfits }) => (
+        <p key={a} className="w-full text-sm text-bo-muted">
+          {bulkLabel(a, setup.by)}: {plural(misfits, L.bulk.notFit)}
+        </p>
+      ))}
       {/* On the way: the cash to collect from the driver / the delivery company before pressing Delivered. */}
       {col === "on_way" && (() => {
         const cash = cashToCollect(orders);

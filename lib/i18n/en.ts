@@ -1678,6 +1678,7 @@ export const en = {
         selected: { one: "{n} selected", other: "{n} selected" },
         clear: "Clear",
         notFit: { one: "{n} ticked order can't do this — untick it first.", other: "{n} ticked orders can't do this — untick them first." },
+        noneFit: "These orders are at different steps — tick orders at the same step to move them together.",
         bar: "Ticked orders",
       },
       card: {
