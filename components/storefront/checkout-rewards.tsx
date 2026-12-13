@@ -20,13 +20,16 @@ export type CheckoutLoyalty =
 const L = t.loyalty.checkout;
 const date = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", timeZone: "Asia/Beirut" });
 
-export function CheckoutRewards({ data, method, base, lines, value, onChange, shopBase }: {
+export function CheckoutRewards({ data, method, base, lines, value, onChange, shopBase, onAddItem, addable = [] }: {
   data: CheckoutLoyalty;
   method: OrderType;
   base: number;
   lines: { productId: string; variantId: string | null; unitPrice: number; hasAddons: boolean }[];
   value: string | null;
   onChange: (key: string | null) => void;
+  /** Opens the item's popup (choose its options / sauce), adds ONE free piece and chooses the reward. */
+  onAddItem?: (o: RewardOption) => void;
+  addable?: string[]; // items the popup can show (others: a link to the item page)
   shopBase: string;
 }) {
   const options = data.linked ? [...data.ready, ...data.pointsRewards] : [];
@@ -89,7 +92,13 @@ export function CheckoutRewards({ data, method, base, lines, value, onChange, sh
                   {o.expiresAt ? fill(L.until, { date: date.format(Date.parse(o.expiresAt)) }) : null}
                 </span>
                 {block && <span className="text-sm text-sf-muted">{blockText(block, o, method)}</span>}
-                {block === "not_in_cart" && o.productId && (
+                {block === "not_in_cart" && o.productId && onAddItem && addable.includes(o.productId) && (
+                  <button type="button" onClick={(e) => { e.preventDefault(); onAddItem(o); }}
+                    className="mt-1 inline-flex min-h-11 w-fit items-center rounded-full border border-sf-accent px-4 text-sm font-semibold text-sf-accent-text">
+                    {fill(L.addFree, { item: o.item ?? "" })}
+                  </button>
+                )}
+                {block === "not_in_cart" && o.productId && !(onAddItem && addable.includes(o.productId)) && (
                   <Link href={shopHref(shopBase, `/p/${o.productId}`)} className="mt-1 inline-flex min-h-11 w-fit items-center rounded-full border border-sf-accent px-4 text-sm font-semibold text-sf-accent-text">
                     {fill(L.addItem, { item: o.item ?? "" })}
                   </Link>

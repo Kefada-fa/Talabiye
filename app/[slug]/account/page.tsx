@@ -10,9 +10,9 @@ import { lbpAmount } from "@/lib/storefront/view";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { shopBaseFor } from "@/lib/storefront/shop-base";
 import { shopHref } from "@/lib/storefront/shop-url";
-import { photoUrl } from "@/lib/storefront/photos";
 import type { MyOrder } from "@/lib/storefront/my-orders";
 import { getAccount } from "@/lib/account/data";
+import { getReorderLines } from "@/lib/storefront/reorder";
 import { ReorderButton } from "@/components/storefront/track-bits";
 import { AddressCard, SignOutButton } from "@/components/storefront/my-bits";
 import { MyRewards } from "@/components/storefront/my-rewards";
@@ -92,6 +92,7 @@ async function Account({ params }: Pick<Props, "params">) {
   }
 
   const loyalty = data.loyalty;
+  const reorder = await getReorderLines(shop.id, data.orders.map((o) => o.trackToken ?? ""));
   const live = data.orders.find(isLive) ?? null;
   const past = data.orders.filter((o) => o !== live);
 
@@ -152,12 +153,7 @@ async function Account({ params }: Pick<Props, "params">) {
                       slug={slug}
                       cartHref={shopHref(base, "/cart")}
                       className={`${btn} bg-sf-accent text-sf-on-accent`}
-                      lines={o.items
-                        .filter((i) => i.productId)
-                        .map((i) => ({
-                          productId: i.productId!, variantId: i.variantId, name: i.name, option: i.option,
-                          quantity: i.quantity, unitPrice: i.unitPrice, photo: i.photo ? photoUrl(i.photo) : null,
-                        }))}
+                      lines={(o.trackToken && reorder[o.trackToken]) || []}
                     />
                   )}
                 </div>

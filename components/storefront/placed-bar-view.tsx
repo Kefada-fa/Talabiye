@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { fill, t } from "@/lib/i18n";
 
-/** Hidden where it would repeat the page itself (order received, tracking, review). */
-const SKIP = /\/(order|track|review)\//;
+/** Hidden where it would repeat the page itself (order received, tracking, review) and on My account (its own list; the bar there read as "signed in"). */
+const SKIP = /\/(order|track|review)\/|\/account(\/|$)/;
 
 export function PlacedBarView({ orders }: { orders: { number: string; href: string }[] }) {
   const path = usePathname() ?? "";

@@ -75,7 +75,7 @@ FEATURES only, never for product rules.**
   action calls it with the admin client, after its honeypot + 4-second
   checks. It decides prices, delivery fee (fixed or per governorate, free
   above the threshold), stock and spam limits (per shop: 25 website
-  orders/hour, 3 unconfirmed per phone, 4 per phone per 24h; max pieces =
+  orders/hour, 3 unconfirmed per phone, 6 per phone per 24h; max pieces =
   the shop's own `shops.max_pieces`, 1–50, default 20). It also refuses
   closed shops (`accepting_orders = false` → the shop's `closed_message`)
   and carts below `min_order_amount` (subtotal, before delivery:

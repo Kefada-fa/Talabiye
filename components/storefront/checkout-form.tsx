@@ -29,6 +29,10 @@ import { allocateDiscount, freeUnitIn, rewardAmount, rewardBlock, rewardTitle } 
 import type { MyAddress } from "@/lib/storefront/my-orders";
 import { addressLines } from "@/lib/orders/address";
 import { SignOutButton } from "./my-bits";
+import { DishSheet } from "./menu/dish-sheet";
+import type { StoreMenu } from "@/lib/restaurant/choices";
+import type { StoreProduct } from "@/lib/storefront/types";
+import type { RewardOption } from "@/lib/loyalty/reward";
 
 const initialState: CheckoutState = { error: null };
 
@@ -60,6 +64,7 @@ export function CheckoutForm({
   exemptIds = [],
   loyalty = null,
   account = null,
+  rewardDishes = null,
 }: {
   shop: StoreShop;
   areas: DeliveryArea[];
@@ -72,6 +77,8 @@ export function CheckoutForm({
   loyalty?: CheckoutLoyalty | null;
   /** Signed in to My account on this device: its email (sent with the order) + saved addresses. */
   account?: { email: string; addresses: MyAddress[] } | null;
+  /** Free item rewards: the items (+ what their popup needs), so "Add free <item>" opens a popup here. */
+  rewardDishes?: { products: StoreProduct[]; menu: StoreMenu } | null;
 }) {
   const slug = shop.slug;
   const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges } = useCart(slug);
@@ -155,6 +162,8 @@ export function CheckoutForm({
   const [day, setDay] = useState("");
   // One reward per order (null = keep my rewards for later).
   const [rewardKey, setRewardKey] = useState<string | null>(null);
+  const [addingFree, setAddingFree] = useState<RewardOption | null>(null);
+  const [now] = useState(() => Date.now());
 
   // Restaurant timing replaces the "delivery day" choice.
   const useSlots = !!restaurant && restaurant.timing && restaurant.slots.length > 0;
@@ -244,6 +253,8 @@ export function CheckoutForm({
   const shares = rewardOff > 0 ? allocateDiscount(items.map((i) => i.unitPrice * i.quantity), rewardOff, freeIndex >= 0 ? { index: freeIndex, share: rewardOff } : null) : null;
   const taxLines = shares ? items.map((i, n) => ({ ...i, unitPrice: i.unitPrice * i.quantity - shares[n], quantity: 1 })) : items;
   const afterReward = sumMoney([subtotal, -rewardOff]);
+  // A free item shows as FREE on its own line (the summary's subtotal is then after it, no minus line).
+  const freeLine = usable?.kind === "free_item" && freeIndex >= 0 ? { index: freeIndex, off: rewardOff } : null;
   const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
   const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
   // Whish = items only (delivery company shops): the delivery fee goes to the driver in cash.
@@ -257,6 +268,7 @@ export function CheckoutForm({
   const whishItems = sumMoney([afterReward, ...extras.map((x) => x.amount), tva?.added ?? 0]);
 
   return (
+    <>
     <form onSubmit={validate} noValidate className="flex flex-col gap-6">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="cart" value={cartPayload} />
@@ -599,27 +611,40 @@ export function CheckoutForm({
 
       {/* ---- Your rewards (loyalty) ---- */}
       {loyalty && (
-        <CheckoutRewards data={loyalty} method={method} base={subtotal} lines={rewardLines} value={rewardKey} onChange={setRewardKey} shopBase={shop.base} />
+        <CheckoutRewards data={loyalty} method={method} base={subtotal} lines={rewardLines} value={rewardKey} onChange={setRewardKey} shopBase={shop.base}
+          onAddItem={setAddingFree} addable={rewardDishes?.products.map((p) => p.id) ?? []} />
       )}
 
       {/* ---- Summary ---- */}
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t.checkout.summary}</h2>
         <ul className="flex flex-col gap-2 rounded-2xl border border-sf-border bg-sf-surface p-4 text-sm">
-          {items.map((i) => (
-            <li key={keyOf(i)} className="flex justify-between gap-3">
-              <span className="min-w-0">
-                {i.quantity} × {i.name}
-                {i.optionText && <span className="text-sf-muted"> — {i.optionText}</span>}
-                {i.choiceLines && i.choiceLines.length > 0 && (
-                  <span className="block text-xs text-sf-muted">{i.choiceLines.join(" · ")}</span>
+          {items.map((i, n) => {
+            const full = i.unitPrice * i.quantity;
+            const free = freeLine?.index === n ? freeLine.off : 0;
+            return (
+              <li key={keyOf(i)} className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  {i.quantity} × {i.name}
+                  {i.optionText && <span className="text-sf-muted"> — {i.optionText}</span>}
+                  {i.choiceLines && i.choiceLines.length > 0 && (
+                    <span className="block text-xs text-sf-muted">{i.choiceLines.join(" · ")}</span>
+                  )}
+                  {free > 0 && i.quantity > 1 && <span className="block text-xs font-semibold text-sf-accent-text">{t.loyalty.checkout.oneFree}</span>}
+                </span>
+                {free > 0 ? (
+                  <span className="shrink-0 text-end tabular-nums">
+                    <s className="me-1.5 text-sf-muted">{formatPrice(full)}</s>
+                    <span className="font-semibold text-sf-accent-text">{sumMoney([full, -free]) > 0 ? formatPrice(sumMoney([full, -free])) : t.loyalty.checkout.free}</span>
+                  </span>
+                ) : (
+                  <span className="shrink-0 tabular-nums">{formatPrice(full)}</span>
                 )}
-              </span>
-              <span className="shrink-0 tabular-nums">{formatPrice(i.unitPrice * i.quantity)}</span>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
-        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} tva={tva} split={split} reward={reward} />
+        <OrderTotals subtotal={freeLine ? afterReward : subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} tva={tva} split={split} reward={freeLine ? null : reward} />
         {freeHint !== null && (
           <p className="text-sm text-sf-muted">
             {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(freeHint) })}
@@ -701,6 +726,19 @@ export function CheckoutForm({
         {pending ? t.checkout.placing : t.checkout.placeOrder}
       </button>
     </form>
+    {/* "Add free <item>" (a free item reward): outside the form, so the popup's fields aren't sent. */}
+    {addingFree?.productId && rewardDishes && (() => {
+      const product = rewardDishes.products.find((p) => p.id === addingFree.productId);
+      if (!product) return null;
+      const key = addingFree.key;
+      return (
+        <DishSheet slug={slug} base={shop.base} product={product} all={rewardDishes.products} menu={rewardDishes.menu}
+          reader={{ lang: language, def: shop.defaultLanguage }} maxPieces={shop.maxPieces} now={now} showDescription={false}
+          onClose={() => setAddingFree(null)}
+          reward={{ variantId: addingFree.variantId, onAdded: () => setRewardKey(key) }} />
+      );
+    })()}
+    </>
   );
 }
 

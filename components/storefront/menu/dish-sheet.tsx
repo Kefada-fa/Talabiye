@@ -36,6 +36,7 @@ export function DishSheet({
   now,
   showDescription,
   onClose,
+  reward = null,
 }: {
   slug: string;
   base: string;
@@ -47,15 +48,20 @@ export function DishSheet({
   now: number;
   showDescription: boolean;
   onClose: () => void;
+  /** Checkout "Add free <item>" (a free item reward): one piece, picks only, then the reward is chosen. */
+  reward?: { variantId: string | null; onAdded: () => void } | null;
 }) {
   const { add } = useCart(slug);
   const dish = useMemo(() => dishData(product, all, menu, reader, now, maxPieces)!, [product, all, menu, reader, now, maxPieces]);
   const name = productText(product, "name", reader);
   const description = showDescription ? productText(product, "description", reader) : "";
   const types = product.optionTypes;
-  const [chosen, setChosen] = useState<Record<string, string | undefined>>(() =>
-    Object.fromEntries(types.filter((tp) => tp.values.length === 1).map((tp) => [tp.id, tp.values[0].id])),
-  );
+  const [chosen, setChosen] = useState<Record<string, string | undefined>>(() => {
+    // A reward for one option (e.g. Size: M) starts on it.
+    const v = reward?.variantId ? product.variants.find((x) => x.id === reward.variantId) : null;
+    if (v) return Object.fromEntries(types.map((tp) => [tp.id, (tp.position === 1 ? v.value1Id : v.value2Id) ?? undefined]));
+    return Object.fromEntries(types.filter((tp) => tp.values.length === 1).map((tp) => [tp.id, tp.values[0].id]));
+  });
   const [picks, setPicks] = useState<LineChoices>(NO_CHOICES);
   const [qty, setQty] = useState(1);
   const panel = useRef<HTMLDivElement>(null);
@@ -102,7 +108,7 @@ export function DishSheet({
   const needs = missingOption ? fill(d.needGroup, { name: missingOption.name }) : missingChoice(dish.groups, dish.steps, picks, dish.dealItems, reader, now);
   const state = dish.state;
   const canAdd = state === "ok" && !needs && !comboOut && max > 0;
-  const n = Math.min(qty, Math.max(1, max));
+  const n = reward ? 1 : Math.min(qty, Math.max(1, max));
 
   function addToOrder() {
     if (!canAdd) return;
@@ -121,12 +127,14 @@ export function DishSheet({
       n,
     );
     if (ok) {
-      flyToCart(photo.current, product.photos[0] ?? null);
+      if (reward) reward.onAdded();
+      else flyToCart(photo.current, product.photos[0] ?? null);
       onClose();
     }
   }
 
-  const label = state === "soldOut" ? d.soldOutToday : state === "later" ? availLabel(product.avail, now) : needs ? needs : comboOut ? t.product.combinationSoldOut : fill(product.kind === "deal" ? d.addMeal : d.addToOrder, { price: formatPrice(Math.round(unit * n * 100) / 100) });
+  const freeLabel = extra > 0 ? fill(t.loyalty.checkout.addFreeExtra, { item: name, price: formatPrice(extra) }) : fill(t.loyalty.checkout.addFree, { item: name });
+  const label = reward && canAdd ? freeLabel : state === "soldOut" ? d.soldOutToday : state === "later" ? availLabel(product.avail, now) : needs ? needs : comboOut ? t.product.combinationSoldOut : fill(product.kind === "deal" ? d.addMeal : d.addToOrder, { price: formatPrice(Math.round(unit * n * 100) / 100) });
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="presentation">
@@ -210,12 +218,12 @@ export function DishSheet({
               />
             )}
 
-            {dish.goesWith.length > 0 && <GoesWith slug={slug} base={base} items={dish.goesWith} />}
+            {!reward && dish.goesWith.length > 0 && <GoesWith slug={slug} base={base} items={dish.goesWith} />}
           </div>
         </div>
 
         <div className="flex items-center gap-3 border-t border-sf-border bg-sf-bg px-4 py-3" style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}>
-          {state === "ok" && <QuantityPicker tone="theme" size="sm" value={n} max={Math.max(1, max)} onChange={setQty} />}
+          {state === "ok" && !reward && <QuantityPicker tone="theme" size="sm" value={n} max={Math.max(1, max)} onChange={setQty} />}
           <button
             type="button"
             onClick={addToOrder}

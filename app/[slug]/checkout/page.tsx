@@ -14,6 +14,7 @@ import type { CheckoutRestaurant } from "@/components/storefront/checkout-form";
 import type { StoreShop } from "@/lib/storefront/types";
 import { ownerText, type Lang } from "@/lib/i18n/owner-text";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
+import { DEFAULT_RESTAURANT } from "@/lib/restaurant/settings";
 import { requestNow } from "@/lib/restaurant/data";
 import { etaText, orderTiming, prepRange, slotGrid, type SlotDay } from "@/lib/restaurant/slots";
 import { dineInAllowed, shopOrderTypes } from "@/lib/restaurant/order-type";
@@ -95,7 +96,8 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   const account = await getAccount(shop.id, { products });
   const loyalty = await checkoutLoyalty(shop.id, account);
   const exemptIds = products.filter((p) => p.tvaExempt).map((p) => p.id);
-  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} loyalty={loyalty} account={account ? { email: account.email, addresses: account.addresses } : null} /></>;
+  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} loyalty={loyalty} account={account ? { email: account.email, addresses: account.addresses } : null}
+    rewardDishes={loyalty?.linked ? await rewardDishes(shop.id, loyalty, products) : null} /></>;
 }
 
 /** Loyalty at checkout: the signed-in customer's rewards, or a short "sign in to use them" box. */
@@ -107,6 +109,20 @@ async function checkoutLoyalty(shopId: string, account: AccountData | null): Pro
     return { linked: true, useTypes: my.settings.useTypes, points: my.points, ready: my.ready, pointsRewards: my.pointsRewards };
   }
   return (await loyaltyOn(shopId)) ? { linked: false } : null;
+}
+
+/**
+ * Free item rewards: the items (+ meal deal step items) and the menu data their popup needs, so
+ * "Add free <item>" opens a popup at checkout. Shops without restaurant features get an empty menu.
+ */
+async function rewardDishes(shopId: string, loyalty: CheckoutLoyalty, products: Awaited<ReturnType<typeof getProducts>>) {
+  if (!loyalty.linked) return null;
+  const ids = new Set([...loyalty.ready, ...loyalty.pointsRewards].filter((o) => o.kind === "free_item" && o.productId).map((o) => o.productId!));
+  if (ids.size === 0) return null;
+  const menu = (await getStoreMenu(shopId)) ?? { settings: DEFAULT_RESTAURANT, groups: {}, itemGroups: {}, deals: {}, categories: [] };
+  for (const id of [...ids]) for (const s of menu.deals[id] ?? []) for (const i of s.items) ids.add(i.productId);
+  const list = products.filter((p) => ids.has(p.id));
+  return list.length ? { products: list, menu } : null;
 }
 
 /** Restaurant mode at checkout: order types (+ dine-in), ASAP / time slots, pickup card. Null for other shops. */

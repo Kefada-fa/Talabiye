@@ -848,11 +848,20 @@ insert into sec_results (who, test, result) values
 ('server', 'max 3 unconfirmed orders per phone per shop',
   pg_temp.sec_check('service_role', null, 'select pg_temp.demo_order()', 'error', 'waiting for confirmation',
     p_setup => $q$select pg_temp.demo_order(); select pg_temp.demo_order(); select pg_temp.demo_order()$q$)),
-('server', 'max 4 orders per phone per shop in 24 hours',
-  pg_temp.sec_check('service_role', null, $q$select pg_temp.demo_order('Whey Protein 1kg', 1, p_variant => 'Chocolate')$q$, 'error', 'limit of 4 orders in 24 hours',
-    p_setup => $q$select pg_temp.demo_order(); select pg_temp.demo_order();
+('server', 'max 6 orders per phone per shop in 24 hours',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.demo_order('Whey Protein 1kg', 1, p_variant => 'Chocolate')$q$, 'error', 'limit of 6 orders in 24 hours',
+    p_setup => $q$update public.products set stock = 50 where shop_id = (select id from public.shops where slug = 'kefada-demo') and name = 'Building Blocks Set'; select pg_temp.demo_order(); select pg_temp.demo_order();
+      update public.orders set status = 'pending' where shop_id = (select id from public.shops where slug = 'kefada-demo');
+      select pg_temp.demo_order(); select pg_temp.demo_order();
       update public.orders set status = 'pending' where shop_id = (select id from public.shops where slug = 'kefada-demo');
       select pg_temp.demo_order(); select pg_temp.demo_order()$q$)),
+('server', 'the 5th and 6th orders of a phone in 24 hours still go through (control)',
+  pg_temp.sec_check('service_role', null, $q$select 1 from (select pg_temp.demo_order() r) x where (r ->> 'ok')::boolean$q$, 'rows',
+    p_setup => $q$update public.products set stock = 50 where shop_id = (select id from public.shops where slug = 'kefada-demo') and name = 'Building Blocks Set'; select pg_temp.demo_order(); select pg_temp.demo_order();
+      update public.orders set status = 'pending' where shop_id = (select id from public.shops where slug = 'kefada-demo');
+      select pg_temp.demo_order(); select pg_temp.demo_order();
+      update public.orders set status = 'pending' where shop_id = (select id from public.shops where slug = 'kefada-demo');
+      select pg_temp.demo_order()$q$)),
 ('server', 'the 24h limit is PER SHOP: same phone can order in another shop (control)',
   pg_temp.sec_check('service_role', null,
     $q$select 1 from (select pg_temp.demo_order() r) x where (r ->> 'ok')::boolean$q$, 'rows',
@@ -6581,6 +6590,19 @@ insert into sec_results (who, test, result) values
       where o.id = pg_temp.last_order_id() and a.email = 'right@example.test'
         and exists (select 1 from public.order_history h where h.order_id = o.id and h.text like 'Email corrected by %test@example.test → right@example.test')$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.as_owner();
+      select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$)),
+('owner', 'email fix: the saved address moves with the order (the old email no longer has it)',
+  pg_temp.sec_check(null, null, $q$select 1 where
+      not exists (select 1 from public.customer_addresses a join public.customer_accounts c on c.id = a.account_id
+                   where c.email = 'test@example.test' and a.shop_id = pg_temp.demo_id())
+      and exists (select 1 from public.customer_addresses a join public.customer_accounts c on c.id = a.account_id
+                   where c.email = 'right@example.test' and a.shop_id = pg_temp.demo_id())$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.as_owner();
+      select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$)),
+('owner', 'email fix: the old email keeps an address another of its orders still has (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_addresses a join public.customer_accounts c on c.id = a.account_id
+      where c.email = 'test@example.test' and a.shop_id = pg_temp.demo_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.pl_order(); select pg_temp.as_owner();
       select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$)),
 ('owner', 'email fix: then the order earns for the corrected email',
   pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_accounts where account_id = pg_temp.loy_cust_make('right@example.test') and stamps = 1$q$, 'rows',

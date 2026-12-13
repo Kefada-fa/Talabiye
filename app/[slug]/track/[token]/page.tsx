@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { accountToken } from "@/lib/account/session";
+import { getReorderLines } from "@/lib/storefront/reorder";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
@@ -16,7 +17,6 @@ import { getShopBySlug } from "@/lib/storefront/data";
 import { getShopLanguage } from "@/lib/storefront/shop-language-server";
 import { shopBaseFor } from "@/lib/storefront/shop-base";
 import { shopHref } from "@/lib/storefront/shop-url";
-import { photoUrl } from "@/lib/storefront/photos";
 import { getTrack, type TrackData } from "@/lib/storefront/track-data";
 import { OrderTotals } from "@/components/storefront/cart-view";
 import { customerSplit, whishDue } from "@/lib/orders/whish-split";
@@ -192,7 +192,7 @@ async function Track({ params }: { params: Props["params"] }) {
             slug={slug}
             cartHref={shopHref(base, "/cart")}
             className={`${btn} border border-sf-border bg-sf-surface`}
-            lines={reorderLines(o)}
+            lines={(await getReorderLines(shop.id, [token]))[token] ?? []}
           />
         </div>
       )}
@@ -209,19 +209,6 @@ async function Track({ params }: { params: Props["params"] }) {
 
 const stepLabel = (k: StepKey) => T.steps[k];
 
-function reorderLines(o: TrackData) {
-  return o.lines
-    .filter((l) => l.productId)
-    .map((l) => ({
-      productId: l.productId!,
-      variantId: l.variantId,
-      name: l.name,
-      option: l.option,
-      quantity: l.quantity,
-      unitPrice: l.quantity ? Math.round((l.total / l.quantity) * 100) / 100 : l.total,
-      photo: l.photo ? photoUrl(l.photo) : null,
-    }));
-}
 
 /** THE Whish amount (whishDue): items only when the Whish part is less than the customer total. */
 function trackWhish(o: TrackData) {

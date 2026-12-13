@@ -25,11 +25,12 @@ export function TrackRefresh() {
   return null;
 }
 
-export type ReorderLine = { productId: string; variantId: string | null; name: string; option: string | null; quantity: number; unitPrice: number; photo: string | null };
+export type { ReorderLine } from "@/lib/storefront/reorder";
+import type { ReorderLine } from "@/lib/storefront/reorder";
 
 /**
- * Puts the same items in the cart (no add-ons / picks). Prices and stock are
- * refreshed as soon as the cart opens (freshenCart), and place_order checks again.
+ * Puts the same items in the cart WITH their picks (add-ons, leave-out, note, meal deal items).
+ * Prices and stock are refreshed as soon as the cart opens (freshenCart), and place_order checks again.
  */
 export function ReorderButton({ slug, lines, cartHref, className }: { slug: string; lines: ReorderLine[]; cartHref: string; className: string }) {
   const router = useRouter();
@@ -43,7 +44,7 @@ export function ReorderButton({ slug, lines, cartHref, className }: { slug: stri
       onClick={() => {
         if (done) return router.push(cartHref);
         for (const l of lines) {
-          add({ productId: l.productId, variantId: l.variantId, name: l.name, optionText: l.option, unitPrice: l.unitPrice, listPrice: l.unitPrice, maxQuantity: MAX_QTY_PER_ITEM, imageUrl: l.photo }, l.quantity);
+          add({ productId: l.productId, variantId: l.variantId, name: l.name, optionText: l.option, unitPrice: l.unitPrice, listPrice: l.unitPrice, maxQuantity: MAX_QTY_PER_ITEM, imageUrl: l.photo, ...(l.choices ? { choices: l.choices, choiceLines: l.choiceLines ?? [] } : {}) }, l.quantity);
         }
         setDone(true);
       }}
