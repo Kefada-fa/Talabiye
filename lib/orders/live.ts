@@ -31,6 +31,8 @@ export type LiveCard = {
   kitchen: boolean;
   name: string | null;
   area: string | null;
+  /** Where it goes (for "does this company deliver there?"): governorate, or the shop's own area. */
+  place: { governorate: string | null; areaId: string | null; areaName: string | null };
   /** Refusals of this phone at OTHER shops (older than 24 h). */
   refused: number;
   phone: string | null;
@@ -77,7 +79,7 @@ export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, w
 
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
-  "area_name, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone, customer_my_links (token)), order_reviews (id), " +
+  "area_name, area_id, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone, customer_my_links (token)), order_reviews (id), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
   "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token";
 
@@ -104,6 +106,11 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
     kitchen: o.kitchen_state !== null && o.kitchen_state !== undefined,
     name: customer?.name ?? null,
     area: o.method === "delivery" ? ((o.area_name ?? o.city ?? o.governorate) as string | null) ?? null : null,
+    place: {
+      governorate: (o.governorate as string | null) ?? null,
+      areaId: (o.area_id as string | null) ?? null,
+      areaName: (o.area_name as string | null) ?? null,
+    },
     refused: 0,
     phone: customer?.phone ?? null,
     lang: msgLang(o.customer_language),

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeListOwner, listFee, matchArea, parseDeliveryPrices } from "../lib/delivery/price-lists";
+import { activeListOwner, blockedOrders, listFee, listReach, matchArea, parseDeliveryPrices } from "../lib/delivery/price-lists";
 import { parseRemembered } from "../lib/storefront/areas";
 
 const hamra = { id: "a1", name: { en: "Hamra", ar: "الحمرا" }, fee: 3, minOrder: null, freeOver: null, extraMinutes: 0, visible: true };
@@ -58,4 +58,31 @@ test("delivery_prices reply: only the customer values, bad data = null", () => {
   assert.deepEqual(p.areas[0], { id: "a1", name: { en: "Hamra" }, fee: 3, minOrder: null, freeOver: 40, extraMinutes: 10 });
   assert.equal(parseDeliveryPrices(null), null);
   assert.equal(parseDeliveryPrices({ mode: "weird" }), null);
+});
+
+test("coverage (listReach): same cases as private.list_reach", () => {
+  const gov = { mode: "governorate" as const, govs: ["Beirut"], areas: [] };
+  const areas = { mode: "areas" as const, govs: [], areas: [{ id: "a1", names: ["Hamra", "الحمرا"] }] }; // shown areas only
+  const fixed = { mode: "fixed" as const, govs: [], areas: [] };
+  const beirut = { governorate: "Beirut", areaId: null, areaName: null };
+  const akkar = { governorate: "Akkar", areaId: null, areaName: null };
+  assert.equal(listReach(fixed, akkar), "yes");
+  assert.equal(listReach(gov, beirut), "yes");
+  assert.equal(listReach(gov, akkar), "no");
+  assert.equal(listReach(gov, { governorate: null, areaId: null, areaName: "Hamra" }), "unknown");
+  assert.equal(listReach(areas, { governorate: null, areaId: "a1", areaName: null }), "yes");
+  assert.equal(listReach(areas, { governorate: null, areaId: "zz", areaName: "الحمرا" }), "yes");
+  assert.equal(listReach(areas, { governorate: null, areaId: "zz", areaName: "Jounieh" }), "no");
+  assert.equal(listReach(areas, beirut), "unknown"); // an old governorate order: still goes, "check fee"
+  assert.equal(listReach(null, akkar), "unknown");
+  const orders = [
+    { id: "1", number: "GLOD-0031", place: akkar },
+    { id: "2", number: "GLOD-0032", place: beirut },
+    { id: "3", number: "GLOD-0034", place: { governorate: "Nabatieh", areaId: null, areaName: null } },
+  ];
+  assert.deepEqual(blockedOrders(gov, orders), [
+    { id: "1", number: "GLOD-0031", where: "Akkar" },
+    { id: "3", number: "GLOD-0034", where: "Nabatieh" },
+  ]);
+  assert.deepEqual(blockedOrders(fixed, orders), []);
 });

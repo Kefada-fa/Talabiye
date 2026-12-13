@@ -2,6 +2,31 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/i18n";
 import { addressLines } from "./address";
+import { isListMode, type ReachList } from "@/lib/delivery/price-lists";
+
+/** Where each delivery company delivers (its price list: governorates with a fee / SHOWN areas). Members (RLS). */
+export async function getCompanyReach(shopId: string): Promise<Record<string, ReachList>> {
+  const supabase = await createClient();
+  const { data: lists } = await supabase.from("delivery_price_lists").select("id, company_id, mode").eq("shop_id", shopId).not("company_id", "is", null);
+  const rows = (lists ?? []) as { id: string; company_id: string; mode: string }[];
+  const ids = rows.map((l) => l.id);
+  if (ids.length === 0) return {};
+  const [fees, areas] = await Promise.all([
+    supabase.from("delivery_price_fees").select("list_id, governorate").in("list_id", ids),
+    supabase.from("shop_delivery_areas").select("id, list_id, name").in("list_id", ids).eq("visible", true),
+  ]);
+  const out: Record<string, ReachList> = {};
+  for (const l of rows) {
+    out[l.company_id] = {
+      mode: isListMode(l.mode) ? l.mode : "fixed",
+      govs: ((fees.data ?? []) as { list_id: string; governorate: string }[]).filter((f) => f.list_id === l.id).map((f) => f.governorate),
+      areas: ((areas.data ?? []) as { id: string; list_id: string; name: Record<string, string> | null }[])
+        .filter((a) => a.list_id === l.id)
+        .map((a) => ({ id: a.id, names: Object.values(a.name ?? {}).filter((x): x is string => typeof x === "string" && x.trim() !== "") })),
+    };
+  }
+  return out;
+}
 
 /*
  * Step 11 B1: the shop's delivery companies + drivers, the hand-over sheets

@@ -5961,17 +5961,17 @@ insert into sec_results (who, test, result) values
       select private.save_list(pg_temp.pl(pg_temp.co_named('A Express')), '{"mode": "fixed", "fixed_fee": 7, "free_on": true, "free_above": 1}');
       select pg_temp.pl_order(); select public.request_deposit(pg_temp.last_order_id(), pg_temp.order_total()); select public.deposit_paid(pg_temp.last_order_id());
       select pg_temp.hand_to('A Express'); select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$)),
-('staff', 'hand-over: no match in the company''s list = the fee the customer paid, marked "check fee"',
+('staff', 'hand-over: an order whose place can''t be matched (governorate order, area list) = the fee the customer paid, marked "check fee"',
   pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = delivery_fee and company_fee_check$q$, 'rows',
     p_setup => $q$select pg_temp.two_companies();
-      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"North": 6}}');
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "areas", "areas": [{"name": {"en": "Hamra"}, "fee": 3}]}');
       select pg_temp.pl_order(); select pg_temp.hand_to('B Fast')$q$)),
 ('staff', 'hand-over: fixing the fee by hand clears "check fee" (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select public.order_set_company_fee(pg_temp.last_order_id(), 4);
        select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = 4 and not company_fee_check$q$, 'rows',
     p_setup => $q$select pg_temp.two_companies();
-      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"North": 6}}');
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "areas", "areas": [{"name": {"en": "Hamra"}, "fee": 3}]}');
       select pg_temp.pl_order(); select pg_temp.hand_to('B Fast')$q$)),
 ('staff', 'returns: the return fee comes from that company''s list (control)',
   pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_return_fee = 1$q$, 'rows',
@@ -6044,6 +6044,60 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select s.slug from public.shops s where not exists (select 1 from public.delivery_price_lists l where l.shop_id = s.id and l.company_id is null)$q$, 'empty')),
 ('anon', 'price lists: the public can''t save or pick a Main company',
   pg_temp.sec_check('anon', null, $q$select public.set_main_company(pg_temp.demo_id(), null)$q$, 'denied'));
+-- =====================================================================
+-- G14. A company only takes orders it delivers to (migration 20261229100000)
+-- =====================================================================
+insert into sec_results (who, test, result) values
+('staff', 'coverage: a company whose list has no fee for the order''s governorate can''t take it',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select pg_temp.hand_to('B Fast')$q$, 'error', 'company_no_coverage',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"North": 6}}');
+      select pg_temp.pl_order(); select pg_temp.as_staff()$q$)),
+('staff', 'coverage: nothing is handed over (no hand-over row, the order stays confirmed)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders where id = pg_temp.last_order_id() and stage = 'confirmed' and handover_id is null
+         and not exists (select 1 from public.order_handovers where shop_id = pg_temp.demo_id())$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"North": 6}}');
+      select pg_temp.pl_order();
+      do $d$ begin perform pg_temp.hand_to('B Fast'); exception when others then null; end $d$$q$)),
+('staff', 'coverage: bulk = all or nothing (one order outside the area blocks the hand-over)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.orders_handover(pg_temp.demo_id(), array(select id from public.orders where shop_id = pg_temp.demo_id() and stage = 'confirmed'), 'company', pg_temp.co_named('B Fast'), '{}'::jsonb)$q$,
+    'error', 'company_no_coverage',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"Beirut": 4}}');
+      select pg_temp.pl_order(); select pg_temp.pl_order();
+      update public.orders set governorate = 'North', district = (select d.name from public.lebanon_districts d where d.governorate = 'North' limit 1) where id = pg_temp.last_order_id();
+      select pg_temp.as_staff()$q$)),
+('staff', 'coverage: the governorate is in the company''s list → handed over with its fee (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = 4 and not company_fee_check and stage = 'in_transit'$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "governorate", "fees": {"Beirut": 4}}');
+      select pg_temp.pl_order(); select pg_temp.hand_to('B Fast')$q$)),
+('staff', 'coverage: a fixed-fee list delivers everywhere (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and company_fee = 5$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies(); select pg_temp.pl_order(); select pg_temp.hand_to('B Fast')$q$)),
+('staff', 'coverage: an area list delivers only to its SHOWN areas (a hidden area = doesn''t deliver)',
+  pg_temp.sec_check(null, null,
+    $q$select private.list_reach(pg_temp.pl(pg_temp.co_named('B Fast')), o) from public.orders o where o.id = pg_temp.last_order_id()
+       except select 'no'$q$, 'empty',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "areas", "areas": [{"name": {"en": "Verdun"}, "fee": 3}, {"name": {"en": "Hamra"}, "fee": 3, "visible": false}]}');
+      select pg_temp.pl_order(); update public.orders set area_name = 'Hamra' where id = pg_temp.last_order_id()$q$)),
+('staff', 'coverage: an area list matches the order''s area by name in any language (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and private.list_reach(pg_temp.pl(pg_temp.co_named('B Fast')), o) = 'yes'$q$, 'rows',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('B Fast')), '{"mode": "areas", "areas": [{"name": {"en": "Hamra", "ar": "الحمرا"}, "fee": 3}]}');
+      select pg_temp.pl_order(); update public.orders set area_name = 'الحمرا' where id = pg_temp.last_order_id()$q$)),
+('server', 'checkout: customers can only choose a governorate the Main company''s list delivers to',
+  pg_temp.sec_check(null, null, $q$select pg_temp.pay_order('cod')$q$, 'error', 'does not deliver to',
+    p_setup => $q$select pg_temp.two_companies();
+      select private.save_list(pg_temp.pl(pg_temp.co_named('A Express')), '{"mode": "governorate", "fees": {"North": 6}}')$q$)),
+('anon', 'coverage: the coverage helper is private',
+  pg_temp.sec_check('anon', null, $q$select private.list_reach(null, o) from public.orders o limit 1$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS

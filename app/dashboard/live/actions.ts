@@ -1,6 +1,6 @@
 "use server";
 
-import { t } from "@/lib/i18n";
+import { fill, t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
 import { getKitchenOrders, type KitchenOrder } from "@/lib/restaurant/kitchen";
@@ -22,6 +22,17 @@ const BULK: BulkAction[] = ["confirm", "ready", "handed", "out", "delivered"];
 
 export type BoardResult = { ok: true; board: LiveBoard } | { ok: false; error: string };
 export type KitchenResult = { ok: true; orders: KitchenOrder[] } | { ok: false; error: string };
+
+/** "City Express doesn't deliver to: GLOD-0031 Akkar, …" (orders_handover's company_no_coverage details). */
+function noCoverage(details: string | null | undefined): string {
+  try {
+    const d = JSON.parse(details ?? "") as { company?: string; orders?: { number?: string; place?: string }[] };
+    const list = (d.orders ?? []).map((o) => `${o.number ?? ""} ${o.place ?? ""}`.trim()).join(", ");
+    return fill(L.delivery.noCoverage, { company: d.company ?? "", list });
+  } catch {
+    return L.errors.generic;
+  }
+}
 
 function friendly(error: { message: string }): string {
   console.error("[live]", error.message);
@@ -209,7 +220,7 @@ export async function handoverAction(
   const { data, error } = await (await createClient()).rpc("orders_handover", {
     p_shop_id: ctx.current.id, p_ids: ids, p_kind: kind, p_partner: partnerId, p_tracking: track,
   });
-  if (error) return { ok: false, error: friendly(error) };
+  if (error) return { ok: false, error: error.message === "company_no_coverage" ? noCoverage(error.details) : friendly(error) };
   const h = data as { handover_id?: string; number?: number } | null;
   const b = await board();
   if (!b.ok || !h?.handover_id) return b.ok ? { ok: false, error: L.errors.generic } : b;

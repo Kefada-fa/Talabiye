@@ -6,6 +6,7 @@ import { formatPrice } from "@/lib/format";
 import { fill, plural, t } from "@/lib/i18n";
 import type { LiveCard } from "@/lib/orders/live";
 import type { Partner } from "@/lib/orders/delivery";
+import { blockedOrders, type ReachList } from "@/lib/delivery/price-lists";
 import { NO_COMPANY } from "@/lib/orders/balances";
 import type { HandoverResult } from "@/app/dashboard/live/actions";
 import { countsAsRefusal, restockDefault, RETURN_REASONS, returnOutcome, type ReturnReason } from "@/lib/orders/returns";
@@ -46,13 +47,15 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
  * with a driver. After saving: print the sheet, download the CSV, tell customers.
  */
 export function HandoverDialog({
-  orders, kind, partners, onSubmit, onTell, onClose,
+  orders, kind, partners, reach = {}, onSubmit, onTell, onClose,
 }: {
   orders: LiveCard[];
   kind: HandKind;
   /** The shop's ACTIVE companies or drivers. */
   partners: Partner[];
-  onSubmit: (partnerId: string | null, tracking: Record<string, string>) => Promise<HandoverResult>;
+  /** Where each company delivers: a company never takes an order it doesn't deliver to. */
+  reach?: Record<string, ReachList>;
+  onSubmit: (partnerId: string | null, tracking: Record<string, string>, ids: string[]) => Promise<HandoverResult>;
   onTell: (ids: string[]) => void;
   onClose: () => void;
 }) {
@@ -61,8 +64,17 @@ export function HandoverDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: string; number: number } | null>(null);
-  const ids = useMemo(() => orders.map((o) => o.id), [orders]);
   const groupName = useId();
+  // Per company: the chosen orders it doesn't deliver to (never for drivers).
+  const blocked = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof blockedOrders>>();
+    if (kind === "company") for (const p of partners) m.set(p.id, blockedOrders(reach[p.id] ?? null, orders));
+    return m;
+  }, [kind, partners, reach, orders]);
+  const blockedNow = partner ? blocked.get(partner) ?? [] : [];
+  const going = orders.filter((o) => !blockedNow.some((b) => b.id === o.id));
+  const ids = going.map((o) => o.id);
+  const places = (list: { where: string }[]) => [...new Set(list.map((b) => b.where).filter(Boolean))].join(", ");
 
   if (done) {
     return (
@@ -79,10 +91,11 @@ export function HandoverDialog({
   }
 
   const submit = async () => {
+    if (ids.length === 0) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await onSubmit(partner, tracking);
+      const r = await onSubmit(partner, Object.fromEntries(Object.entries(tracking).filter(([id]) => ids.includes(id))), ids);
       if (r.ok) setDone(r.handover);
       else setError(r.error);
     } catch {
@@ -103,19 +116,36 @@ export function HandoverDialog({
       ) : (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-sm font-semibold">{D.who[kind]}</legend>
-          {partners.map((p) => (
-            <label key={p.id} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 ${partner === p.id ? "border-bo-ink bg-bo-page" : "border-bo-border"}`}>
-              <input type="radio" name={groupName} checked={partner === p.id} onChange={() => setPartner(p.id)} className="h-5 w-5 accent-bo-accent" />
-              <span className="font-semibold">{p.name}</span>
-              {p.phone && <span className="ms-auto text-xs text-bo-muted" dir="ltr">{p.phone}</span>}
-            </label>
-          ))}
+          {partners.map((p) => {
+            const no = blocked.get(p.id) ?? [];
+            const none = no.length > 0 && no.length === orders.length; // it delivers to none of them
+            return (
+              <label key={p.id} className={`flex min-h-11 flex-wrap items-center gap-x-3 rounded-xl border px-3 py-1.5 ${none ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${partner === p.id ? "border-bo-ink bg-bo-page" : "border-bo-border"}`}>
+                <input type="radio" name={groupName} disabled={none} checked={partner === p.id} onChange={() => setPartner(p.id)} className="h-5 w-5 accent-bo-accent" />
+                <span className="font-semibold">{p.name}</span>
+                {p.phone && <span className="ms-auto text-xs text-bo-muted" dir="ltr">{p.phone}</span>}
+                {no.length > 0 && (
+                  <span className="basis-full ps-8 text-xs font-semibold text-status-refused-fg">
+                    {fill(D.noReach, { places: places(no) })}
+                  </span>
+                )}
+              </label>
+            );
+          })}
         </fieldset>
+      )}
+      {blockedNow.length > 0 && going.length > 0 && (
+        <div role="alert" className="flex flex-col gap-1 rounded-xl bg-bo-attention-bg p-3 text-sm">
+          <p className="font-semibold">
+            {plural(blockedNow.length, D.blocked, { company: partners.find((p) => p.id === partner)?.name ?? "", list: blockedNow.map((b) => `${b.number} ${b.where}`.trim()).join(", ") })}
+          </p>
+          <p>{D.blockedHint}</p>
+        </div>
       )}
       {kind === "company" && (
         <div className="flex flex-col gap-2">
           <p className="text-sm font-semibold">{D.tracking}</p>
-          {orders.map((o) => (
+          {going.map((o) => (
             <label key={o.id} className="grid grid-cols-[5.5rem_1fr] items-center gap-2 text-sm">
               <span className="font-semibold">{o.number}</span>
               <input
@@ -132,8 +162,8 @@ export function HandoverDialog({
       )}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{error}</p>}
       <div className="flex gap-2">
-        <button type="button" disabled={busy || (partners.length > 0 && !partner)} onClick={() => void submit()} className={`${btnMain} flex-1`}>
-          {D.confirm[kind]}
+        <button type="button" disabled={busy || (partners.length > 0 && !partner) || ids.length === 0} onClick={() => void submit()} className={`${btnMain} flex-1`}>
+          {blockedNow.length > 0 ? plural(going.length, D.handRest) : D.confirm[kind]}
         </button>
         <button type="button" onClick={onClose} className={btn}>{D.cancel}</button>
       </div>

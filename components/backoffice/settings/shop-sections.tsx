@@ -236,9 +236,13 @@ export function ListFields({
                                 className={`${inputClass} rounded-s-none`}
                               />
                             </div>
-                            {fee.trim() === "" && (
+                            {fee.trim() === "" ? (
                               <span className="rounded-full bg-status-cancelled-bg px-2.5 py-1 text-xs font-semibold text-status-cancelled-fg">
                                 {d.notAvailable}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-status-paid-bg px-2.5 py-1 text-xs font-semibold text-status-paid-fg">
+                                {d.deliversHere}
                               </span>
                             )}
                           </div>

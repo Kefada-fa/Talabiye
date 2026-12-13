@@ -17,6 +17,7 @@ import {
   handoverAction, returnOrderAction, setCompanyFeeAction, setTrackingAction,
 } from "@/app/dashboard/live/actions";
 import type { Partner } from "@/lib/orders/delivery";
+import type { ReachList } from "@/lib/delivery/price-lists";
 import { BalanceBanner, DeliveryBox, HandoverDialog, ReturnChips, ReturnForm, type HandKind } from "./delivery-bits";
 import { canReturn } from "@/lib/orders/returns";
 import { messageLink, messagesFor, type MsgOrder, type MsgSetup } from "@/lib/orders/messages";
@@ -40,6 +41,8 @@ export type BoardSetup = {
   deposit: { type: "fixed" | "delivery_fee"; amount: number | null };
   /** The shop's ACTIVE delivery companies and drivers (Step 11 B1). */
   partners: { companies: Partner[]; drivers: Partner[] };
+  /** Where each company delivers (its price list): a company never takes an order it doesn't deliver to. */
+  reach: Record<string, ReachList>;
 };
 
 /** Handing over opens the dialog (who takes it + tracking) instead of moving at once. */
@@ -284,8 +287,9 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
           orders={board.orders.filter((o) => hand.ids.includes(o.id))}
           kind={hand.kind}
           partners={(hand.kind === "company" ? setup.partners.companies : setup.partners.drivers).filter((p) => p.active)}
-          onSubmit={async (partner, tracking) => {
-            const r = await handoverAction(hand.ids, hand.kind, partner, tracking);
+          reach={setup.reach}
+          onSubmit={async (partner, tracking, ids) => {
+            const r = await handoverAction(ids, hand.kind, partner, tracking);
             if (r.ok) {
               take({ ok: true, board: r.board });
               setPicked(null);

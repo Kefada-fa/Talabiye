@@ -118,3 +118,32 @@ export function listFee(
   }
   return fee === null ? { fee: paid, matched: false } : { fee, matched: true };
 }
+
+/** Where a list delivers, as the Live hand-over needs it (members only, never public). */
+export type ReachList = { mode: ListMode; govs: string[]; areas: { id: string; names: string[] }[] };
+export type OrderPlace = { governorate: string | null; areaId: string | null; areaName: string | null };
+
+/**
+ * Does a company deliver to this order? (= private.list_reach, same cases): fixed fee = everywhere;
+ * per governorate = it has a fee there; own areas = a SHOWN area matches (id, or name in any language).
+ * "unknown" = no list, or the order's place can't be read (old orders) — those still go, "check fee".
+ */
+export function listReach(list: ReachList | null, o: OrderPlace): "yes" | "no" | "unknown" {
+  if (!list) return "unknown";
+  if (list.mode === "fixed") return "yes";
+  if (list.mode === "governorate") {
+    const g = o.governorate?.trim();
+    if (!g) return "unknown";
+    return list.govs.includes(o.governorate as string) ? "yes" : "no";
+  }
+  const name = o.areaName?.trim() ? norm(o.areaName) : "";
+  if (!o.areaId && !name) return "unknown";
+  return list.areas.some((a) => a.id === o.areaId || (name !== "" && a.names.map(norm).includes(name))) ? "yes" : "no";
+}
+
+/** The orders a company can't take (in order), with where they go — for "2 orders can't go with …". */
+export function blockedOrders<O extends { id: string; number: string; place: OrderPlace }>(list: ReachList | null, orders: O[]) {
+  return orders
+    .filter((o) => listReach(list, o.place) === "no")
+    .map((o) => ({ id: o.id, number: o.number, where: o.place.areaName ?? o.place.governorate ?? "" }));
+}

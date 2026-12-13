@@ -8,7 +8,7 @@ import { getShopBySlug } from "@/lib/storefront/data";
 import { shopUrl } from "@/lib/storefront/shop-url";
 import { getTablePicker, getTableQrs, getTablesBoard } from "@/lib/backoffice/tables";
 import { getLiveBoard, getLiveNeeds, getLiveSetup } from "@/lib/orders/live";
-import { getDeliveryPartners } from "@/lib/orders/delivery";
+import { getCompanyReach, getDeliveryPartners } from "@/lib/orders/delivery";
 import { balancesAvailable } from "@/lib/orders/balances-data";
 import Link from "next/link";
 import { Card, PageTitle } from "@/components/backoffice/ui";
@@ -59,12 +59,13 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
   if (!ctx.current) return null;
   const shopId = ctx.current.id;
   const wanted = (await searchParams).tab;
-  const [{ settings }, setup, board, needs, partners] = await Promise.all([
+  const [{ settings }, setup, board, needs, partners, reach] = await Promise.all([
     getRestaurantSettings(shopId),
     getLiveSetup(shopId),
     getLiveBoard(shopId),
     getLiveNeeds(shopId),
     getDeliveryPartners(shopId),
+    getCompanyReach(shopId),
   ]);
   if (!board) return <Card><p className="text-bo-muted">{L.errors.generic}</p></Card>;
 
@@ -104,6 +105,7 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
           msg: { shopName: setup.shopName, shopBase: shopUrl(ctx.current!.slug), templates: setup.templates, whish: setup.whish, deposit: { instructions: setup.deposit.instructions } },
           deposit: { type: setup.deposit.type, amount: setup.deposit.amount },
           partners,
+          reach,
         },
       }}
       kitchen={kitchenOn ? { orders: kitchenOrders ?? [], soundOn: settings.kitchenSoundOn } : undefined}
