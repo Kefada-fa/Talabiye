@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCart } from "@/lib/cart/cart";
+import { keyOf, useCart } from "@/lib/cart/cart";
 import { flyToCart } from "@/lib/cart/ui";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
@@ -49,7 +49,7 @@ export function DishSheet({
   showDescription: boolean;
   onClose: () => void;
   /** Checkout "Add free <item>" (a free item reward): one piece, picks only, then the reward is chosen. */
-  reward?: { variantId: string | null; onAdded: () => void } | null;
+  reward?: { variantId: string | null; onAdded: (lineKey: string) => void } | null;
 }) {
   const { add } = useCart(slug);
   const dish = useMemo(() => dishData(product, all, menu, reader, now, maxPieces)!, [product, all, menu, reader, now, maxPieces]);
@@ -112,8 +112,7 @@ export function DishSheet({
 
   function addToOrder() {
     if (!canAdd) return;
-    const ok = add(
-      {
+    const item = {
         productId: product.id,
         variantId: variant?.id ?? null,
         name: product.name,
@@ -123,11 +122,10 @@ export function DishSheet({
         maxQuantity: max,
         imageUrl: product.photos[0] ?? null,
         ...(hasChoices(picks) ? { choices: picks, choiceLines: choiceLines(dish.groups, dish.steps, product.leaveOut, picks, dish.dealItems, reader) } : {}),
-      },
-      n,
-    );
+    };
+    const ok = add(item, n);
     if (ok) {
-      if (reward) reward.onAdded();
+      if (reward) reward.onAdded(keyOf(item));
       else flyToCart(photo.current, product.photos[0] ?? null);
       onClose();
     }

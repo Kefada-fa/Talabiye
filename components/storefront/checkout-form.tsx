@@ -81,7 +81,7 @@ export function CheckoutForm({
   rewardDishes?: { products: StoreProduct[]; menu: StoreMenu } | null;
 }) {
   const slug = shop.slug;
-  const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges } = useCart(slug);
+  const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges, setQuantity, remove } = useCart(slug);
   const [state, formAction, pending] = useActionState(placeOrderAction, initialState);
 
   // Controlled fields, so nothing is lost if the server returns an error.
@@ -163,6 +163,20 @@ export function CheckoutForm({
   // One reward per order (null = keep my rewards for later).
   const [rewardKey, setRewardKey] = useState<string | null>(null);
   const [addingFree, setAddingFree] = useState<RewardOption | null>(null);
+  // The piece "Add free <item>" put in the cart: it leaves again when the customer keeps the reward for
+  // later (or picks another one), so it is never charged by mistake.
+  const [freeAdded, setFreeAdded] = useState<{ reward: string; line: string } | null>(null);
+  const chooseReward = (key: string | null) => {
+    if (freeAdded && key !== freeAdded.reward) {
+      const line = items.find((i) => keyOf(i) === freeAdded.line);
+      if (line) {
+        if (line.quantity > 1) setQuantity(freeAdded.line, line.quantity - 1);
+        else remove(freeAdded.line);
+      }
+      setFreeAdded(null);
+    }
+    setRewardKey(key);
+  };
   const [now] = useState(() => Date.now());
 
   // Restaurant timing replaces the "delivery day" choice.
@@ -611,7 +625,7 @@ export function CheckoutForm({
 
       {/* ---- Your rewards (loyalty) ---- */}
       {loyalty && (
-        <CheckoutRewards data={loyalty} method={method} base={subtotal} lines={rewardLines} value={rewardKey} onChange={setRewardKey} shopBase={shop.base}
+        <CheckoutRewards data={loyalty} method={method} base={subtotal} lines={rewardLines} value={rewardKey} onChange={chooseReward} shopBase={shop.base}
           onAddItem={setAddingFree} addable={rewardDishes?.products.map((p) => p.id) ?? []} />
       )}
 
@@ -735,7 +749,7 @@ export function CheckoutForm({
         <DishSheet slug={slug} base={shop.base} product={product} all={rewardDishes.products} menu={rewardDishes.menu}
           reader={{ lang: language, def: shop.defaultLanguage }} maxPieces={shop.maxPieces} now={now} showDescription={false}
           onClose={() => setAddingFree(null)}
-          reward={{ variantId: addingFree.variantId, onAdded: () => setRewardKey(key) }} />
+          reward={{ variantId: addingFree.variantId, onAdded: (line) => { chooseReward(key); setFreeAdded({ reward: key, line }); } }} />
       );
     })()}
     </>
