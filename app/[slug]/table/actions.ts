@@ -10,7 +10,7 @@ import { ORDER_ERROR_STATE, orderErrorText } from "@/lib/checkout/order-errors";
 import { clearTableCookie, getTableMode, saveTableCookie } from "@/lib/restaurant/table-session";
 import type { TableBillView } from "@/lib/restaurant/table-bill";
 import { readBillView } from "@/lib/restaurant/table-bill";
-import { myDevice } from "@/lib/storefront/my-orders";
+import { accountToken } from "@/lib/account/session";
 import type { RewardPick } from "@/lib/loyalty/reward";
 
 /**
@@ -118,9 +118,9 @@ export async function sendRoundAction(_prev: RoundState, formData: FormData): Pr
       })),
     };
   }
-  // A phone opened from the My orders link joins the bill (it earns when the bill closes).
-  const my = await myDevice();
-  if (my) await admin.rpc("table_link_customer", { p_bill: reply.table.bill_id, p_device: my });
+  // A customer signed in to My account on this phone joins the bill (it earns when the bill closes).
+  const acct = await accountToken();
+  if (acct) await admin.rpc("table_link_account", { p_bill: reply.table.bill_id, p_token: acct });
   // This phone now belongs to that bill (its session ends when the bill closes).
   await saveTableCookie(shop.base, { ...tok, bill: reply.table.bill_id, table: reply.table.table, at: Date.now() });
   return { error: null, done: { orderId: reply.order_id, round: reply.table.round_no, held: reply.table.held, table: reply.table.table } };
@@ -197,15 +197,15 @@ export async function tableRewardAction(slug: string, pick: RewardPick | null): 
   if (!shop) return { ok: false, error: t.table.errors.generic };
   const mode = await getTableMode(shop);
   if (mode?.state !== "on" || !mode.token.bill) return { ok: false, error: t.checkout.orderErrors.table_session_ended };
-  const device = await myDevice();
-  if (!device) return { ok: false, error: t.checkout.orderErrors.reward_not_linked };
+  const token = await accountToken();
+  if (!token) return { ok: false, error: t.checkout.orderErrors.reward_signin };
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const clean = pick && "wallet" in pick && UUID.test(pick.wallet) ? { wallet: pick.wallet }
     : pick && "points" in pick && UUID.test(pick.points) ? { points: pick.points } : null;
   if (pick && !clean) return { ok: false, error: t.table.errors.generic };
   const admin = createAdminClient();
   if (!admin) return { ok: false, error: t.table.errors.generic };
-  const { error } = await admin.rpc("table_bill_reward", { p_bill: mode.token.bill, p_device: device, p_pick: clean });
+  const { error } = await admin.rpc("table_bill_reward", { p_bill: mode.token.bill, p_token: token, p_pick: clean });
   if (error) return { ok: false, error: friendly(error) };
   return { ok: true };
 }

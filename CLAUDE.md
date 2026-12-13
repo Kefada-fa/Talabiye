@@ -687,7 +687,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   extra fees).
 - The `bo_shop` cookie is only a preference: the server loads the user's
   memberships on every request and the cookie can only pick one of them.
-- Reserved shop addresses: every top-level route (dashboard, login, logout,
+- Reserved shop addresses (also "account"): every top-level route (dashboard, login, logout,
   forgot-password, reset-password, auth, api, health, admin, settings,
   signup, www, app, help, terms, privacy, cart, checkout…). Any new
   top-level route → add it to the reserved list in a migration + the test. The unconfirmed badge refreshes on every page change and
@@ -888,10 +888,8 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     `order_track(token, ip)` (= `private.track_view`: a FIXED list of fields — courier company/own,
     driver first name + phone only while out for delivery, Whish box data, to_pay, lines, address,
     review token when paid; never the company name, tracking number, costs, full phone or hashes;
-    table rounds → null), `my_open(token, device, ip)` (remembers sha256(device) for the order's
-    customer 90 days in `customer_devices`), `my_orders(shop, device, ip)` (first name, last 3 phone
-    digits, ≤ 50 orders, saved addresses), `my_save_address`, `my_delete_address`, `my_forget`,
-    `public_hit(review|review_send, ip)` for the review page + send.
+    table rounds → null), `public_hit(review|review_send, ip)` for the review page + send. (The
+    phone-based `my_*` functions were replaced by My account, email + code.)
   - Rate limits `private.hit` (sha256 IP, 1 day): track 60/10 min, my 60/10 min, my_open 20/h,
     review 30/10 min, review_send 10/h → error `rate_limited`.
   - `customer_addresses` (server only): a trigger keeps each delivery order's address (same
@@ -908,17 +906,34 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   Rate your order (review token) + Order again (`ReorderButton`: base items, the cart refreshes prices).
   WhatsApp confirm / Whish / on-its-way messages end with "Follow your order: <link>" (EN/AR) unless
   the shop's text places `{track_link}` itself (`MsgSetup.shopBase` + `MsgOrder.trackToken`).
-- **My orders (Step 11 C3, migrations 20261220100000 + 20261221100000):** private link `<shop>/my/<the customer's OWN My orders token>` (`customer_my_links`, one per customer, made by a trigger; members READ it for `{my_link}`, nobody writes it). A TRACKING link NEVER opens My orders (forwarded links stay one order); the tracking page's "All my orders" is plain `/my`
-  (route handler `app/[slug]/my/[token]/route.ts`): `my_open` remembers this phone → httpOnly `sf_my`
-  cookie (random device id, this shop's path, 90 days; `lib/storefront/my-orders.ts`) → redirect to
-  `<shop>/my` (the token never stays in the address bar). ALWAYS link to `/my/<token>` with a plain
-  `<a>`, never a prefetched `<Link>` (opening it has an effect). Page `app/[slug]/my`: without a
-  remembered phone "Your orders, no password" + "Ask for my orders link" (wa.me to the shop); inside:
-  Hi <first name>, phone ending •••123, the order in progress (Track), past orders (date, Delivery /
-  Pickup / Table N, total, items, status, Track, Rate it = `review_token` from my_orders v2 when paid
-  and not rated, Reorder → "In cart ✓"), saved addresses (edit / remove: `app/[slug]/my/actions.ts`,
-  the customer only from the cookie's device), "Forget this phone". The confirm message also ends with
-  "All your orders: <link>" unless the text places `{my_link}`. Customer pages never use window.confirm / alert (blocked in Instagram / Facebook in-app browsers): ask in the page (`ConfirmButton`). Whish box past its time: "as soon as possible" (`whishOverdue`).
+- **My account = email + code sign-in (migrations 20270101100000 + 20270101110000; replaced the Step 11 C3
+  phone "My orders" link):** checkout keeps the phone REQUIRED + an optional "Email (to collect rewards and see
+  your orders)" (`orders.customer_email`, `private.email_ok` = `cleanEmail` in `lib/account/email.ts`). Orders
+  and loyalty belong to the EMAIL, per shop: `customer_accounts(shop, email)` → `orders.account_id`, loyalty
+  accounts / ledger / wallet / table bills by `account_id` (old phone rows stay in the DB, never shown or moved:
+  a typed phone proves nothing). Page `<shop>/account` (`app/[slug]/account`): signed out = email → 6-digit code
+  (`account_code_send`: 10 min, 5 tries, salted hash in `private.account_codes`; ALWAYS "If this email has orders,
+  a code is on its way" — never says whether an account exists; limits `private.hit_key`: send 30/h per IP,
+  3/15 min + 10/day per email; check 60/h per IP) → `account_code_check` → session (`private.account_sessions`,
+  sha256 only) in the httpOnly `sf_acct` cookie on the shop path, 90 days (`lib/account/session.ts`); Sign out
+  ends it. Signed in: rewards (`account_view` → `readLoyalty`), the order in progress, past orders, saved
+  addresses (`customer_addresses.account_id`, kept from orders with an email; edit / remove =
+  `account_save_address` / `account_delete_address`). All account functions are SERVER-ONLY (admin client +
+  the cookie's token + `clientIp()`). Kept apart from owners' Supabase auth. Code email = `buildCodeEmail`
+  (`lib/account/code-email.ts`) through `sendEmail`; without RESEND_API_KEY in development every email lands in
+  the **dev inbox** `/dev/inbox` (`.dev-mail/`, git-ignored, 404 outside development; "dev" is a PLATFORM path
+  in proxy.ts). Header "Rewards" button (loyalty on) + footer "My account". Old `/my` and `/my/<token>` links
+  redirect to `/account` (`customer_my_links` is left unused; the user drops it before Step 19).
+  - Checkout signed in: "Signed in as … · Not you? Sign out" (the email is sent with the order) + "Your saved
+    addresses" (tap = fill the form). Order-placed page with an email: "See your rewards and orders: My account"
+    (never signs anyone in). Rewards (checkout + table bill) ONLY when signed in on THIS device AND the order's
+    email = the signed-in email (P0010 `reward_signin` / `reward_email`). Table: a signed-in phone joins the bill
+    (`table_link_account`); staff add an email (`table_bill_add_email`) and pick who earns (`table_bill_set_account`).
+  - WhatsApp confirm ends "See your orders and rewards: <shop>/account" when the order has an email (placeholders
+    `{my_link}` / `{account_link}`). Live panel shows the email; OWNERS can correct it (`order_set_email`,
+    `order_email_info` = why it's locked: earned / reward / table) until the order has earned; history "Email
+    corrected by <name>". The tracking page shows "All my orders" only on a signed-in device.
+  - Customer pages never use window.confirm / alert (blocked in Instagram / Facebook in-app browsers): ask in the page (`ConfirmButton`). Whish box past its time: "as soon as possible" (`whishOverdue`).
 - **Verified reviews (Step 11 D, migration 20261222100000):** ONE review per order, only once it is
   delivered or picked up (`private.can_review`: never cancelled / refused / returned / table rounds;
   shop active + reviews_on). `order_reviews` (1–5 stars, text ≤ 1000, ≤ 3 photos, `name_shown` "Rami K."
@@ -1039,20 +1054,20 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     unit first, the rest spread by line value in cents, remainder on the biggest line = `allocateDiscount` in
     `lib/loyalty/reward.ts`, unit-tested). Free item = the item must be in the cart (`private.free_unit`: unit price
     without add-ons), stock goes down as usual, printed "FREE (reward)".
-  - ONLY a phone opened from its My orders link (`sf_my` device → `private.device_customer`) can use rewards; the
-    order's phone must be that customer (`reward_phone`). Checkout sends `p_extras.reward` ({wallet|points: id}) +
-    `my_device` (from the cookie); `place_order_pay` strips them, calls place_order, then `private.apply_order_reward`.
+  - ONLY a customer signed in to My account on this device can use rewards, and the order's email must be the
+    signed-in one (`reward_signin` / `reward_email`; see My account). Checkout sends `p_extras.reward` ({wallet|points:
+    id}) + `account_token` (from the `sf_acct` cookie) + `email`; `place_order_pay` (v3) strips them, calls place_order, then `private.apply_order_reward`.
     Errors P0010 reward_type / reward_gone / reward_points / reward_min / reward_item / reward_not_linked / reward_phone /
     reward_bill_taken. Wallet reward = `held` on the order → `used` once the order is done → back to ready (or expired)
     when it's cancelled / refused / returned (`private.release_reward`); points = spent at checkout (ledger spend),
     refunded the same way.
   - Customer: checkout "Your rewards" (`components/storefront/checkout-rewards.tsx`, only use_types; blocked ones
-    greyed with a reason; "Add <item>" when the free item isn't in the cart), My orders → Rewards (`my-rewards.tsx`,
-    `loyalty_my` server-only via `getMyLoyalty` in `lib/loyalty/my.ts`: card / points, ready, points rewards,
+    greyed with a reason; "Add <item>" when the free item isn't in the cart), My account → Rewards (`my-rewards.tsx`,
+    `account_view` loyalty via `readLoyalty` in `lib/loyalty/my.ts`: card / points, ready, points rewards,
     "Stamp/Points coming soon" for delivered-but-unpaid, history), receipt + WhatsApp reward line.
-  - **Table bills:** a bill earns ONLY with a customer: phones that sent a round with their My orders cookie join it
-    (`table_link_customer`, server-only), staff can add a phone (`table_bill_add_phone`, history "added by <name>")
-    and pick who earns (`table_bill_set_customer`; default the first). `table_bill_customers` (no grants). Earn on
+  - **Table bills:** a bill earns ONLY with a customer: customers signed in to My account who sent a round join it
+    (`table_link_account`, server-only), staff can add an email (`table_bill_add_email`, history "added by <name>")
+    and pick who earns (`table_bill_set_account`; default the first). `table_bill_accounts` (no grants). Earn on
     close (`private.loyalty_settle_bill`, ledger `bill_id`), take back on reopen. Reward on a bill:
     `table_bill_reward` (server-only, table page "Use a reward on this bill") → spread over the live rounds by
     `private.bill_reward_sync` (trigger on rounds), used at close, released when the bill is cancelled or staff press

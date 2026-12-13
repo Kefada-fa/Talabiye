@@ -26,6 +26,9 @@ import { shopHref } from "@/lib/storefront/shop-url";
 import { Honeypot } from "./honeypot";
 import { CheckoutRewards, type CheckoutLoyalty } from "./checkout-rewards";
 import { allocateDiscount, freeUnitIn, rewardAmount, rewardBlock, rewardTitle } from "@/lib/loyalty/reward";
+import type { MyAddress } from "@/lib/storefront/my-orders";
+import { addressLines } from "@/lib/orders/address";
+import { SignOutButton } from "./my-bits";
 
 const initialState: CheckoutState = { error: null };
 
@@ -56,6 +59,7 @@ export function CheckoutForm({
   shopAreas = [],
   exemptIds = [],
   loyalty = null,
+  account = null,
 }: {
   shop: StoreShop;
   areas: DeliveryArea[];
@@ -66,6 +70,8 @@ export function CheckoutForm({
   exemptIds?: string[]; // TVA-exempt items (for the TVA line; place_order decides)
   /** Loyalty (Step 10b++): this phone's rewards (My orders link) or the "open your link" box. */
   loyalty?: CheckoutLoyalty | null;
+  /** Signed in to My account on this device: its email (sent with the order) + saved addresses. */
+  account?: { email: string; addresses: MyAddress[] } | null;
 }) {
   const slug = shop.slug;
   const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges } = useCart(slug);
@@ -74,6 +80,7 @@ export function CheckoutForm({
   // Controlled fields, so nothing is lost if the server returns an error.
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   // Restaurant: starts from the Delivery / Pickup / Dine-in switch on the menu (this browser).
   const [method, setMethodState] = useState<OrderType>(() =>
     restaurant ? readOrderType(slug, restaurant.types) ?? "delivery" : shop.deliveryOn ? "delivery" : "pickup",
@@ -104,6 +111,26 @@ export function CheckoutForm({
     saveArea(slug, shopAreas.find((a) => a.id === id) ?? { id });
   };
   const [building, setBuilding] = useState("");
+  // My account: a saved address fills the form (the customer can still change anything).
+  const fillAddress = (a: MyAddress) => {
+    if (ownAreas) {
+      const hit = shopAreas.find((x) => x.id === a.area_id);
+      if (hit) setAreaId(hit.id);
+    } else {
+      if (a.governorate && areas.some((x) => x.governorate === a.governorate && x.fee !== null)) {
+        setGovernorate(a.governorate);
+        setDistrict(a.district ?? "");
+      }
+      setCity(a.city ?? "");
+      setNeighbourhood(a.neighbourhood ?? "");
+      setLandmark(a.landmark ?? "");
+    }
+    setStreet(a.street ?? "");
+    setBuilding(a.building ?? "");
+    setFloor(a.floor ?? "");
+    setApartment(a.apartment ?? "");
+    setDetails(a.details ?? "");
+  };
   const [floor, setFloor] = useState("");
   const [apartment, setApartment] = useState("");
   const [pin, setPin] = useState<Pin | null>(null);
@@ -258,6 +285,18 @@ export function CheckoutForm({
             }}
             className={inputClass} aria-invalid={!!fieldErrors.phone} />
         </Field>
+        {account ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sf-border bg-sf-surface px-4 py-3 text-sm">
+            <span dir="ltr" className="min-w-0 font-semibold">{fill(t.account.signedInAs, { email: account.email })}</span>
+            <SignOutButton slug={slug} label={t.account.notYou} className="min-h-11 text-sm font-medium text-sf-accent-text underline underline-offset-4" />
+            <input type="hidden" name="email" value={account.email} />
+          </div>
+        ) : (
+          <Field id="email" label={t.checkout.email} hint={t.checkout.emailHint}>
+            <input id="email" name="email" type="email" inputMode="email" autoComplete="email" maxLength={254} dir="ltr"
+              value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+          </Field>
+        )}
       </section>
 
       {/* ---- Pickup, delivery or dine-in ---- */}
@@ -341,6 +380,22 @@ export function CheckoutForm({
               <input type="hidden" name="slot_time" value={slotTime} />
             </fieldset>
           )}
+        </section>
+      )}
+
+      {method === "delivery" && account && account.addresses.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">{t.checkout.savedAddresses}</h2>
+          <p className="text-sm text-sf-muted">{t.checkout.savedAddressesHint}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {account.addresses.map((a) => (
+              <button key={a.id} type="button" onClick={() => fillAddress(a)}
+                className="flex min-h-11 flex-col items-start rounded-xl border border-sf-border bg-sf-surface px-4 py-3 text-start text-sm">
+                <span className="font-semibold">{a.label ?? addressLines(a, t.backoffice.restaurant.kitchen.floor)[0]}</span>
+                <span className="text-sf-muted">{addressLines(a, t.backoffice.restaurant.kitchen.floor).slice(a.label ? 0 : 1).join(" · ")}</span>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 

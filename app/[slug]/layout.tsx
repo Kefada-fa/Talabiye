@@ -10,6 +10,7 @@ import { FloatingWhatsApp } from "@/components/storefront/floating-whatsapp";
 import { ShopFooter } from "@/components/storefront/shop-footer";
 import { CartDrawer } from "@/components/storefront/cart-drawer";
 import { getDeliveryAreas, getShopAreas, getProducts, getShopBySlug } from "@/lib/storefront/data";
+import { loyaltyOn } from "@/lib/loyalty/my";
 import { getStoreMenu } from "@/lib/restaurant/store-data";
 import { suggestionItems } from "@/lib/restaurant/dish-view";
 
@@ -93,7 +94,7 @@ async function ShopFrame({ params, children }: { params: LayoutProps<"/[slug]">[
       <ShopColors view={view} />
       {theme === "glow" && <GlowBlobs />}
       {view.preview && <PreviewBanner base={shop.base} themeName={themeOf(view.preview.theme).name} />}
-      <ShopHeader shop={shop} theme={theme} reader={reader} />
+      <ShopHeader shop={shop} theme={theme} reader={reader} rewards={await loyaltyOn(shop.id)} />
       <Suspense fallback={null}>
         <div className="mx-auto w-full max-w-[1200px] px-4 empty:hidden [&:has(>*)]:pt-4">
           <TableNotice base={shop.base} ended={tableMode?.state === "ended"} />

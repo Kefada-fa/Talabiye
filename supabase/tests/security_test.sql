@@ -4416,7 +4416,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'table_bill_add_phone', 'table_bill_set_customer', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'table_bill_add_email', 'table_bill_set_account', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -4638,14 +4638,14 @@ returns void language sql as $f$
    where slug = 'kefada-demo';
 $f$;
 -- A Whish (or cash) order for Building Blocks Set, delivery or pickup, placed as the server does.
-create or replace function pg_temp.pay_order(p_payment text, p_method text default 'delivery')
+create or replace function pg_temp.pay_order(p_payment text, p_method text default 'delivery', p_extras jsonb default '{}')
 returns jsonb language sql as $f$
   select public.place_order_pay(p_payment, 'kefada-demo', 'Test', '70123456', p_method,
     case when p_method = 'delivery' then 'Beirut' end, case when p_method = 'delivery' then 'Beirut' end,
     case when p_method = 'delivery' then 'Achrafieh' end, null, case when p_method = 'delivery' then 'Street 1' end, null, null,
     jsonb_build_array(jsonb_build_object('product_id', (select id from public.products where name = 'Building Blocks Set' and shop_id = (select id from public.shops where slug = 'kefada-demo')),
                                          'variant_id', null, 'quantity', 1)),
-    true, case when p_method = 'dine_in' then '{"table": "5"}'::jsonb else '{}'::jsonb end)
+    true, p_extras || case when p_method = 'dine_in' then '{"table": "5"}'::jsonb else '{}'::jsonb end)
 $f$;
 create or replace function pg_temp.proof_path()
 returns text language sql as $f$ select shop_id || '/' || id || '/abc123.webp' from public.orders where id = pg_temp.last_order_id() $f$;
@@ -5331,13 +5331,35 @@ create or replace function pg_temp.my_tok()
 returns text language sql security definer as $f$
   select l.token from public.customer_my_links l join public.orders o on o.customer_id = l.customer_id where o.id = pg_temp.last_order_id()
 $f$;
+-- THIS device's sign-in token (64 hex).
+create or replace function pg_temp.atok()
+returns text language sql as $f$ select repeat('ef', 32) $f$;
+-- Signs THIS device in as p_email's account (made when missing), demo shop unless p_shop.
+create or replace function pg_temp.acct_in(p_email text default 'test@example.test', p_shop uuid default null)
+returns uuid language plpgsql security definer as $f$
+declare v uuid; v_shop uuid := coalesce(p_shop, (select id from public.shops where slug = 'kefada-demo'));
+begin
+  v := private.account_for(v_shop, p_email);
+  delete from private.account_sessions where token_hash = private.session_hash(pg_temp.atok());
+  insert into private.account_sessions (shop_id, account_id, token_hash) values (v_shop, v, private.session_hash(pg_temp.atok()));
+  return v;
+end $f$;
+-- A demo order with the test email, and this device signed in as that email.
 create or replace function pg_temp.my_in()
 returns void language sql as $f$
   select pg_temp.demo_order();
-  select public.my_open(pg_temp.my_tok(), pg_temp.dev(), '1.1.1.1');
+  select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+  select pg_temp.acct_in();
 $f$;
 create or replace function pg_temp.my()
-returns jsonb language sql security definer as $f$ select public.my_orders(pg_temp.demo_id(), pg_temp.dev(), '1.1.1.1') $f$;
+returns jsonb language sql security definer as $f$ select public.account_view((select id from public.shops where slug = 'kefada-demo'), pg_temp.atok()) $f$;
+-- Sends a code for p_email; returns the reply (the code is in it: the server emails it).
+create or replace function pg_temp.code_send(p_email text default 'test@example.test', p_ip text default '1.1.1.1')
+returns jsonb language sql security definer as $f$
+  select public.account_code_send((select id from public.shops where slug = 'kefada-demo'), p_email, p_ip) $f$;
+create or replace function pg_temp.code_check(p_code text, p_email text default 'test@example.test', p_ip text default '1.1.1.1')
+returns jsonb language sql security definer as $f$
+  select public.account_code_check((select id from public.shops where slug = 'kefada-demo'), p_email, p_code, p_ip) $f$;
 create or replace function pg_temp.fill_hits(p_kind text, p_ip text, p_n int)
 returns void language sql security definer as $f$
   insert into private.public_hits (kind, key_hash) select p_kind, private.upload_hash('ip:' || p_ip) from generate_series(1, p_n);
@@ -5377,66 +5399,141 @@ insert into sec_results (who, test, result) values
 ('server', 'track: another IP is not slowed down by it (control)',
   pg_temp.sec_check('service_role', null, $q$select 1 where public.order_track(pg_temp.tok(), '8.8.8.8') is not null$q$, 'rows',
     p_setup => $q$select pg_temp.demo_order(); select pg_temp.fill_hits('track', '9.9.9.9', 60)$q$)),
-('anon', 'my orders: the public can''t call the My orders functions',
-  pg_temp.sec_check('anon', null, $q$select public.my_orders(gen_random_uuid(), repeat('ab', 16), '1.1.1.1')$q$, 'denied')),
-('staff', 'my orders: members can''t open a customer''s My orders',
-  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select public.my_open(repeat('a', 48), repeat('ab', 16), '1.1.1.1')$q$, 'denied')),
-('server', 'my orders: the private link remembers the phone and shows the orders (control)',
+('anon', 'account: the public can''t call the account functions',
+  pg_temp.sec_check('anon', null, $q$select public.account_view(gen_random_uuid(), repeat('ef', 32))$q$, 'denied')),
+('anon', 'account: the public can''t ask for a code directly (server only)',
+  pg_temp.sec_check('anon', null, $q$select public.account_code_send(gen_random_uuid(), 'a@example.test', '1.1.1.1')$q$, 'denied')),
+('staff', 'account: members can''t send or check codes',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select public.account_code_check(gen_random_uuid(), 'a@example.test', '123456', '1.1.1.1')$q$, 'denied')),
+('server', 'account: signed in, the customer sees their email and orders (control)',
   pg_temp.sec_check('service_role', null,
-    $q$select 1 where jsonb_array_length(pg_temp.my() -> 'orders') > 0 and pg_temp.my() ->> 'phone_end' = '456'$q$, 'rows',
+    $q$select 1 where jsonb_array_length(pg_temp.my() -> 'orders') > 0 and pg_temp.my() ->> 'email' = 'test@example.test'
+         and pg_temp.my() ->> 'first_name' = 'Test'$q$, 'rows',
     p_setup => $q$select pg_temp.my_in()$q$)),
-('server', 'my orders: never the full phone number',
+('server', 'account: never the phone number',
   pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.my()::text ~ '70123456'$q$, 'empty',
     p_setup => $q$select pg_temp.my_in()$q$)),
-('server', 'my orders: only this customer''s orders',
+('server', 'account: only this email''s orders (another email''s order isn''t shown)',
   pg_temp.sec_check('service_role', null,
     $q$select 1 from jsonb_array_elements(pg_temp.my() -> 'orders') e
          join public.orders o on o.display_number = e ->> 'number' and o.shop_id = pg_temp.demo_id()
-        where o.customer_id <> (select customer_id from public.orders where id = current_setting('test.mine')::uuid)$q$, 'empty',
+        where o.account_id is distinct from (select account_id from public.orders where id = current_setting('test.mine')::uuid)$q$, 'empty',
     p_setup => $q$select pg_temp.my_in(); select set_config('test.mine', pg_temp.last_order_id()::text, true);
-      select pg_temp.demo_order(p_phone => '70999888')$q$)),
-('server', 'my orders: an unknown phone sees nothing',
-  pg_temp.sec_check('service_role', null, $q$select 1 where public.my_orders(pg_temp.demo_id(), repeat('cd', 16), '1.1.1.1') is not null$q$, 'empty',
+      select pg_temp.demo_order(); select private.set_order_email(pg_temp.last_order_id(), 'other@example.test');
+      select pg_temp.demo_order()$q$)),
+('server', 'account: a signed-out device sees nothing',
+  pg_temp.sec_check('service_role', null, $q$select 1 where public.account_view(pg_temp.demo_id(), repeat('cd', 32)) is not null$q$, 'empty',
     p_setup => $q$select pg_temp.my_in()$q$)),
-('server', 'my orders: a phone remembered for one shop sees nothing in another',
+('server', 'account: a sign-in for one shop sees nothing in another',
   pg_temp.sec_check('service_role', null,
-    $q$select 1 where public.my_orders((select id from public.shops where slug = 'other-test-shop'), pg_temp.dev(), '1.1.1.1') is not null$q$, 'empty',
-    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.my_in()$q$)),
-('server', 'my orders: after 90 days the phone is forgotten',
-  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.my() is not null$q$, 'empty',
-    p_setup => $q$select pg_temp.my_in(); update public.customer_devices set expires_at = now() - interval '1 minute'$q$)),
-('server', 'my orders: "Forget this phone" ends it',
-  pg_temp.sec_check('service_role', null, $q$select public.my_forget(pg_temp.demo_id(), pg_temp.dev()); select 1 where pg_temp.my() is not null$q$, 'empty',
+    $q$select 1 where public.account_view((select id from public.shops where slug = 'glow-demo'), pg_temp.atok()) is not null$q$, 'empty',
     p_setup => $q$select pg_temp.my_in()$q$)),
-('server', 'my orders: opening links too fast from one IP is refused',
-  pg_temp.sec_check('service_role', null, $q$select public.my_open(pg_temp.tok(), pg_temp.dev(), '7.7.7.7')$q$, 'error', 'rate_limited',
-    p_setup => $q$select pg_temp.demo_order(); select pg_temp.fill_hits('my_open', '7.7.7.7', 20)$q$)),
-('server', 'addresses: a delivery order saves its address for the customer (control)',
+('server', 'account: after 90 days the sign-in ends',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.my() is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in(); update private.account_sessions set expires_at = now() - interval '1 minute'$q$)),
+('server', 'account: "Sign out" ends it',
+  pg_temp.sec_check('service_role', null, $q$select public.account_sign_out(pg_temp.demo_id(), pg_temp.atok()); select 1 where pg_temp.my() is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'account: a tracking token is not a sign-in',
+  pg_temp.sec_check('service_role', null, $q$select 1 where public.account_view(pg_temp.demo_id(), pg_temp.tok()) is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'code: an email with orders gets a 6-digit code (control)',
+  pg_temp.sec_check('service_role', null, $q$select 1 where (pg_temp.code_send() ->> 'send')::boolean and pg_temp.code_send() ->> 'code' ~ '^[0-9]{6}$'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'code: an email without orders gets no code (the app says the same thing either way)',
+  pg_temp.sec_check('service_role', null, $q$select 1 where (pg_temp.code_send('nobody@example.test') ->> 'send')::boolean
+         or pg_temp.code_send('nobody@example.test') ? 'code'$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'code: stored hashed (never the code itself)',
+  pg_temp.sec_check(null, null, $q$select 1 from private.account_codes c
+       where c.code_hash = current_setting('test.code') or c.salt = current_setting('test.code') or c.code_hash !~ '^[0-9a-f]{64}$'$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in(); select set_config('test.code', pg_temp.code_send() ->> 'code', true)$q$)),
+('server', 'code: the right code signs this device in (a new session that works)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.account_view(pg_temp.demo_id(), current_setting('test.tok')) ->> 'email' = 'test@example.test'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in();
+      select set_config('test.tok', pg_temp.code_check(pg_temp.code_send() ->> 'code') ->> 'token', true)$q$)),
+('server', 'code: a wrong code is refused',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.code_check('000000') ->> 'error' = 'wrong'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in(); select pg_temp.code_send()$q$)),
+('server', 'code: after 5 wrong tries even the right code is refused',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.code_check(current_setting('test.code')) ->> 'error' = 'tries'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in(); select set_config('test.code', pg_temp.code_send() ->> 'code', true);
+      select pg_temp.code_check(case when current_setting('test.code') = '111111' then '222222' else '111111' end) from generate_series(1, 5)$q$)),
+('server', 'code: expires after 10 minutes',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.code_check(current_setting('test.code')) ->> 'error' = 'expired'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in(); select set_config('test.code', pg_temp.code_send() ->> 'code', true);
+      update private.account_codes set expires_at = now() - interval '1 second'$q$)),
+('server', 'code: works once only',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.code_check(current_setting('test.code')) ->> 'error' = 'expired'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in(); select set_config('test.code', pg_temp.code_send() ->> 'code', true);
+      select pg_temp.code_check(current_setting('test.code'))$q$)),
+('server', 'code: a new code cancels the older one',
+  pg_temp.sec_check(null, null, $q$select 1 where (select count(*) from private.account_codes where used_at is null) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in(); select pg_temp.code_send(); select pg_temp.code_send()$q$)),
+('server', 'code: max 3 codes per email per 15 minutes',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.code_send('test@example.test', '2.2.2.2')$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.my_in(); select pg_temp.code_send('test@example.test', '3.3.3.3') from generate_series(1, 3)$q$)),
+('server', 'code: max 10 codes per email per day',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.code_send()$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.my_in();
+      insert into private.public_hits (kind, key_hash, at) select 'acct_send_day', private.upload_hash('mail:test@example.test'), now() - interval '2 hours'
+      from generate_series(1, 10)$q$)),
+('server', 'code: max 30 code emails per IP per hour (many phones share one IP)',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.code_send('test@example.test', '7.7.7.7')$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.my_in(); select pg_temp.fill_hits('acct_send_ip', '7.7.7.7', 30)$q$)),
+('server', 'code: 29 from the same IP still go (control)',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.code_send('test@example.test', '7.7.7.7') ? 'send'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in(); select pg_temp.fill_hits('acct_send_ip', '7.7.7.7', 29)$q$)),
+('server', 'code: max 60 code checks per IP per hour',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.code_check('123456', 'test@example.test', '7.7.7.8')$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.my_in(); select pg_temp.fill_hits('acct_check_ip', '7.7.7.8', 60)$q$)),
+('server', 'code: a made-up email address is refused',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.code_send('not an email')$q$, 'error', 'email_bad')),
+('server', 'addresses: a delivery order with an email saves its address for that account (control)',
   pg_temp.sec_check('service_role', null,
     $q$select 1 where jsonb_array_length(pg_temp.my() -> 'addresses') = 1$q$, 'rows',
-    p_setup => $q$select pg_temp.my_in(); select pg_temp.demo_order()$q$)),
+    p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'addresses: an order without an email saves nothing',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_addresses where shop_id = pg_temp.demo_id() and created_at >= now() - interval '1 minute'$q$, 'empty',
+    p_setup => $q$delete from public.customer_addresses where shop_id = pg_temp.demo_id(); select pg_temp.demo_order()$q$)),
 ('server', 'addresses: the customer can rename their own address (control)',
   pg_temp.sec_check('service_role', null,
-    $q$select public.my_save_address(pg_temp.demo_id(), pg_temp.dev(), (pg_temp.my() -> 'addresses' -> 0 ->> 'id')::uuid, '{"label": "Home", "street": "Street 9"}');
+    $q$select public.account_save_address(pg_temp.demo_id(), pg_temp.atok(), (pg_temp.my() -> 'addresses' -> 0 ->> 'id')::uuid, '{"label": "Home", "street": "Street 9"}');
        select 1 where pg_temp.my() -> 'addresses' -> 0 ->> 'label' = 'Home'$q$, 'rows',
     p_setup => $q$select pg_temp.my_in()$q$)),
-('server', 'addresses: another customer''s address can''t be changed',
+('server', 'addresses: another account''s address can''t be changed',
   pg_temp.sec_check('service_role', null,
-    $q$select public.my_save_address(pg_temp.demo_id(), pg_temp.dev(),
-         current_setting('test.addr')::uuid, '{"label": "Mine"}')$q$,
+    $q$select public.account_save_address(pg_temp.demo_id(), pg_temp.atok(), current_setting('test.addr')::uuid, '{"label": "Mine"}')$q$,
     'error', 'Address not found',
-    p_setup => $q$select pg_temp.demo_order(p_phone => '70999888');
-      select set_config('test.addr', (select a.id::text from public.customer_addresses a join public.customers c on c.id = a.customer_id where c.phone = '+96170999888'), true);
+    p_setup => $q$select pg_temp.demo_order(); select private.set_order_email(pg_temp.last_order_id(), 'other@example.test');
+      select set_config('test.addr', (select a.id::text from public.customer_addresses a join public.customer_accounts c on c.id = a.account_id where c.email = 'other@example.test' limit 1), true);
       select pg_temp.my_in()$q$)),
+('server', 'addresses: a signed-out device can''t delete one',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.account_delete_address(pg_temp.demo_id(), repeat('cd', 32), (pg_temp.my() -> 'addresses' -> 0 ->> 'id')::uuid)$q$,
+    'error', 'signed_out', p_setup => $q$select pg_temp.my_in()$q$)),
 ('server', 'addresses: no HTML in a saved address',
   pg_temp.sec_check('service_role', null,
-    $q$select public.my_save_address(pg_temp.demo_id(), pg_temp.dev(), (pg_temp.my() -> 'addresses' -> 0 ->> 'id')::uuid, '{"label": "<b>x</b>"}')$q$,
+    $q$select public.account_save_address(pg_temp.demo_id(), pg_temp.atok(), (pg_temp.my() -> 'addresses' -> 0 ->> 'id')::uuid, '{"label": "<b>x</b>"}')$q$,
     'error', 'Bad address', p_setup => $q$select pg_temp.my_in()$q$)),
-('staff', 'customer phones + addresses tables are not readable by members',
+('staff', 'customer accounts + addresses tables are not readable by members',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select 1 from public.customer_devices union all select 1 from public.customer_addresses$q$, 'denied', p_setup => $q$select pg_temp.my_in()$q$)),
-('anon', 'customer phones + addresses tables are not readable by the public',
-  pg_temp.sec_check('anon', null, $q$select 1 from public.customer_addresses$q$, 'denied')),
+    $q$select 1 from public.customer_accounts union all select 1 from public.customer_addresses$q$, 'denied', p_setup => $q$select pg_temp.my_in()$q$)),
+('anon', 'customer accounts + addresses tables are not readable by the public',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.customer_accounts union all select 1 from public.customer_addresses$q$, 'denied')),
+('anon', 'sign-in codes and sessions are out of the API''s reach',
+  pg_temp.sec_check('anon', null, $q$select 1 from private.account_codes union all select 1 from private.account_sessions$q$, 'denied')),
+('server', 'checkout: the email is saved on the order (lower case) with its account',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 from public.orders o join public.customer_accounts a on a.id = o.account_id
+        where o.id = pg_temp.last_order_id() and o.customer_email = 'rami@example.test' and a.email = 'rami@example.test'$q$, 'rows',
+    p_setup => $q$select pg_temp.pay_order('cod', 'delivery', '{"email": "  Rami@Example.TEST "}')$q$)),
+('server', 'checkout: a made-up email is refused (nothing saved)',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.pay_order('cod', 'delivery', '{"email": "rami@"}')$q$, 'error', 'email_bad')),
+('server', 'checkout: no email = no account (the order still goes)',
+  pg_temp.sec_check('service_role', null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and account_id is null and customer_email is null$q$, 'rows',
+    p_setup => $q$select pg_temp.pay_order('cod')$q$)),
 ('server', 'review page limit: an IP over its limit is refused',
   pg_temp.sec_check('service_role', null, $q$select public.public_hit('review_send', '6.6.6.6')$q$, 'error', 'rate_limited',
     p_setup => $q$select pg_temp.fill_hits('review_send', '6.6.6.6', 10)$q$)),
@@ -5448,8 +5545,8 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select 1 from public.orders where id = pg_temp.last_order_id() and track_token ~ '^[0-9a-f]{48}$'$q$, 'rows',
     p_setup => $q$select pg_temp.demo_order(); select pg_temp.as_staff()$q$)),
-('database', 'shop addresses my / orders / track are reserved',
-  pg_temp.sec_check(null, null, $q$select w from unnest(pg_temp.unblocked_slugs(array['my', 'orders', 'track', 'reviews'])) as w$q$, 'empty'));
+('database', 'shop addresses my / orders / track / account are reserved',
+  pg_temp.sec_check(null, null, $q$select w from unnest(pg_temp.unblocked_slugs(array['my', 'orders', 'track', 'reviews', 'account'])) as w$q$, 'empty'));
 
 -- =====================================================================
 -- G8. STEP 11 C3: My orders — prices + "Rate it"
@@ -5478,15 +5575,10 @@ insert into sec_results (who, test, result) values
 -- G9. STEP 11 C fix: only the separate My orders link opens My orders
 -- =====================================================================
 insert into sec_results (who, test, result) values
-('server', 'my orders: a TRACKING link can''t open My orders (forwarded links stay one order)',
+('server', 'account: the old My orders link token is not a sign-in',
   pg_temp.sec_check('service_role', null,
-    $q$select 1 where public.my_open(pg_temp.tok(), pg_temp.dev(), '1.1.1.1') is not null
-         or public.my_orders(pg_temp.demo_id(), pg_temp.dev(), '1.1.1.1') is not null$q$, 'empty',
-    p_setup => $q$select pg_temp.demo_order()$q$)),
-('server', 'my orders: the customer''s own My orders link opens it (control)',
-  pg_temp.sec_check('service_role', null,
-    $q$select public.my_open(pg_temp.my_tok(), pg_temp.dev(), '1.1.1.1'); select 1 where pg_temp.my() is not null$q$, 'rows',
-    p_setup => $q$select pg_temp.demo_order()$q$)),
+    $q$select 1 where public.account_view(pg_temp.demo_id(), pg_temp.my_tok()) is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.my_in()$q$)),
 ('database', 'every customer gets a My orders link different from every tracking link (control)',
   pg_temp.sec_check(null, null,
     $q$select 1 where pg_temp.my_tok() ~ '^[0-9a-f]{48}$' and pg_temp.my_tok() <> pg_temp.tok()$q$, 'rows',
@@ -5714,7 +5806,7 @@ insert into sec_results (who, test, result) values
 ('server', 'my orders: no "Rate it" once reviewed, even when the review is hidden',
   pg_temp.sec_check('service_role', null,
     $q$select 1 where pg_temp.my() -> 'orders' -> 0 ->> 'review_token' is not null or (pg_temp.my() -> 'orders' -> 0 ->> 'rated')::boolean is not true$q$, 'empty',
-    p_setup => $q$select pg_temp.rv_ready(); select public.my_open(pg_temp.my_tok(), pg_temp.dev(), '1.1.1.1'); select pg_temp.rv_send();
+    p_setup => $q$select pg_temp.rv_ready(); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.acct_in(); select pg_temp.rv_send();
       update public.order_reviews set status = 'hidden' where id = pg_temp.rv_id()$q$)),
 ('owner', 'review highlight: several reviews of the shop are saved, even one still waiting for approval (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
@@ -5885,7 +5977,7 @@ $f$;
 -- A cash delivery order (Beirut), confirmed by staff.
 create or replace function pg_temp.pl_order()
 returns void language sql as $f$
-  select pg_temp.pay_order('cod');
+  select pg_temp.pay_order('cod', 'delivery', '{"email": "test@example.test"}');
   select pg_temp.as_staff();
   select public.order_stage(pg_temp.last_order_id(), 'confirmed');
 $f$;
@@ -6121,10 +6213,10 @@ returns void language sql as $f$
   select public.mark_paid(pg_temp.last_order_id());
 $f$;
 create or replace function pg_temp.loy_cust()
-returns uuid language sql security definer as $f$ select customer_id from public.orders where id = pg_temp.last_order_id() $f$;
+returns uuid language sql security definer as $f$ select account_id from public.orders where id = pg_temp.last_order_id() $f$;
 create or replace function pg_temp.loy_acct()
 returns public.loyalty_accounts language sql security definer as $f$
-  select * from public.loyalty_accounts where customer_id = pg_temp.loy_cust() $f$;
+  select * from public.loyalty_accounts where account_id = pg_temp.loy_cust() $f$;
 
 insert into sec_results (who, test, result) values
 ('server', 'loyalty: every shop has a settings row, Off by default',
@@ -6162,7 +6254,7 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.loy('off'); select pg_temp.loy_done()$q$)),
 ('server', 'loyalty: a full card puts the reward in the wallet and starts again',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 0 and (pg_temp.loy_acct()).cards_done = 1
-      and (select count(*) from public.customer_rewards where customer_id = pg_temp.loy_cust() and state = 'ready'
+      and (select count(*) from public.customer_rewards where account_id = pg_temp.loy_cust() and state = 'ready'
            and source = 'card' and kind = 'amount' and value = 5 and expires_at > now() + interval '89 days') = 1$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps', '{"per_card": 2}'); select pg_temp.loy_done(); select pg_temp.loy_done()$q$)),
 ('server', 'loyalty: a cancelled order never earns',
@@ -6178,24 +6270,24 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).points = 0
       and exists (select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id() and kind = 'take_back' and qty = -100 and balance = 0)$q$, 'rows',
     p_setup => $q$select pg_temp.loy('points'); select pg_temp.loy_done();
-      update public.loyalty_accounts set points = 100 where customer_id = pg_temp.loy_cust();
+      update public.loyalty_accounts set points = 100 where account_id = pg_temp.loy_cust();
       select public.order_return(pg_temp.last_order_id(), 'damaged', false, null)$q$)),
 ('server', 'loyalty: a returned order takes back the (unused) card it filled (its other stamp stays)',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 1 and (pg_temp.loy_acct()).cards_done = 0
-      and not exists (select 1 from public.customer_rewards where customer_id = pg_temp.loy_cust() and state = 'ready')
-      and exists (select 1 from public.customer_rewards where customer_id = pg_temp.loy_cust() and state = 'revoked')$q$, 'rows',
+      and not exists (select 1 from public.customer_rewards where account_id = pg_temp.loy_cust() and state = 'ready')
+      and exists (select 1 from public.customer_rewards where account_id = pg_temp.loy_cust() and state = 'revoked')$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps', '{"per_card": 2}'); select pg_temp.loy_done(); select pg_temp.loy_done();
       select public.order_return(pg_temp.last_order_id(), 'damaged', false, null)$q$)),
 ('server', 'loyalty: stamps / points expire after N months without an earning order',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 0
-      and exists (select 1 from public.loyalty_ledger where customer_id = pg_temp.loy_cust() and kind = 'expire' and qty = -1)$q$, 'rows',
+      and exists (select 1 from public.loyalty_ledger where account_id = pg_temp.loy_cust() and kind = 'expire' and qty = -1)$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done();
-      update public.loyalty_accounts set expires_at = now() - interval '1 day' where customer_id = pg_temp.loy_cust();
+      update public.loyalty_accounts set expires_at = now() - interval '1 day' where account_id = pg_temp.loy_cust();
       select private.loyalty_expire()$q$)),
 ('server', 'loyalty: ready rewards past their date expire',
-  pg_temp.sec_check(null, null, $q$select 1 from public.customer_rewards where customer_id = pg_temp.loy_cust() and state = 'expired'$q$, 'rows',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_rewards where account_id = pg_temp.loy_cust() and state = 'expired'$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps', '{"per_card": 2}'); select pg_temp.loy_done(); select pg_temp.loy_done();
-      update public.customer_rewards set expires_at = now() - interval '1 minute' where customer_id = pg_temp.loy_cust();
+      update public.customer_rewards set expires_at = now() - interval '1 minute' where account_id = pg_temp.loy_cust();
       select private.loyalty_expire()$q$)),
 ('server', 'loyalty: switching Stamps -> Points keeps the stamps (hidden, back when switched back)',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 1 and (pg_temp.loy_acct()).points = 250$q$, 'rows',
@@ -6256,6 +6348,10 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select 1 from public.loyalty_accounts union all select 1 from public.loyalty_ledger union all select 1 from public.customer_rewards$q$, 'denied',
     p_setup => $q$select pg_temp.as_staff()$q$)),
+('server', 'loyalty: an order without an email earns nothing (loyalty belongs to the email)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pay_order('cod'); select pg_temp.as_staff();
+      select public.order_stage(pg_temp.last_order_id(), 'confirmed'); select public.mark_paid(pg_temp.last_order_id())$q$)),
 ('anon', 'loyalty: anon reads nothing (settings)',
   pg_temp.sec_check('anon', null, $q$select 1 from public.shop_loyalty_settings$q$, 'denied')),
 ('anon', 'loyalty: anon can''t call loyalty functions',
@@ -6266,47 +6362,39 @@ insert into sec_results (who, test, result) values
 -- =====================================================================
 -- G16. Loyalty: using rewards, table bills, the customer's own view (migration 20261231100000)
 -- =====================================================================
-create or replace function pg_temp.loy_cust_make(p_phone text default '+96170123456')
-returns uuid language plpgsql security definer as $f$
-declare v uuid;
-begin
-  insert into public.customers (shop_id, name, phone) values (pg_temp.demo_id(), 'Test', p_phone) on conflict (shop_id, phone) do nothing;
-  select id into v from public.customers where shop_id = pg_temp.demo_id() and phone = p_phone;
-  return v;
-end $f$;
--- THIS phone (pg_temp.dev()) opened the My orders link of p_phone's customer.
-create or replace function pg_temp.loy_link(p_phone text default '+96170123456')
-returns void language sql security definer as $f$
-  insert into public.customer_devices (shop_id, customer_id, device_hash)
-  values (pg_temp.demo_id(), pg_temp.loy_cust_make(p_phone), private.device_key(pg_temp.dev()))
-  on conflict (shop_id, device_hash) do update set customer_id = excluded.customer_id $f$;
--- A ready reward in the test phone's wallet ($5 off by default).
+create or replace function pg_temp.loy_cust_make(p_email text default 'test@example.test')
+returns uuid language sql security definer as $f$ select private.account_for(pg_temp.demo_id(), p_email) $f$;
+-- THIS device signed in as p_email.
+create or replace function pg_temp.loy_link(p_email text default 'test@example.test')
+returns void language sql security definer as $f$ select pg_temp.acct_in(p_email) $f$;
+-- A ready reward in the test email's wallet ($5 off by default).
 create or replace function pg_temp.loy_wallet(p_kind text default 'amount', p_value numeric default 5, p_min numeric default 0, p_item text default 'Building Blocks Set')
 returns uuid language sql security definer as $f$
-  insert into public.customer_rewards (shop_id, customer_id, source, kind, value, product_id, item_name, min_order, expires_at)
+  insert into public.customer_rewards (shop_id, account_id, source, kind, value, product_id, item_name, min_order, expires_at)
   values (pg_temp.demo_id(), pg_temp.loy_cust_make(), 'card', p_kind, case when p_kind = 'free_item' then null else p_value end,
           case when p_kind = 'free_item' then (select id from public.products where shop_id = pg_temp.demo_id() and name = p_item) end,
           case when p_kind = 'free_item' then p_item end, p_min, now() + interval '30 days')
   returning id $f$;
 create or replace function pg_temp.loy_rew()
 returns public.customer_rewards language sql security definer as $f$
-  select * from public.customer_rewards where customer_id = pg_temp.loy_cust_make() order by created_at desc limit 1 $f$;
--- A points reward ($5 off for p_cost points) and the test phone's points.
+  select * from public.customer_rewards where account_id = pg_temp.loy_cust_make() order by created_at desc limit 1 $f$;
+-- A points reward ($5 off for p_cost points) and the test email's points.
 create or replace function pg_temp.loy_points(p_have integer, p_cost integer default 300)
 returns uuid language sql security definer as $f$
   select pg_temp.loy('points');
-  insert into public.loyalty_accounts (shop_id, customer_id, points) values (pg_temp.demo_id(), pg_temp.loy_cust_make(), p_have)
-  on conflict (shop_id, customer_id) do update set points = excluded.points;
+  insert into public.loyalty_accounts (shop_id, account_id, points) values (pg_temp.demo_id(), pg_temp.loy_cust_make(), p_have)
+  on conflict (shop_id, account_id) do update set points = excluded.points;
   insert into public.loyalty_rewards (shop_id, name, kind, value, cost) values (pg_temp.demo_id(), '{"en": "$5 off"}', 'amount', 5, p_cost)
   returning id $f$;
--- Checkout WITH a reward (Building Blocks Set $25, delivery $3 by default) from THIS phone.
-create or replace function pg_temp.loy_pay(p_pick jsonb, p_method text default 'delivery')
+-- Checkout WITH a reward (Building Blocks Set $25, delivery $3 by default), the order's email p_email,
+-- from THIS device (its sign-in token, if any).
+create or replace function pg_temp.loy_pay(p_pick jsonb, p_method text default 'delivery', p_email text default 'test@example.test')
 returns jsonb language sql as $f$
   select public.place_order_pay('cod', 'kefada-demo', 'Test', '70123456', p_method,
     case when p_method = 'delivery' then 'Beirut' end, case when p_method = 'delivery' then 'Beirut' end,
     case when p_method = 'delivery' then 'Achrafieh' end, null, case when p_method = 'delivery' then 'Street 1' end, null, null,
     jsonb_build_array(jsonb_build_object('product_id', pg_temp.demo_item('Building Blocks Set'), 'variant_id', null, 'quantity', 1)),
-    true, jsonb_build_object('reward', p_pick, 'my_device', pg_temp.dev())
+    true, jsonb_build_object('reward', p_pick, 'account_token', pg_temp.atok(), 'email', p_email)
           || case when p_method = 'dine_in' then '{"table": "5"}'::jsonb else '{}'::jsonb end)
 $f$;
 create or replace function pg_temp.loy_w(p uuid) returns jsonb language sql as $f$ select jsonb_build_object('wallet', p) $f$;
@@ -6327,7 +6415,7 @@ returns void language sql as $f$
   select pg_temp.round(pg_temp.dev('a'));
   select pg_temp.approve_last();
   select pg_temp.loy_link();
-  select public.table_link_customer(pg_temp.last_bill(), pg_temp.dev());
+  select public.table_link_account(pg_temp.last_bill(), pg_temp.atok());
 $f$;
 create or replace function pg_temp.loy_close()
 returns void language sql as $f$
@@ -6340,12 +6428,21 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.lo()).discount = 5 and (pg_temp.lo()).reward_amount = 5
       and (pg_temp.lo()).total = 23 and (pg_temp.loy_rew()).state = 'held' and (pg_temp.loy_rew()).order_id = pg_temp.last_order_id()$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet()))$q$)),
-('server', 'rewards: a phone that did NOT open the My orders link can''t use a reward (nothing saved)',
-  pg_temp.sec_check(null, null, $q$select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet()))$q$, 'error', 'reward_not_linked',
+('server', 'rewards: a signed-out device can''t use a reward, even typing the right email (nothing saved)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet()))$q$, 'error', 'reward_signin',
     p_setup => $q$select pg_temp.loy('stamps')$q$)),
-('server', 'rewards: typing another phone never uses this phone''s rewards (reward_phone)',
-  pg_temp.sec_check(null, null, $q$select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet()))$q$, 'error', 'reward_phone',
-    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_wallet(); select pg_temp.loy_link('+96171999888')$q$)),
+('server', 'rewards: the order''s email must be the signed-in email (reward_email)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet()), 'delivery', 'other@example.test')$q$, 'error', 'reward_email',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link()$q$)),
+('server', 'rewards: signed in as another email can''t use this email''s rewards',
+  pg_temp.sec_check(null, null, $q$select pg_temp.loy_pay(pg_temp.loy_w(current_setting('test.rew')::uuid))$q$, 'error', 'reward_email',
+    p_setup => $q$select pg_temp.loy('stamps'); select set_config('test.rew', pg_temp.loy_wallet()::text, true); select pg_temp.loy_link('other@example.test')$q$)),
+('server', 'rewards: a sign-in for another shop can''t use them here',
+  pg_temp.sec_check(null, null, $q$select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet()))$q$, 'error', 'reward_signin',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.acct_in('test@example.test', (select id from public.shops where slug = 'glow-demo'))$q$)),
+('server', 'rewards: another email''s wallet reward id is "gone" for this account',
+  pg_temp.sec_check(null, null, $q$select pg_temp.loy_pay(pg_temp.loy_w(current_setting('test.rew')::uuid), 'delivery', 'other@example.test')$q$, 'error', 'reward_gone',
+    p_setup => $q$select pg_temp.loy('stamps'); select set_config('test.rew', pg_temp.loy_wallet()::text, true); select pg_temp.loy_link('other@example.test')$q$)),
 ('server', 'rewards: only where rewards can be used (order type)',
   pg_temp.sec_check(null, null, $q$select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet()))$q$, 'error', 'reward_type',
     p_setup => $q$select pg_temp.loy('stamps'); update public.shop_loyalty_settings set use_types = '{pickup}' where shop_id = pg_temp.demo_id();
@@ -6383,11 +6480,11 @@ insert into sec_results (who, test, result) values
       select pg_temp.loy_finish(); select public.order_return(pg_temp.last_order_id(), 'wrong_address', true, null)$q$)),
 ('server', 'points: taken at checkout (500 - 300 = 200)',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).points = 200 and (pg_temp.lo()).reward_amount = 5
-      and exists (select 1 from public.loyalty_ledger where customer_id = pg_temp.loy_cust() and kind = 'spend' and qty = -300)$q$, 'rows',
+      and exists (select 1 from public.loyalty_ledger where account_id = pg_temp.loy_cust() and kind = 'spend' and qty = -300)$q$, 'rows',
     p_setup => $q$select pg_temp.loy_link(); select pg_temp.loy_pay(jsonb_build_object('points', pg_temp.loy_points(500)))$q$)),
 ('server', 'points: given back when the order is cancelled',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).points = 500
-      and exists (select 1 from public.loyalty_ledger where customer_id = pg_temp.loy_cust() and kind = 'refund' and qty = 300)$q$, 'rows',
+      and exists (select 1 from public.loyalty_ledger where account_id = pg_temp.loy_cust() and kind = 'refund' and qty = 300)$q$, 'rows',
     p_setup => $q$select pg_temp.loy_link(); select pg_temp.loy_pay(jsonb_build_object('points', pg_temp.loy_points(500)));
       select pg_temp.as_staff(); select public.cancel_order(pg_temp.last_order_id(), 'Changed mind')$q$)),
 ('server', 'points: not enough points = refused',
@@ -6405,70 +6502,103 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.lo()).tva_added = 2.20 and (pg_temp.lo()).total = 25.20$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); update public.shops set tva_on = true, tva_rate = 11, tva_included = false, tva_on_delivery = false where id = pg_temp.demo_id();
       select pg_temp.loy_link(); select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet()))$q$)),
-('server', 'table bill: a closed bill = 1 dine-in order (1 stamp for the linked phone, once)',
-  pg_temp.sec_check(null, null, $q$select 1 where (select stamps from public.loyalty_accounts where customer_id = pg_temp.loy_cust_make()) = 1
+('server', 'table bill: a closed bill = 1 dine-in order (1 stamp for the signed-in customer, once)',
+  pg_temp.sec_check(null, null, $q$select 1 where (select stamps from public.loyalty_accounts where account_id = pg_temp.loy_cust_make()) = 1
       and (select count(*) from public.loyalty_ledger where bill_id is not null and kind = 'earn') = 1$q$, 'rows',
     p_setup => $q$select pg_temp.loy_bill(); select pg_temp.loy_close()$q$)),
-('server', 'table bill: without a linked phone nothing is earned',
+('server', 'table bill: without a customer nothing is earned',
   pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_ledger where bill_id is not null$q$, 'empty',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.approve_last();
       select pg_temp.loy_close()$q$)),
 ('server', 'table bill: reopened = the stamp is taken back',
-  pg_temp.sec_check(null, null, $q$select 1 where (select stamps from public.loyalty_accounts where customer_id = pg_temp.loy_cust_make()) = 0
+  pg_temp.sec_check(null, null, $q$select 1 where (select stamps from public.loyalty_accounts where account_id = pg_temp.loy_cust_make()) = 0
       and exists (select 1 from public.loyalty_ledger where bill_id is not null and kind = 'take_back')$q$, 'rows',
     p_setup => $q$select pg_temp.loy_bill(); select pg_temp.loy_close(); select pg_temp.as_owner();
       select public.table_reopen_bill(pg_temp.last_bill(), 'Wrong table')$q$)),
-('staff', 'table bill: staff type the customer''s phone (who added it is kept)',
-  pg_temp.sec_check(null, null, $q$select 1 from public.table_bill_customers where bill_id = pg_temp.last_bill()
-      and added_by = '00000000-0000-4000-8000-000000000003'$q$, 'rows',
+('staff', 'table bill: staff add the customer''s email (who added it is kept)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.table_bill_accounts c join public.customer_accounts a on a.id = c.account_id
+      where c.bill_id = pg_temp.last_bill() and a.email = 'rami@example.test' and c.added_by = '00000000-0000-4000-8000-000000000003'$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.approve_last();
-      select pg_temp.as_staff(); select public.table_bill_add_phone(pg_temp.last_bill(), '71 999 888', 'Rami')$q$)),
+      select pg_temp.as_staff(); select public.table_bill_add_email(pg_temp.last_bill(), 'Rami@Example.test')$q$)),
+('staff', 'table bill: staff-added email earns when the bill closes',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_accounts where account_id = pg_temp.loy_cust_make('rami@example.test') and stamps = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.approve_last();
+      select pg_temp.as_staff(); select public.table_bill_add_email(pg_temp.last_bill(), 'rami@example.test'); select pg_temp.loy_close()$q$)),
+('server', 'table bill: a signed-out device can''t put a reward on the bill',
+  pg_temp.sec_check(null, null, $q$select public.table_bill_reward(pg_temp.last_bill(), repeat('cd', 32), pg_temp.loy_w(pg_temp.loy_wallet()))$q$, 'error', 'reward_signin',
+    p_setup => $q$select pg_temp.loy_bill()$q$)),
 ('server', 'table bill: a reward on the bill = a discount on its rounds, used when the bill closes',
   pg_temp.sec_check(null, null, $q$select 1 from public.table_bills b where b.id = pg_temp.last_bill() and b.reward_amount = 5
       and (select sum(o.reward_amount) from public.orders o where o.table_bill_id = b.id) = 5
       and (pg_temp.loy_rew()).state = 'used' and (pg_temp.loy_rew()).bill_id = b.id$q$, 'rows',
     p_setup => $q$select pg_temp.loy_bill(); select pg_temp.loy_wallet();
-      select public.table_bill_reward(pg_temp.last_bill(), pg_temp.dev(), pg_temp.loy_w((pg_temp.loy_rew()).id)); select pg_temp.loy_close()$q$)),
+      select public.table_bill_reward(pg_temp.last_bill(), pg_temp.atok(), pg_temp.loy_w((pg_temp.loy_rew()).id)); select pg_temp.loy_close()$q$)),
 ('server', 'table bill: a new round keeps the bill''s % reward up to date (10% of $50 = $5)',
   pg_temp.sec_check(null, null, $q$select 1 from public.table_bills b where b.id = pg_temp.last_bill() and b.reward_amount = 5$q$, 'rows',
     p_setup => $q$select pg_temp.loy_bill(); select pg_temp.loy_wallet('percent', 10);
-      select public.table_bill_reward(pg_temp.last_bill(), pg_temp.dev(), pg_temp.loy_w((pg_temp.loy_rew()).id));
+      select public.table_bill_reward(pg_temp.last_bill(), pg_temp.atok(), pg_temp.loy_w((pg_temp.loy_rew()).id));
       select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill()); select pg_temp.approve_last()$q$)),
 ('server', 'table bill: a cancelled bill gives the reward back',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_rew()).state = 'ready' and (pg_temp.loy_rew()).bill_id is null$q$, 'rows',
     p_setup => $q$select pg_temp.loy_bill(); select pg_temp.loy_wallet();
-      select public.table_bill_reward(pg_temp.last_bill(), pg_temp.dev(), pg_temp.loy_w((pg_temp.loy_rew()).id));
+      select public.table_bill_reward(pg_temp.last_bill(), pg_temp.atok(), pg_temp.loy_w((pg_temp.loy_rew()).id));
       update public.orders set status = 'cancelled', cancel_reason = 'Test' where table_bill_id = pg_temp.last_bill()$q$)),
 ('staff', 'table bill: staff can take the reward off (it goes back to the customer)',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_rew()).state = 'ready'
       and (select reward_amount from public.table_bills where id = pg_temp.last_bill()) = 0
       and (select coalesce(sum(discount), 0) from public.orders where table_bill_id = pg_temp.last_bill()) = 0$q$, 'rows',
     p_setup => $q$select pg_temp.loy_bill(); select pg_temp.loy_wallet();
-      select public.table_bill_reward(pg_temp.last_bill(), pg_temp.dev(), pg_temp.loy_w((pg_temp.loy_rew()).id));
+      select public.table_bill_reward(pg_temp.last_bill(), pg_temp.atok(), pg_temp.loy_w((pg_temp.loy_rew()).id));
       select pg_temp.as_staff(); select public.table_bill_reward_remove(pg_temp.last_bill())$q$)),
 ('staff', 'table bill: staff can''t put a reward on a bill themselves (server only)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.table_bill_reward(gen_random_uuid(), repeat('ab', 16), '{}')$q$, 'denied',
+    $q$select public.table_bill_reward(gen_random_uuid(), repeat('ab', 32), '{}')$q$, 'denied',
     p_setup => $q$select pg_temp.as_staff()$q$)),
-('server', 'My orders: the linked phone reads its own rewards',
-  pg_temp.sec_check(null, null, $q$select 1 where jsonb_array_length(public.loyalty_my(pg_temp.demo_id(), pg_temp.dev(), '1.1.1.1') -> 'ready') = 1$q$, 'rows',
+('server', 'My account: the signed-in customer reads their own rewards',
+  pg_temp.sec_check(null, null, $q$select 1 where jsonb_array_length(public.account_view(pg_temp.demo_id(), pg_temp.atok(), false) -> 'loyalty' -> 'ready') = 1$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.loy_wallet()$q$)),
-('server', 'My orders: an unlinked phone sees nothing',
-  pg_temp.sec_check(null, null, $q$select 1 where public.loyalty_my(pg_temp.demo_id(), repeat('cd', 16), '1.1.1.1') is not null$q$, 'empty',
+('server', 'My account: another email signed in sees none of them',
+  pg_temp.sec_check(null, null, $q$select 1 where jsonb_array_length(public.account_view(pg_temp.demo_id(), pg_temp.atok(), false) -> 'loyalty' -> 'ready') > 0$q$, 'empty',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_wallet(); select pg_temp.loy_link('other@example.test')$q$)),
+('server', 'My account: a signed-out device sees nothing',
+  pg_temp.sec_check(null, null, $q$select 1 where public.account_view(pg_temp.demo_id(), repeat('cd', 32), false) is not null$q$, 'empty',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.loy_wallet()$q$)),
-('server', 'My orders: another shop sees nothing with this phone',
-  pg_temp.sec_check(null, null, $q$select 1 where public.loyalty_my((select id from public.shops where slug = 'glow-demo'), pg_temp.dev(), '1.1.1.1') is not null$q$, 'empty',
+('server', 'My account: another shop sees nothing with this sign-in',
+  pg_temp.sec_check(null, null, $q$select 1 where public.account_view((select id from public.shops where slug = 'glow-demo'), pg_temp.atok(), false) is not null$q$, 'empty',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.loy_wallet()$q$)),
-('server', 'My orders: delivered but not paid yet = "coming soon"',
-  pg_temp.sec_check(null, null, $q$select 1 where jsonb_array_length(public.loyalty_my(pg_temp.demo_id(), pg_temp.dev(), '1.1.1.1') -> 'coming') = 1$q$, 'rows',
+('server', 'My account: delivered but not paid yet = "coming soon"',
+  pg_temp.sec_check(null, null, $q$select 1 where jsonb_array_length(public.account_view(pg_temp.demo_id(), pg_temp.atok(), false) -> 'loyalty' -> 'coming') = 1$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); update public.orders set stage = 'delivered' where id = pg_temp.last_order_id();
       select pg_temp.loy_link()$q$)),
-('anon', 'My orders rewards: server only (anon)',
-  pg_temp.sec_check('anon', null, $q$select public.loyalty_my(gen_random_uuid(), repeat('ab', 16), '1.1.1.1')$q$, 'denied')),
-('staff', 'My orders rewards: server only (logged-in users)',
+('anon', 'My account: server only (anon)',
+  pg_temp.sec_check('anon', null, $q$select public.account_view(gen_random_uuid(), repeat('ab', 32), false)$q$, 'denied')),
+('staff', 'My account: server only (logged-in users)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
-    $q$select public.loyalty_my(pg_temp.demo_id(), repeat('ab', 16), '1.1.1.1')$q$, 'denied',
+    $q$select public.account_view(pg_temp.demo_id(), repeat('ab', 32), false)$q$, 'denied',
     p_setup => $q$select pg_temp.as_staff()$q$)),
+('owner', 'email fix: the owner corrects an order''s email (it moves to that account, history line)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o join public.customer_accounts a on a.id = o.account_id
+      where o.id = pg_temp.last_order_id() and a.email = 'right@example.test'
+        and exists (select 1 from public.order_history h where h.order_id = o.id and h.text like 'Email corrected by %test@example.test → right@example.test')$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.as_owner();
+      select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$)),
+('owner', 'email fix: then the order earns for the corrected email',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_accounts where account_id = pg_temp.loy_cust_make('right@example.test') and stamps = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.as_owner();
+      select public.order_set_email(pg_temp.last_order_id(), 'right@example.test'); select public.mark_paid(pg_temp.last_order_id())$q$)),
+('owner', 'email fix: refused once the order has earned',
+  pg_temp.sec_check(null, null, $q$select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$, 'error', 'already earned',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.as_owner()$q$)),
+('owner', 'email fix: refused when the order used a reward',
+  pg_temp.sec_check(null, null, $q$select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$, 'error', 'used a reward',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet())); select pg_temp.as_owner()$q$)),
+('staff', 'email fix: staff can''t correct an email',
+  pg_temp.sec_check(null, null, $q$select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.as_staff()$q$)),
+('auth', 'email fix: another shop''s user can''t',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000009',
+    $q$select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$, 'denied',
+    p_setup => $q$select pg_temp.pl_order()$q$)),
 ('auth', 'table bill loyalty: another shop''s user can''t read it',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000009',
     $q$select public.table_bill_loyalty(pg_temp.last_bill())$q$, 'denied',

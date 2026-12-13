@@ -27,7 +27,7 @@ export const AR_MESSAGES: Record<TemplateKey, string> = {
 export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence: string; courierFee: string; pickup: string; asap: string; depositWhish: string | null; track: string; my: string }> = {
   en: {
     track: "Follow your order: {track_link}",
-    my: "All your orders: {my_link}",
+    my: "See your orders and rewards: {my_link}",
     paidSentence: "Already paid — nothing to pay on delivery.",
     courierSentence: "Your order is paid — just pay the delivery fee to the driver.",
     courierFee: "Delivery fee {fee}: pay it in cash to the driver.",
@@ -37,7 +37,7 @@ export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence:
   },
   ar: {
     track: "تابع طلبك هنا: {track_link}",
-    my: "كل طلباتك: {my_link}",
+    my: "طلباتك ومكافآتك: {my_link}",
     paidSentence: "طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام.",
     courierSentence: "طلبك مدفوع، فقط ادفع رسوم التوصيل للسائق.",
     courierFee: "رسوم التوصيل {fee}: تُدفع نقداً للسائق.",
@@ -118,8 +118,9 @@ export function orderMessage(
   const line = MSG_WORDS[lang].depositWhish;
   if (key === "deposit" && opts.whishOn && line) text = `${text} ${line}`;
   if (values.track_link && WITH_TRACKING.includes(key) && !text.includes("{track_link}")) text = `${text}\n\n${MSG_WORDS[lang].track}`;
-  // The confirmation also carries the My orders link (Step 11 C3), unless the text places {my_link} itself.
-  if (values.my_link && key === "confirm" && !text.includes("{my_link}")) text = `${text}\n${MSG_WORDS[lang].my}`;
+  // The confirmation also says where to see orders + rewards (My account, email sign-in) when the order
+  // has an email, unless the text places {my_link} / {account_link} itself.
+  if (values.my_link && key === "confirm" && !text.includes("{my_link}") && !text.includes("{account_link}")) text = `${text}\n${MSG_WORDS[lang].my}`;
   const out = renderTemplate(text, values);
   const extra = lang === "en" ? opts.extra?.trim() : null; // never English owner text inside an Arabic message
   return extra ? `${out}\n\n${extra}` : out;

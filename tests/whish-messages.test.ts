@@ -190,13 +190,13 @@ test("tracking link (Step 11 C2): added to confirm / Whish / on its way, in the 
   const s = { ...setup, shopBase: "https://glow-demo.example.com" };
   const tok = "a".repeat(48);
   const link = `https://glow-demo.example.com/track/${tok}`;
-  const myTok = "b".repeat(48);
-  const o = { ...base, trackToken: tok, myToken: myTok };
+  const o = { ...base, trackToken: tok, hasEmail: true };
   assert.ok(messageFor("confirm", o, s).includes(`Follow your order: ${link}
-All your orders: https://glow-demo.example.com/my/${myTok}`));
-  // a tracking token never becomes a My orders link
-  assert.ok(!messageFor("confirm", { ...base, trackToken: tok }, s).includes("/my/"));
-  assert.ok(!messageFor("whish", o, s).includes("/my/")); // My orders link: the confirmation only
+See your orders and rewards: https://glow-demo.example.com/account`));
+  // no email on the order = no My account line (nothing to sign in with)
+  assert.ok(!messageFor("confirm", { ...base, trackToken: tok }, s).includes("/account"));
+  assert.ok(!messageFor("whish", o, s).includes("/account")); // My account line: the confirmation only
+  assert.ok(messageFor("confirm", { ...o, lang: "ar" }, s).includes("طلباتك ومكافآتك: https://glow-demo.example.com/account"));
   assert.ok(messageFor("onway_company", { ...o, stage: "in_transit" }, s).includes(link));
   assert.ok(messageFor("confirm", { ...o, lang: "ar" }, s).includes(`تابع طلبك هنا: ${link}`));
   // never in the review message (it has its own link), and nothing without a token
@@ -205,5 +205,5 @@ All your orders: https://glow-demo.example.com/my/${myTok}`));
   // the shop's own text can place it itself: then it is not added twice
   const own = { ...s, templates: { ...s.templates, confirm: "Hi {name}, track it here: {track_link} — all: {my_link}" } };
   const text = messageFor("confirm", o, own);
-  assert.equal(text, `Hi Rana, track it here: ${link} — all: https://glow-demo.example.com/my/${myTok}`);
+  assert.equal(text, `Hi Rana, track it here: ${link} — all: https://glow-demo.example.com/account`);
 });

@@ -11,6 +11,7 @@ import { HeaderName, StickyHeader } from "./header-bits";
 import { LanguageSwitcher } from "./language-switcher";
 import { ShareButton } from "./share-button";
 import { HeaderWhatsApp } from "./floating-whatsapp";
+import { t } from "@/lib/i18n";
 
 /**
  * The shop's own header, full width, SOLID (theme surface) with a shadow
@@ -18,7 +19,7 @@ import { HeaderWhatsApp } from "./floating-whatsapp";
  * · cart at the END. Long names wrap to 2 lines; on narrow phones item
  * pages show the logo only (or the name cut with "…" when there's no logo).
  */
-export function ShopHeader({ shop, theme, reader }: { shop: StoreShop; theme: ThemeId; reader: Reader }) {
+export function ShopHeader({ shop, theme, reader, rewards = false }: { shop: StoreShop; theme: ThemeId; reader: Reader; rewards?: boolean }) {
   const skin = SKINS[theme];
   const name = shopText(shop, "name", reader);
   const long = name.length > 18;
@@ -41,6 +42,16 @@ export function ShopHeader({ shop, theme, reader }: { shop: StoreShop; theme: Th
           {/* Only when the shop offers more than one language. */}
           <LanguageSwitcher cookiePath={shopCookiePath(shop.base)} languages={shop.languages} current={reader.lang as Lang} />
           <ShareButton shopName={name} />
+          {/* Loyalty on: "Rewards" opens My account (sign in with the email + a code). */}
+          {rewards && (
+            <Link href={shopHref(shop.base, "/account")} aria-label={t.account.button}
+              className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-sf-border bg-sf-surface px-3 text-sm font-semibold text-sf-text hover:border-sf-text">
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+                <path d="M20 12v9H4v-9M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="hidden sm:inline">{t.account.button}</span>
+            </Link>
+          )}
           {theme === "menu" && shop.whatsappFloatOn && shop.whatsappNumber && <HeaderWhatsApp number={shop.whatsappNumber} />}
           <CartLink slug={shop.slug} base={shop.base} />
         </div>

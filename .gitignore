@@ -34,6 +34,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# dev inbox (emails saved while developing, see /dev/inbox)
+/.dev-mail/
+
 # claude code personal settings
 .claude/settings.local.json
 

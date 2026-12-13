@@ -16,7 +16,7 @@ const CODES = [
   // Table rounds (10b+ Part B)
   "table_code_invalid", "table_paused", "device_blocked", "table_session_ended", "table_rounds_limit", "table_waiting_limit",
   // Loyalty rewards (10b++ Part 2)
-  "reward_type", "reward_gone", "reward_points", "reward_min", "reward_item", "reward_not_linked", "reward_phone", "reward_bill_taken",
+  "reward_type", "reward_gone", "reward_points", "reward_min", "reward_item", "reward_signin", "reward_email", "reward_bill_taken", "email_bad",
 ] as const;
 export type OrderErrorCode = (typeof CODES)[number];
 

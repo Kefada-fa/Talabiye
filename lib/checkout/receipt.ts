@@ -60,6 +60,8 @@ export type Receipt = {
   whishCash?: number;
   /** Loyalty reward (a discount already in the total). */
   reward?: { label: string; amount: number } | null;
+  /** The order has an email: "See your rewards and orders: My account" (never signs anyone in). */
+  account?: boolean;
 };
 
 /** The order page address: base = "" on the shop subdomain, "/<slug>" on the main domain. */

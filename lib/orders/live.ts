@@ -59,8 +59,8 @@ export type LiveCard = {
   balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   /** The customer's private tracking link token (Step 11 C2). */
   trackToken: string | null;
-  /** The customer's own My orders link token (never the tracking one). */
-  myToken: string | null;
+  /** The order has an email (My account): the confirmation adds the My account line. */
+  hasEmail: boolean;
   /** The customer already reviewed this order (any state): no more "Ask for a review". */
   reviewed: boolean;
 };
@@ -80,7 +80,7 @@ export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, w
 
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
-  "area_name, area_id, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone, customer_my_links (token)), order_reviews (id), " +
+  "area_name, area_id, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone), customer_email, order_reviews (id), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
   "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token";
 
@@ -128,13 +128,8 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
 /** A one-to-one embed (object or one-item list) is there. */
 const hasRow = (x: unknown): boolean => (Array.isArray(x) ? x.length > 0 : !!x);
 
-function myTokenOf(c: unknown): string | null {
-  const l = (c as { customer_my_links?: { token?: string } | { token?: string }[] | null } | null)?.customer_my_links;
-  const one = Array.isArray(l) ? l[0] : l;
-  return typeof one?.token === "string" ? one.token : null;
-}
 
-function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "balance" | "trackToken" | "myToken" | "reviewed"> {
+function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "balance" | "trackToken" | "hasEmail" | "reviewed"> {
   const h = o.order_handovers as { id?: string; number?: number } | null;
   const company = (o.delivery_companies as { name?: string } | null)?.name ?? null;
   const driver = (o.delivery_drivers as { name?: string } | null)?.name ?? null;
@@ -158,7 +153,7 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
       check: o.company_fee_check === true && o.stage !== "returned",
     },
     trackToken: (o.track_token as string | null) ?? null,
-    myToken: myTokenOf(o.customers),
+    hasEmail: typeof o.customer_email === "string" && o.customer_email !== "",
     reviewed: hasRow(o.order_reviews),
   };
 }
@@ -282,14 +277,15 @@ export type LiveDetail = ReceiptOrder & {
   balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   /** The customer's private tracking link token (Step 11 C2). */
   trackToken: string | null;
-  /** The customer's own My orders link token (never the tracking one). */
-  myToken: string | null;
+  hasEmail: boolean;
   /** The customer already reviewed this order (any state): no more "Ask for a review". */
   reviewed: boolean;
   /** Placed "Whish = items only" (snapshot): Whish = the items, the delivery fee in cash to the driver. */
   whishItemsOnly: boolean;
   /** Step 10b++: the customer's stamp card / points + ready rewards (null = no loyalty). */
   loyalty: LoyaltyBrief | null;
+  /** The customer's email + whether the OWNER can still correct it (null why = yes). */
+  email: { value: string | null; owner: boolean; why: "table" | "earned" | "reward" | null };
 };
 
 /** One order for the side panel (RLS: only the member's shops). */
@@ -299,11 +295,13 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token")
+      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), customer_email, order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token")
       .eq("id", orderId)
       .maybeSingle(),
     getLoyaltyBrief(orderId),
   ]);
+  const { data: emailInfo } = await supabase.rpc("order_email_info", { p_order: orderId });
+  const ei = (emailInfo ?? {}) as { email?: string | null; owner?: boolean; why?: string | null };
   const o = extra.data as Record<string, unknown> | null;
   if (!receipt || !o) return null;
   const customer = o.customers as { phone?: string } | null;
@@ -329,6 +327,11 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     paymentMethod: o.payment_method === "whish" ? "whish" : "cod",
     whishItemsOnly: o.whish_items_only === true,
     loyalty,
+    email: {
+      value: typeof ei.email === "string" ? ei.email : null,
+      owner: ei.owner === true,
+      why: ei.why === "table" || ei.why === "earned" || ei.why === "reward" ? ei.why : null,
+    },
     kitchen: o.kitchen_state !== null && o.kitchen_state !== undefined,
     phone: customer?.phone ?? null,
     fullAddress,

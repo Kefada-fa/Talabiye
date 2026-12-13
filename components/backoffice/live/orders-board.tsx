@@ -16,8 +16,9 @@ import { bulkLabel, columnLabel, moveLabel, stageLabel } from "@/lib/orders/labe
 import {
   bulkOrdersAction, cancelOrderAction, depositPaidAction, getLiveBoardAction, getOrderDetailAction, moveOrderAction, proofUrlAction,
   requestDepositAction, reviewLinkAction, whishReceivedAction, whishToCashAction, type BoardResult,
-  handoverAction, returnOrderAction, setCompanyFeeAction, setTrackingAction,
+  handoverAction, returnOrderAction, setCompanyFeeAction, setTrackingAction, setOrderEmailAction,
 } from "@/app/dashboard/live/actions";
+import { EmailLine } from "./email-fix";
 import type { Partner } from "@/lib/orders/delivery";
 import type { ReachList } from "@/lib/delivery/price-lists";
 import { BalanceBanner, DeliveryBox, HandoverDialog, ReturnChips, ReturnForm, type HandKind } from "./delivery-bits";
@@ -55,7 +56,7 @@ const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-di
 
 const cardMsg = (o: LiveCard): MsgOrder => ({
   number: o.number, name: o.name, phone: o.phone, lang: o.lang, stage: o.stage, status: o.status, method: o.method,
-  total: o.total, whish: o.whish, deposit: o.deposit, trackToken: o.trackToken, myToken: o.myToken, reviewed: o.reviewed,
+  total: o.total, whish: o.whish, deposit: o.deposit, trackToken: o.trackToken, hasEmail: o.hasEmail, reviewed: o.reviewed,
   courierPays: o.courierPays, courierFee: o.courierFee,
 });
 
@@ -502,6 +503,9 @@ function OrderPanel({
                   <a href={waLink(d.phone)} target="_blank" rel="noopener noreferrer" className={btn}>{L.panel.whatsapp}</a>
                 </div>
               )}
+              {d.method !== "dine_in" && (
+                <EmailLine key={d.email.value ?? ""} email={d.email} busy={busy} onSave={(v) => onRun(() => setOrderEmailAction(d.id, v))} />
+              )}
               {d.refused > 0 && (
                 <p role="note" className="rounded-xl bg-status-refused-bg p-2 text-sm font-semibold text-status-refused-fg">{plural(d.refused, L.panel.refusedWarn)}</p>
               )}
@@ -741,7 +745,7 @@ function WaBox({ d, setup }: { d: LiveDetail; setup: BoardSetup }) {
   const [note, setNote] = useState<string | null>(null);
   const o: MsgOrder = {
     number: d.number, name: d.customer, phone: d.phone, lang: d.lang, stage: d.stage, status: d.statusValue, method: d.method,
-    total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken, myToken: d.myToken, reviewed: d.reviewed,
+    total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken, hasEmail: d.hasEmail, reviewed: d.reviewed,
     courierPays: d.courier, courierFee: d.courierFee,
     lines: d.priced.map((l) => ({ quantity: l.quantity, name: l.name, option: l.option, total: l.total })),
     address: d.fullAddress,

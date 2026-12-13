@@ -743,6 +743,21 @@ end $$;
 select private.lists_from_shop_settings(id) from public.shops
  where slug in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo');
 
+-- ---------- Demo customers' emails (My account sign-in) ----------
+-- Every demo delivery / pickup order gets a made-up email from the customer's first name
+-- (omar@example.com, lina@example.com…: example.com never receives mail). Sign in on the shop's
+-- My account page with one of them; in development the code shows in the dev inbox (/dev/inbox).
+-- Table rounds stay without an email.
+select private.set_order_email(o.id,
+         lower(regexp_replace(split_part(btrim(c.name), ' ', 1), '[^A-Za-z]', '', 'g')) || '@example.com')
+  from public.orders o
+  join public.customers c on c.id = o.customer_id
+  join public.shops s on s.id = o.shop_id
+ where s.slug in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo')
+   and o.table_bill_id is null
+   and regexp_replace(split_part(btrim(c.name), ' ', 1), '[^A-Za-z]', '', 'g') <> ''
+ order by o.created_at;
+
 -- ---------- 3. Where new-order emails go (demo shops) ----------
 -- 👉 To get order emails from the demo shops, put your own address here
 --    instead of the example (you can list several), then re-run this file.

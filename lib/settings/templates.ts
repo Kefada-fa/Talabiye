@@ -21,6 +21,7 @@ export const TEMPLATE_PLACEHOLDERS = [
   "pay_by",
   "track_link",
   "my_link",
+  "account_link",
 ] as const;
 export type TemplatePlaceholder = (typeof TEMPLATE_PLACEHOLDERS)[number];
 

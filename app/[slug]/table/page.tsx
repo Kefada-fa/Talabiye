@@ -8,7 +8,9 @@ import { shopHref } from "@/lib/storefront/shop-url";
 import { getTableMode } from "@/lib/restaurant/table-session";
 import { TableBill } from "@/components/storefront/table/table-bill";
 import { TableRewards } from "@/components/storefront/table/table-rewards";
-import { getMyLoyalty, loyaltyOn } from "@/lib/loyalty/my";
+import { loyaltyOn } from "@/lib/loyalty/my";
+import { getAccount } from "@/lib/account/data";
+
 import { getProducts } from "@/lib/storefront/data";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -42,16 +44,25 @@ async function Bill({ params }: { params: PageProps<"/[slug]/table">["params"] }
   return (
     <>
       <TableBill slug={shop.slug} base={shop.base} table={mode.table} lbpRate={shop.lbpRate} />
-      <BillRewards shopId={shop.id} slug={shop.slug} bill={mode.token.bill ?? null} />
+      <BillRewards shopId={shop.id} slug={shop.slug} base={shop.base} bill={mode.token.bill ?? null} />
     </>
   );
 }
 
 /** "Use a reward on this bill": only a phone opened from its My orders link (cookie); typing a phone shows nothing. */
-async function BillRewards({ shopId, slug, bill }: { shopId: string; slug: string; bill: string | null }) {
+async function BillRewards({ shopId, slug, base, bill }: { shopId: string; slug: string; base: string; bill: string | null }) {
   if (!bill) return null;
-  const my = await getMyLoyalty(shopId, await getProducts(shopId));
-  if (!my) return (await loyaltyOn(shopId)) ? <p className="sf-notice rounded-xl p-3 text-sm">{t.loyalty.table.linkFirst}</p> : null;
+  const account = await getAccount(shopId, { products: await getProducts(shopId) });
+  if (!account) {
+    return (await loyaltyOn(shopId)) ? (
+      <p className="sf-notice flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm">
+        <span>{t.loyalty.table.linkFirst}</span>
+        <Link href={shopHref(base, "/account")} className="inline-flex min-h-11 items-center font-semibold text-sf-accent-text underline underline-offset-4">{t.loyalty.table.signIn}</Link>
+      </p>
+    ) : null;
+  }
+  const my = account.loyalty;
+  if (!my) return null;
   if (!my.settings.useTypes.includes("dine_in")) return null;
   const admin = createAdminClient();
   const { data: b } = admin ? await admin.from("table_bills").select("reward_id, reward_label, reward_amount, status").eq("id", bill).eq("shop_id", shopId).maybeSingle() : { data: null };

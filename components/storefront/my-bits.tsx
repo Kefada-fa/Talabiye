@@ -5,9 +5,9 @@ import { useId, useState, useTransition } from "react";
 import { t } from "@/lib/i18n";
 import { addressLines } from "@/lib/orders/address";
 import type { MyAddress } from "@/lib/storefront/my-orders";
-import { deleteAddressAction, forgetPhoneAction, saveAddressAction, type AddressInput } from "@/app/[slug]/my/actions";
+import { deleteAddressAction, saveAddressAction, signOutAction, type AddressInput } from "@/app/[slug]/account/actions";
 
-/* My orders (Step 11 C3): edit / remove a saved address, forget this phone. */
+/* My account: edit / remove a saved address, sign out. */
 const M = t.my;
 const btn = "inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-semibold";
 const input = "min-h-11 w-full rounded-xl border border-sf-border bg-sf-bg px-3 text-sf-text";
@@ -86,29 +86,29 @@ export function AddressCard({ slug, a, floorWord }: { slug: string; a: MyAddress
   );
 }
 
-export function ForgetPhone({ slug }: { slug: string }) {
+/** "Sign out" (this device only): the session row goes, the cookie goes, the page shows the sign-in again. */
+export function SignOutButton({ slug, label, className }: { slug: string; label: string; className?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="flex flex-col items-center gap-2">
-      <ConfirmButton
-        label={M.forget}
-        question={M.forgetConfirm}
-        yes={M.forgetYes}
-        busy={pending}
-        className={`${btn} border border-sf-border`}
-        onYes={() =>
+    <span className="inline-flex flex-col items-center gap-1">
+      <button
+        type="button"
+        disabled={pending}
+        className={className ?? `${btn} border border-sf-border`}
+        onClick={() =>
           start(async () => {
-            const r = await forgetPhoneAction(slug);
+            const r = await signOutAction(slug);
             if (!r.ok) return setError(r.error);
-            router.replace("?forgotten=1");
             router.refresh();
           })
         }
-      />
-      {error && <p role="alert" className="text-sm font-semibold">{error}</p>}
-    </div>
+      >
+        {label}
+      </button>
+      {error && <span role="alert" className="text-sm font-semibold">{error}</span>}
+    </span>
   );
 }
 

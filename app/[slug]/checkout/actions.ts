@@ -23,7 +23,8 @@ import { parseCart } from "@/lib/checkout/cart-input";
 import { cleanPin } from "@/lib/maps/config";
 import { PLACED_COOKIE, addPlaced, keepPlaced, signPlaced } from "@/lib/storefront/placed-orders";
 import { myPlaced, placedCookieOptions, placedStates } from "@/lib/storefront/placed-data";
-import { myDevice } from "@/lib/storefront/my-orders";
+import { accountToken } from "@/lib/account/session";
+import { cleanEmail } from "@/lib/account/email";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -131,6 +132,7 @@ type PlaceOrderReply =
         free?: boolean;
       }[];
       reward?: { label: string; amount: number | string } | null;
+      has_email?: boolean;
       fulfil_time?: string | null;
       table_number?: string | null;
       tva?: { rate: number; included: boolean; amount: number; added: number; number: string | null } | null;
@@ -194,6 +196,10 @@ export async function placeOrderAction(
   const fulfilDay = text(formData, "fulfil_day");
   const landmark = text(formData, "landmark");
   const language = text(formData, "language");
+  // Optional email (rewards + My account). Signed in: the form sends the signed-in email.
+  const rawEmail = text(formData, "email");
+  const email = rawEmail ? cleanEmail(rawEmail) : null;
+  if (rawEmail && !email) return { error: t.account.errors.email };
   if (giftMessage.length > 140) return { error: t.checkout.errors.giftMessage };
   if (landmark.length > 120 || (fulfilDay && !/^\d{4}-\d{2}-\d{2}$/.test(fulfilDay))) return { error: t.checkout.errors.tooLong };
 
@@ -244,9 +250,10 @@ export async function placeOrderAction(
   }
 
   const isDelivery = method === "delivery";
-  // Loyalty reward: {"wallet": id} | {"points": id}; only with this phone's My orders cookie.
+  // Loyalty reward: {"wallet": id} | {"points": id}; only for the account signed in on THIS device
+  // (sf_acct cookie, never typed) — and the order's email must be that account's email.
   const reward = parseRewardPick(text(formData, "reward"));
-  const device = reward ? await myDevice() : null;
+  const token = reward ? await accountToken() : null;
   // Cash or Whish (the database refuses Whish when the shop has it off / for dine-in).
   const payment = formData.get("payment") === "whish" ? "whish" : "cod";
   const { data, error } = await admin.rpc("place_order_pay", {
@@ -272,7 +279,8 @@ export async function placeOrderAction(
       language: ["en", "ar", "fr"].includes(language) ? language : "en",
       slot,
       table: method === "dine_in" ? table : null,
-      ...(reward && device ? { reward, my_device: device } : {}),
+      ...(email ? { email } : {}),
+      ...(reward ? { reward, account_token: token } : {}),
       ...(isDelivery
         ? {
             area_id: /^[0-9a-f-]{36}$/i.test(areaId) ? areaId : null,
@@ -366,6 +374,7 @@ export async function placeOrderAction(
     // Items-only Whish: the delivery company's fee, paid in cash to its driver (not the shop's money).
     whishCash: reply.courier_fee != null ? Number(reply.courier_fee) : 0,
     reward: reply.reward ? { label: reply.reward.label, amount: Number(reply.reward.amount) } : null,
+    account: reply.has_email === true,
   };
 
   const path = receiptPath(shop.base, reply.order_number);

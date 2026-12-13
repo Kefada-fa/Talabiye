@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from "react";
 import {
-  billAddPhoneAction, billLoyaltyAction, billRemoveRewardAction, billSetCustomerAction,
+  billAddEmailAction, billLoyaltyAction, billRemoveRewardAction, billSetCustomerAction,
   type BillLoyalty, type BoardResult,
 } from "@/app/dashboard/tables/actions";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 
 /**
- * Tables board → an open bill → "Loyalty" (Step 10b++ Part 2): which phone earns (default: the
- * first), "Add the customer's phone" (history keeps who added it), the reward and "Remove reward".
+ * Tables board → an open bill → "Loyalty": which customer earns (default: the first), "Add the
+ * customer's email" (history keeps who added it), the reward and "Remove reward".
  */
 const B = t.backoffice.loyalty.bill;
 type Act = (fn: () => Promise<BoardResult>, after?: () => void) => Promise<boolean>;
@@ -19,8 +19,7 @@ const btn = "inline-flex min-h-11 items-center justify-center rounded-xl border 
 export function BillLoyaltyBox({ billId, busy, act }: { billId: string; busy: boolean; act: Act }) {
   const [data, setData] = useState<BillLoyalty | null>(null);
   const [adding, setAdding] = useState(false);
-  const [phone, setPhone] = useState("");
-  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
 
   const [tick, setTick] = useState(0);
   const load = () => setTick((x) => x + 1);
@@ -64,7 +63,7 @@ export function BillLoyaltyBox({ billId, busy, act }: { billId: string; busy: bo
                 onChange={() => run(() => billSetCustomerAction(billId, c.id))}
               />
               <span>
-                <strong>{c.name}</strong> •••{c.phoneEnd}
+                {c.name && <strong>{c.name} </strong>}<span dir="ltr">{c.email}</span>
                 <span className="text-bo-muted">
                   {" · "}{c.addedBy ? fill(B.addedBy, { name: c.addedBy }) : B.fromLink}
                   {data.kind === "stamps" && c.stamps !== null && ` · ${fill(B.stamps, { n: c.stamps, of: data.perCard })}`}
@@ -80,22 +79,18 @@ export function BillLoyaltyBox({ billId, busy, act }: { billId: string; busy: bo
           className="flex flex-wrap items-end gap-2"
           onSubmit={(ev) => {
             ev.preventDefault();
-            run(() => billAddPhoneAction(billId, phone.trim(), name.trim()), () => { setAdding(false); setPhone(""); setName(""); });
+            run(() => billAddEmailAction(billId, email.trim()), () => { setAdding(false); setEmail(""); });
           }}
         >
-          <label className="flex min-w-32 flex-1 flex-col gap-1 font-semibold">
-            {B.phone}
-            <input className="min-h-11 rounded-xl border border-bo-border px-3 font-normal" inputMode="tel" dir="ltr" maxLength={20} value={phone} onChange={(ev) => setPhone(ev.target.value)} required />
-          </label>
-          <label className="flex min-w-32 flex-1 flex-col gap-1 font-semibold">
-            {B.name}
-            <input className="min-h-11 rounded-xl border border-bo-border px-3 font-normal" maxLength={100} value={name} onChange={(ev) => setName(ev.target.value)} />
+          <label className="flex min-w-48 flex-1 flex-col gap-1 font-semibold">
+            {B.email}
+            <input className="min-h-11 rounded-xl border border-bo-border px-3 font-normal" type="email" inputMode="email" dir="ltr" maxLength={254} value={email} onChange={(ev) => setEmail(ev.target.value)} required />
           </label>
           <button type="submit" className={`${btn} bg-bo-ink text-white`} disabled={busy}>{B.add}</button>
           <button type="button" className={btn} onClick={() => setAdding(false)}>{B.cancel}</button>
         </form>
       ) : (
-        <button type="button" className={`${btn} w-fit border-dashed`} onClick={() => setAdding(true)}>+ {B.addPhone}</button>
+        <button type="button" className={`${btn} w-fit border-dashed`} onClick={() => setAdding(true)}>+ {B.addEmail}</button>
       )}
     </section>
   );

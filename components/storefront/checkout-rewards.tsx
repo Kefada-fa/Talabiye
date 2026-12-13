@@ -9,9 +9,9 @@ import type { OrderType } from "@/lib/loyalty/rules";
 import { shopHref } from "@/lib/storefront/shop-url";
 
 /**
- * Checkout "Your rewards" (Step 10b++ Part 2). Only on a phone opened from the customer's My orders
- * link (the server reads it from the cookie) — typing a phone never shows rewards. One reward per
- * order; place_order checks everything again.
+ * Checkout "Your rewards" (Step 10b++ Part 2). Only when signed in to My account on this device
+ * (the server reads the httpOnly cookie) — typing an email never shows rewards. One reward per
+ * order; place_order checks everything again (and that the order's email is the signed-in one).
  */
 export type CheckoutLoyalty =
   | { linked: false }
@@ -42,7 +42,12 @@ export function CheckoutRewards({ data, method, base, lines, value, onChange, sh
   }, [chosenBlocked, onChange]);
 
   if (!data.linked) {
-    return <p className="sf-notice rounded-xl p-3 text-sm">{L.notLinked}</p>;
+    return (
+      <p className="sf-notice flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm">
+        <span>{L.notLinked}</span>
+        <Link href={shopHref(shopBase, "/account")} className="inline-flex min-h-11 items-center font-semibold text-sf-accent-text underline underline-offset-4">{L.signIn}</Link>
+      </p>
+    );
   }
   // Nothing to show where rewards can't be used, or no rewards at all.
   if (!data.useTypes.includes(method) || options.length === 0) return null;

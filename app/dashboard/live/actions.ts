@@ -111,6 +111,12 @@ async function orderRpc(fn: string, args: Record<string, unknown>): Promise<Boar
   return board();
 }
 
+/** OWNERS: correct the customer's email (until the order has earned; history "Email corrected by …"). */
+export async function setOrderEmailAction(orderId: string, email: string): Promise<BoardResult> {
+  if (!UUID.test(orderId) || typeof email !== "string" || email.length > 254) return { ok: false, error: L.errors.generic };
+  return orderRpc("order_set_email", { p_order: orderId, p_email: email.trim() || null });
+}
+
 /** "Whish received": paid at once, the order keeps moving. */
 export async function whishReceivedAction(orderId: string): Promise<BoardResult> {
   return UUID.test(orderId) ? orderRpc("whish_received", { p_order_id: orderId }) : { ok: false, error: L.errors.generic };

@@ -23,7 +23,8 @@ import { orderErrorText } from "@/lib/checkout/order-errors";
 import { createPublicClient } from "@/lib/supabase/public";
 import { getTableMode } from "@/lib/restaurant/table-session";
 import { TableRoundForm } from "@/components/storefront/table/table-round-form";
-import { getMyLoyalty, loyaltyOn } from "@/lib/loyalty/my";
+import { loyaltyOn } from "@/lib/loyalty/my";
+import { getAccount, type AccountData } from "@/lib/account/data";
 import type { CheckoutLoyalty } from "@/components/storefront/checkout-rewards";
 
 export const metadata: Metadata = { title: t.checkout.title };
@@ -91,15 +92,17 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
 
   const language = await getShopLanguage(shop);
   const [restaurant, shopAreas, products] = await Promise.all([checkoutRestaurant(shop, language), getShopAreas(shop), getProducts(shop.id)]);
-  const loyalty = await checkoutLoyalty(shop.id, products);
+  const account = await getAccount(shop.id, { products });
+  const loyalty = await checkoutLoyalty(shop.id, account);
   const exemptIds = products.filter((p) => p.tvaExempt).map((p) => p.id);
-  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} loyalty={loyalty} /></>;
+  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} loyalty={loyalty} account={account ? { email: account.email, addresses: account.addresses } : null} /></>;
 }
 
-/** Loyalty at checkout: this phone's rewards (My orders link), or a short "open your link" box. */
-async function checkoutLoyalty(shopId: string, products: Awaited<ReturnType<typeof getProducts>>): Promise<CheckoutLoyalty | null> {
-  const my = await getMyLoyalty(shopId, products);
-  if (my) {
+/** Loyalty at checkout: the signed-in customer's rewards, or a short "sign in to use them" box. */
+async function checkoutLoyalty(shopId: string, account: AccountData | null): Promise<CheckoutLoyalty | null> {
+  const my = account?.loyalty ?? null;
+  if (account) {
+    if (!my) return null;
     if (my.ready.length === 0 && my.pointsRewards.length === 0) return null;
     return { linked: true, useTypes: my.settings.useTypes, points: my.points, ready: my.ready, pointsRewards: my.pointsRewards };
   }

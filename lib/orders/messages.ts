@@ -37,8 +37,8 @@ export type MsgOrder = {
   courierFee?: number | null;
   /** The order's private tracking token (Step 11 C2). */
   trackToken?: string | null;
-  /** The customer's own My orders link token (a tracking link never opens My orders). */
-  myToken?: string | null;
+  /** The order has an email: the confirmation adds "See your orders and rewards: <shop>/account". */
+  hasEmail?: boolean;
   /** A review already exists (to check, shown or hidden): never ask again. */
   reviewed?: boolean;
   /** Only in the panel (full order): lines + address. */
@@ -84,7 +84,8 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     whish_number: setup.whish ? formatLebanesePhone(setup.whish.number) : "",
     pay_by: o.whish?.dueAt ? clock.format(Date.parse(o.whish.dueAt)) : "",
     track_link: o.trackToken && setup.shopBase ? `${setup.shopBase}/track/${o.trackToken}` : "",
-    my_link: o.myToken && setup.shopBase ? `${setup.shopBase}/my/${o.myToken}` : "",
+    my_link: o.hasEmail && setup.shopBase ? `${setup.shopBase}/account` : "",
+    account_link: o.hasEmail && setup.shopBase ? `${setup.shopBase}/account` : "",
   };
   return orderMessage(key, o.lang, setup.templates[key], values, {
     extra: key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null,

@@ -1,5 +1,6 @@
 import "server-only";
 import { brand } from "@/config/brand";
+import { saveDevMail } from "./dev-inbox";
 
 /**
  * Sends one email.
@@ -7,6 +8,7 @@ import { brand } from "@/config/brand";
  * - With RESEND_API_KEY set: sends through Resend (https://resend.com).
  * - Without it (local testing): prints the email to the server console
  *   and reports success, so you can test the whole flow without an account.
+ *   In development it is ALSO saved to the dev inbox: http://localhost:3000/dev/inbox
  *
  * RESEND_API_KEY is SERVER-ONLY. Never prefix it with NEXT_PUBLIC_.
  * RESEND_FROM_EMAIL must be an address on a domain you verified in Resend.
@@ -23,6 +25,9 @@ export async function sendEmail(options: {
   const apiKey = process.env.RESEND_API_KEY;
 
   if (!apiKey) {
+    await saveDevMail({ to: options.to, subject: options.subject, text: options.text, html: options.html }).catch((e) =>
+      console.error("[email] dev inbox:", e instanceof Error ? e.message : e),
+    );
     console.info(
       [
         "",

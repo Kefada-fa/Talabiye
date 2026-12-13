@@ -177,6 +177,7 @@ export function TemplatesSection({ settings }: { settings: ShopSettings }) {
     pay_by: tp.sample.payBy,
     track_link: tp.sample.trackLink,
     my_link: tp.sample.myLink,
+    account_link: tp.sample.myLink,
   };
   const labels: Record<TemplateKey, string> = {
     confirm: tp.confirm, deposit: tp.deposit, whish: tp.whish, onway_own: tp.onway_own, onway_company: tp.onway_company, review: tp.review,
@@ -209,7 +210,7 @@ export function TemplatesSection({ settings }: { settings: ShopSettings }) {
         if (key === "whish" && settings.whishNote) preview += `\n\n${settings.whishNote}`;
         // The tracking link is added at the end unless the text places {track_link} itself (Step 11 C2).
         if (WITH_TRACKING.includes(key) && !text.includes("{track_link}")) preview += `\n\n${renderTemplate(MSG_WORDS.en.track, sample)}`;
-        if (key === "confirm" && !text.includes("{my_link}")) preview += `\n${renderTemplate(MSG_WORDS.en.my, sample)}`;
+        if (key === "confirm" && !text.includes("{my_link}") && !text.includes("{account_link}")) preview += `\n${renderTemplate(MSG_WORDS.en.my, sample)}`;
         return (
           <div key={key} className="flex flex-col gap-3 rounded-xl border border-bo-border p-4">
             <TextField

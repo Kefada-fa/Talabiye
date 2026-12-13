@@ -153,6 +153,12 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           reward={receipt.reward ?? null}
         />
         {receipt.tva?.number && <p className="text-xs text-sf-muted">{fill(t.tva.number, { number: receipt.tva.number })}</p>}
+        {receipt.account && (
+          <p className="text-sm">
+            {t.account.seeIt}{" "}
+            <Link href={shopHref(await shopBaseFor(slug), "/account")} className="font-semibold text-sf-accent-text underline underline-offset-4">{t.account.seeItLink}</Link>
+          </p>
+        )}
         {receipt.fulfilDate && receipt.fulfilTime && (
           <p className="text-sm font-semibold">{fill(t.order.scheduled, { day: formatDay(receipt.fulfilDate), time: receipt.fulfilTime })}</p>
         )}

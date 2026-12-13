@@ -1,12 +1,12 @@
 import "server-only";
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ip, myDevice } from "@/lib/storefront/my-orders";
 import type { StoreProduct } from "@/lib/storefront/types";
 import { unitPrice } from "@/lib/storefront/pricing";
 import type { LoyaltyKind, LoyaltySettings, OrderType, RewardKind } from "./rules";
 import type { RewardOption } from "./reward";
 
-/** The customer's own loyalty (My orders → Rewards, checkout, table page). Server only, from the My orders cookie. */
+/** The signed-in customer's own loyalty (My account → Rewards, checkout, table page). Server only. */
 export type MyHistoryRow = {
   at: string; kind: string; unit: "stamp" | "point"; qty: number; reason: string | null; order: string | null; table: boolean;
 };
@@ -55,13 +55,9 @@ function option(r: Row, points: boolean, products: StoreProduct[] | null): Rewar
   };
 }
 
-/** Null = this phone did not open the My orders link (or the database said no). */
-export async function getMyLoyalty(shopId: string, products: StoreProduct[] | null = null): Promise<MyLoyalty | null> {
-  const device = await myDevice();
-  const admin = createAdminClient();
-  if (!device || !admin) return null;
-  const { data, error } = await admin.rpc("loyalty_my", { p_shop_id: shopId, p_device: device, p_ip: await ip() });
-  if (error || !data) return null;
+/** account_view's "loyalty" part → the page's shape (products = sold out / available checks). */
+export function readLoyalty(data: unknown, products: StoreProduct[] | null = null): MyLoyalty | null {
+  if (!data || typeof data !== "object") return null;
   const d = data as Row;
   const s = (d.settings ?? {}) as Row;
   return {
@@ -95,10 +91,10 @@ export async function getMyLoyalty(shopId: string, products: StoreProduct[] | nu
   };
 }
 
-/** Is loyalty on for this shop (for the "open your link" box)? Server only. */
-export async function loyaltyOn(shopId: string): Promise<boolean> {
+/** Is loyalty on for this shop (header Rewards button, "sign in" boxes)? Server only. */
+export const loyaltyOn = cache(async (shopId: string): Promise<boolean> => {
   const admin = createAdminClient();
   if (!admin) return false;
   const { data } = await admin.from("shop_loyalty_settings").select("kind").eq("shop_id", shopId).maybeSingle();
   return !!data && data.kind !== "off";
-}
+});

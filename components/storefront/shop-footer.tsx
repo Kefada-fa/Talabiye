@@ -102,6 +102,7 @@ export function ShopFooter({
     { href: shopHref(shop.base, "/contact"), label: f.contact },
     shop.policyOn && shop.policyText?.trim() && { href: shopHref(shop.base, "/policy"), label: f.policy },
     shop.reviewsOn && { href: shopHref(shop.base, "/reviews"), label: f.reviews },
+    { href: shopHref(shop.base, "/account"), label: t.account.footer },
   ].filter(Boolean) as { href: string; label: string }[];
   const own = links
     .map((l) => ({ label: txt(l.label, reader), href: targetHref(shop.base, l.target) }))
