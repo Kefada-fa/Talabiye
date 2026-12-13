@@ -16,6 +16,7 @@ import type { SaveResult } from "@/lib/settings/types";
 import {
   hasErrors,
   validateDelivery,
+  validatePriceList,
   validateDeposits,
   validateWhish,
   validateLabelName,
@@ -176,18 +177,63 @@ export async function saveDeliveryAction(input: unknown): Promise<SaveResult> {
   const r = validateDelivery((input ?? {}) as never, (govs ?? []).map((g) => g.name as string));
   if (hasErrors(r.errors)) return invalid(r.errors);
 
-  // Area names: English edited here; the other languages already saved are kept.
+  const by = (input as { deliveryBy?: unknown } | null)?.deliveryBy;
+  const deliveryBy = isDeliveryBy(by) ? by : "company";
+  // Own drivers: the fields are the OWN price list — saved first (the basics check the list customers see).
+  if (deliveryBy === "own" && r.value.p_delivery_on) {
+    const { data: own } = await supabase.from("delivery_price_lists").select("id").eq("shop_id", shopId).is("company_id", null).maybeSingle();
+    if (own) {
+      const p = await keepAreaNames(supabase, shopId, {
+        mode: r.value.p_delivery_mode, fixed_fee: r.value.p_delivery_fixed, fees: r.value.p_fees,
+        free_on: r.value.p_free_delivery_on, free_above: r.value.p_free_delivery_above, areas: r.value.p_areas, return_fee: null,
+      });
+      const { error } = await supabase.rpc("price_list_save", { p_shop_id: shopId, p_list_id: own.id, p_data: p });
+      if (error) return dbError(error);
+    }
+  }
+  const { error } = await supabase.rpc("save_delivery_basics", {
+    p_shop_id: shopId, p_delivery_on: r.value.p_delivery_on, p_delivery_by: deliveryBy, p_delivery_note: r.value.p_delivery_note,
+    p_pickup_on: r.value.p_pickup_on, p_pickup_note: r.value.p_pickup_note, p_areas_whatsapp_on: r.value.p_areas_whatsapp_on,
+  });
+  if (error) return dbError(error);
+  refresh();
+  return { ok: true };
+}
+
+/** Area names: English edited here; the other languages already saved are kept. */
+async function keepAreaNames<T extends { areas: { id: string | null; name: Record<string, string> }[] }>(
+  supabase: Awaited<ReturnType<typeof createClient>>, shopId: string, data: T,
+): Promise<T> {
   const { data: saved } = await supabase.from("shop_delivery_areas").select("id, name").eq("shop_id", shopId);
   const names = new Map(((saved ?? []) as { id: string; name: Record<string, string> }[]).map((a) => [a.id, a.name]));
-  const p_areas = r.value.p_areas.map((a) => ({ ...a, name: { ...(a.id ? names.get(a.id) : undefined), ...a.name } }));
-  const { error } = await supabase.rpc("save_delivery_settings", { p_shop_id: shopId, ...r.value, p_areas });
+  return { ...data, areas: data.areas.map((a) => ({ ...a, name: { ...(a.id ? names.get(a.id) : undefined), ...a.name } })) };
+}
+
+/** One delivery company's price list (its fee IS what customers pay when it is the Main company). */
+export async function savePriceListAction(listId: string, input: unknown): Promise<SaveResult> {
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  const { supabase, shopId } = owner;
+  if (!/^[0-9a-f-]{36}$/i.test(listId)) return { ok: false, error: s.errors.generic };
+  const { data: list } = await supabase.from("delivery_price_lists").select("id, company_id").eq("id", listId).eq("shop_id", shopId).maybeSingle();
+  if (!list) return { ok: false, error: s.errors.generic };
+  const { data: govs } = await supabase.from("lebanon_governorates").select("name");
+  const r = validatePriceList((input ?? {}) as never, (govs ?? []).map((g) => g.name as string), list.company_id !== null);
+  if (hasErrors(r.errors)) return invalid(r.errors);
+  const p = await keepAreaNames(supabase, shopId, r.value);
+  const { error } = await supabase.rpc("price_list_save", { p_shop_id: shopId, p_list_id: listId, p_data: p });
   if (error) return dbError(error);
-  // Who delivers (Live → Orders board columns). Only the three known values.
-  const by = (input as { deliveryBy?: unknown } | null)?.deliveryBy;
-  if (isDeliveryBy(by)) {
-    const { error: e2 } = await supabase.from("shops").update({ delivery_by: by }).eq("id", shopId);
-    if (e2) return dbError(e2);
-  }
+  refresh();
+  return { ok: true };
+}
+
+/** The Main company: its price list is what customers see at checkout. */
+export async function setMainCompanyAction(companyId: string): Promise<SaveResult> {
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  if (!/^[0-9a-f-]{36}$/i.test(companyId)) return { ok: false, error: s.errors.generic };
+  const { error } = await owner.supabase.rpc("set_main_company", { p_shop_id: owner.shopId, p_company_id: companyId });
+  if (error) return dbError(error);
   refresh();
   return { ok: true };
 }

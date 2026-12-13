@@ -22,6 +22,7 @@ import { AddonGroupsManager } from "@/components/backoffice/restaurant/addon-gro
 import { DealsList } from "@/components/backoffice/restaurant/deals-list";
 import { TablesEditor } from "@/components/backoffice/tables/tables-editor";
 import { PartnersEditor } from "./partners-editor";
+import { CompanyPriceLists } from "./price-lists";
 import type { Partners } from "@/lib/orders/delivery";
 import {
   DeliverySection,
@@ -116,6 +117,9 @@ export function SettingsSectionView({
       <div className="flex flex-col gap-4">
         {readOnly && <Note tone="warning">{s.readOnly}</Note>}
         <View settings={settings} design={design} />
+        {section === "delivery" && partners && settings.deliveryBy !== "own" && (
+          <CompanyPriceLists settings={settings} companies={partners.companies} isOwner={!readOnly} />
+        )}
         {section === "delivery" && partners && <PartnersEditor initial={partners} isOwner={!readOnly} />}
       </div>
     </SettingsProvider>

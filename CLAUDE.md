@@ -974,6 +974,27 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   minus line). "Customer pays cash instead" (`whish_to_cash`) puts the fee (+ its TVA) back into the order. No TVA
   on the courier's fee (`taxedDelivery`). Refund owed on a returned paid order = the Whish amount (items).
   Sliding rows (`RowCarousel`): visible Pause / Play; single-review stars have no "(1)" (`Stars count={null}`).
+- **Delivery price lists (migration 20261228100000):** one `delivery_price_lists` row per delivery company +
+  ONE own-drivers list per shop (mode fixed / governorate / areas, fixed_fee, free_on / free_above,
+  return_fee (companies), `customized`); fees per governorate in `delivery_price_fees`, areas =
+  `shop_delivery_areas.list_id`. `shops.main_company_id` = the Main company. **What customers pay = the
+  ACTIVE list** (`private.active_list` = `activeListOwner` in `lib/delivery/price-lists.ts`): own drivers →
+  own list; company / both → the active Main company's list (else own). Members READ lists, OWNERS write
+  (`price_list_save`, `set_main_company`, `save_delivery_basics`; old `save_delivery_settings` still works).
+  **The storefront never reads the delivery tables:** only `public.delivery_prices(shop)` (anon: mode, fees,
+  free-from, shown areas — never a company name, return fee or other list) via `getDeliveryPrices`
+  (`lib/storefront/data.ts`, overrides the shop's delivery fields). Hand-over snapshots the company's OWN fee
+  from its list (`private.list_fee` = `listFee`: area id or name in any language / governorate / fixed;
+  free delivery still pays the company) → no match = the customer's fee + `orders.company_fee_check`
+  ("Check fee" chip on the Live panel, pickup sheet, CSV note, Delivery balances; saving the fee clears it).
+  Return fee from the list. Main can't be removed / made inactive; a company with orders in transit or open
+  balances can't be removed (only "not in use"). Switching to own drivers pre-fills the own list from the
+  Main list unless the owner already saved it; nothing is lost switching back. Remembered area
+  (`sf:area:<slug>` = {id, name}) re-matches by name in today's list, else the customer picks again
+  (`readArea` / `matchArea`). Settings → Delivery: who delivers first; own → "Your delivery areas and fees";
+  company / both → "Company price lists" (`components/backoffice/settings/price-lists.tsx`: Main badge,
+  Make main, Edit price list + return fee). Company fees left the companies editor. Items-only Whish: the
+  "Cash to the driver" line gets "≈ X LBP" (order page, tracking, My orders).
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

@@ -11,8 +11,6 @@ import { addressLines } from "./address";
 
 export type Partner = {
   id: string; name: string; phone: string | null; note: string | null; active: boolean;
-  /** Companies only (Step 11 B3): null = the delivery fee the customer paid / free. */
-  feeDelivery: number | null; feeReturn: number | null;
 };
 export type Partners = { companies: Partner[]; drivers: Partner[] };
 
@@ -22,14 +20,12 @@ const readPartner = (x: Record<string, unknown>): Partner => ({
   phone: (x.phone as string | null) ?? null,
   note: (x.note as string | null) ?? null,
   active: x.active !== false,
-  feeDelivery: x.fee_delivery == null ? null : Number(x.fee_delivery),
-  feeReturn: x.fee_return == null ? null : Number(x.fee_return),
 });
 
 export async function getDeliveryPartners(shopId: string): Promise<Partners> {
   const supabase = await createClient();
   const [c, d] = await Promise.all([
-    supabase.from("delivery_companies").select("id, name, phone, note, active, fee_delivery, fee_return").eq("shop_id", shopId).order("position"),
+    supabase.from("delivery_companies").select("id, name, phone, note, active").eq("shop_id", shopId).order("position"),
     supabase.from("delivery_drivers").select("id, name, phone, note, active").eq("shop_id", shopId).order("position"),
   ]);
   return {
@@ -91,6 +87,8 @@ export type SheetLine = {
   toCollect: number;
   /** Items-only Whish: the cash is the delivery fee — "delivery fee, keep it". */
   keepIt: boolean;
+  /** The company's price list had no fee for it: the customer's fee was used ("check fee"). */
+  check: boolean;
   paid: boolean;
   /** Companies (Step 11 B3): the fee kept on the order + what the company owes the shop (negative = you owe). */
   fee: number;
@@ -123,7 +121,7 @@ export async function getHandoverSheet(id: string): Promise<HandoverSheet | null
   const { data: rows } = await supabase
     .from("orders")
     .select(
-      "id, display_number, order_number, total, status, deposit_status, deposit_amount, tracking_number, lat, lng, company_fee, " +
+      "id, display_number, order_number, total, status, deposit_status, deposit_amount, tracking_number, lat, lng, company_fee, company_fee_check, " +
         "payment_method, whish_items_only, courier_fee, " +
         "area_name, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, " +
         "customers (name, phone), order_items (quantity)",
@@ -146,6 +144,7 @@ export async function getHandoverSheet(id: string): Promise<HandoverSheet | null
       items: ((o.order_items as { quantity?: number }[] | null) ?? []).reduce((a, i) => a + Number(i.quantity ?? 0), 0),
       toCollect: collect,
       keepIt: courierKeeps(o) && collect > 0,
+      check: kind === "company" && o.company_fee_check === true,
       paid: o.status === "paid",
       fee,
       due: Math.round((collect - fee) * 100) / 100,

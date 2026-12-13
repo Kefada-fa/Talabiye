@@ -6,7 +6,7 @@ import { readSizeGuide } from "@/lib/storefront/size-guide";
 import { readFocus } from "@/lib/storefront/section-types";
 import { createClient } from "@/lib/supabase/server";
 import { shopAssetUrl } from "@/lib/storefront/photos";
-import type { CatalogLabel, ShopSettings } from "@/lib/settings/types";
+import type { CatalogLabel, PriceListRow, ShopSettings } from "@/lib/settings/types";
 import { isLang, type Localized } from "@/lib/i18n/owner-text";
 import { DEFAULT_THEME, isThemeId } from "@/lib/storefront/themes";
 import { parseThemeSettings } from "@/lib/storefront/theme-settings";
@@ -38,7 +38,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
       .eq("id", shopId)
       .maybeSingle(),
     supabase.from("lebanon_governorates").select("name, sort_order").order("sort_order"),
-    supabase.from("shop_delivery_fees").select("governorate, fee").eq("shop_id", shopId),
+    supabase.from("delivery_price_lists").select("id, company_id, customized, mode, fixed_fee, free_on, free_above, return_fee").eq("shop_id", shopId),
     supabase
       .from("shop_private_settings")
       .select(
@@ -58,13 +58,17 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
   }
   if (!shop.data) return null;
   const s = shop.data as unknown as Record<string, unknown>;
-  // Own delivery areas (members read all, hidden too). Tolerant before the migration ran.
-  const areaRows = await supabase
-    .from("shop_delivery_areas")
-    .select("id, name, fee, min_order, free_over, extra_minutes, visible, position")
-    .eq("shop_id", shopId)
-    .order("position");
-  const areas = ((areaRows.data ?? []) as Record<string, unknown>[]).map((a) => ({
+  // Price lists (members read all): fees per governorate + areas (hidden too), per list.
+  const listRows = (fees.data ?? []) as Record<string, unknown>[];
+  const listIds = listRows.map((l) => String(l.id));
+  const [areaRows, feeRows, mainRow] = await Promise.all([
+    supabase.from("shop_delivery_areas").select("id, list_id, name, fee, min_order, free_over, extra_minutes, visible, position")
+      .eq("shop_id", shopId).order("position"),
+    listIds.length ? supabase.from("delivery_price_fees").select("list_id, governorate, fee").in("list_id", listIds) : Promise.resolve({ data: [] }),
+    supabase.from("shops").select("main_company_id").eq("id", shopId).maybeSingle(),
+  ]);
+  const allAreas = ((areaRows.data ?? []) as Record<string, unknown>[]).map((a) => ({
+    listId: String(a.list_id ?? ""),
     id: a.id as string,
     name: (a.name ?? {}) as Localized,
     fee: Number(a.fee ?? 0),
@@ -73,11 +77,30 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     extraMinutes: Number(a.extra_minutes ?? 0),
     visible: a.visible !== false,
   }));
+  const allFees = (feeRows.data ?? []) as { list_id: string; governorate: string; fee: number }[];
+  const governoratesList = (govs.data ?? []).map((g) => g.name as string);
+  const priceLists: PriceListRow[] = listRows.map((l) => {
+    const id = String(l.id);
+    const feeMap = new Map(allFees.filter((f) => f.list_id === id).map((f) => [f.governorate, Number(f.fee)]));
+    return {
+      id,
+      companyId: (l.company_id as string | null) ?? null,
+      customized: l.customized === true,
+      mode: l.mode === "governorate" ? "governorate" : l.mode === "areas" ? "areas" : "fixed",
+      fixedFee: Number(l.fixed_fee ?? 0),
+      fees: Object.fromEntries(governoratesList.map((g) => [g, feeMap.get(g) ?? null])),
+      freeOn: l.free_on === true,
+      freeAbove: num(l.free_above as number | null),
+      returnFee: num(l.return_fee as number | null),
+      areas: allAreas.filter((a) => a.listId === id).map(({ listId: _l, ...a }) => (void _l, a)),
+    };
+  });
+  const own = priceLists.find((l) => l.companyId === null) ?? null;
+  const areas = own?.areas ?? [];
   const p = (priv.data ?? {}) as Record<string, unknown>;
   const n = (notif.data ?? {}) as Record<string, unknown>;
 
   const governorates = (govs.data ?? []).map((g) => g.name as string);
-  const feeMap = new Map((fees.data ?? []).map((f) => [f.governorate as string, num(f.fee)]));
   const usageMap = new Map(
     ((usage.data ?? []) as { label_id: string; products: number }[]).map((u) => [u.label_id, Number(u.products)]),
   );
@@ -131,14 +154,16 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     minOrder: num(s.min_order_amount),
     maxPieces: Number(s.max_pieces ?? 20),
     deliveryOn: Boolean(s.delivery_on),
-    deliveryMode: s.delivery_mode === "governorate" ? "governorate" : s.delivery_mode === "areas" ? "areas" : "fixed",
+    priceLists,
+    mainCompanyId: ((mainRow.data as { main_company_id?: string | null } | null)?.main_company_id) ?? null,
+    deliveryMode: own?.mode ?? "fixed",
     areas,
     areasWhatsappOn: s.areas_whatsapp_on !== false,
-    deliveryFixed: Number(s.delivery_fixed ?? 0),
+    deliveryFixed: own?.fixedFee ?? 0,
     governorates,
-    fees: Object.fromEntries(governorates.map((g) => [g, feeMap.get(g) ?? null])),
-    freeOn: Boolean(s.free_delivery_on),
-    freeAbove: num(s.free_delivery_above),
+    fees: own?.fees ?? Object.fromEntries(governorates.map((g) => [g, null])),
+    freeOn: own?.freeOn ?? false,
+    freeAbove: own?.freeAbove ?? null,
     deliveryNote: (s.delivery_note as string | null) ?? null,
     pickupOn: Boolean(s.pickup_on),
     deliveryBy: isDeliveryBy(s.delivery_by) ? s.delivery_by : "company",

@@ -53,7 +53,7 @@ export type LiveCard = {
   refundOwed: number | null;
   depositKept: number | null;
   /** Step 11 B3: still to settle with the company (fee = delivery fee, or the return fee once returned). */
-  balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null };
+  balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   /** The customer's private tracking link token (Step 11 C2). */
   trackToken: string | null;
   /** The customer's own My orders link token (never the tracking one). */
@@ -79,7 +79,7 @@ const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
   "area_name, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone, customer_my_links (token)), order_reviews (id), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
-  "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token";
+  "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token";
 
 const OPEN_STAGES = ["new", "confirmed", "preparing", "ready", "in_transit", "out_for_delivery"];
 
@@ -146,6 +146,8 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
         return f === null || f === undefined ? null : Number(f);
       })(),
       collectionId: (o.collection_id as string | null) ?? null,
+      // The company's price list had no fee for this order: the customer's fee was used ("check fee").
+      check: o.company_fee_check === true && o.stage !== "returned",
     },
     trackToken: (o.track_token as string | null) ?? null,
     myToken: myTokenOf(o.customers),
@@ -269,7 +271,7 @@ export type LiveDetail = ReceiptOrder & {
   refundOwed: number | null;
   depositKept: number | null;
   /** Step 11 B3: still to settle with the company (fee = delivery fee, or the return fee once returned). */
-  balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null };
+  balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   /** The customer's private tracking link token (Step 11 C2). */
   trackToken: string | null;
   /** The customer's own My orders link token (never the tracking one). */
@@ -285,7 +287,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, collection_id, track_token")
+      .select("id, shop_id, stage, status, payment_method, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone, customer_my_links (token)), order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token")
       .eq("id", orderId)
       .maybeSingle(),
   ]);

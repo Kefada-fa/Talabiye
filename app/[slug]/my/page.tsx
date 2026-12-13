@@ -7,6 +7,7 @@ import { formatPrice } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 import { trackState } from "@/lib/orders/track";
 import { customerSplit } from "@/lib/orders/whish-split";
+import { lbpAmount } from "@/lib/storefront/view";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { shopBaseFor } from "@/lib/storefront/shop-base";
 import { shopHref } from "@/lib/storefront/shop-url";
@@ -50,7 +51,7 @@ function statusText(o: MyOrder): string {
 }
 
 /** One total, or (Whish = items only) "On Whish $14 · Cash to the driver $4" — never one mixed total. */
-function MyTotal({ o }: { o: MyOrder }) {
+function MyTotal({ o, lbpRate }: { o: MyOrder; lbpRate: number | null }) {
   const split = o.whishAmount !== null ? customerSplit(o.total, o.total - o.whishAmount) : null;
   if (!split) return <p className="font-semibold tabular-nums">{formatPrice(o.total)}</p>;
   return (
@@ -59,6 +60,7 @@ function MyTotal({ o }: { o: MyOrder }) {
         {t.cart.split.whish} {formatPrice(split.whish)}{o.whishReceived ? ` · ${t.cart.split.paid}` : ""}
       </span>
       <span className="block text-sf-muted">{t.cart.split.cash} {formatPrice(split.cash)}</span>
+      {lbpRate && split.cash > 0 && <span className="block text-xs text-sf-muted">{fill(t.tva.lbp, { amount: lbpAmount(split.cash, lbpRate) ?? "" })}</span>}
     </p>
   );
 }
@@ -127,7 +129,7 @@ async function My({ params, searchParams }: Pick<Props, "params" | "searchParams
                   <p className="me-auto font-semibold">
                     {day.format(Date.parse(o.createdAt))} · {o.table ? fill(M.table, { table: o.table }) : M.method[o.method]}
                   </p>
-                  <MyTotal o={o} />
+                  <MyTotal o={o} lbpRate={shop.lbpRate} />
                 </div>
                 <p className="text-sm text-sf-muted">
                   {shown}{more > 0 ? ` ${plural(more, M.more)}` : ""}

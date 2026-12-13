@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { itemsOnlyActive } from "@/lib/orders/whish-split";
+import { parseDeliveryPrices, type DeliveryPrices } from "@/lib/delivery/price-lists";
 import { headers } from "next/headers";
 import { SHOP_HEADER } from "./shop-url";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -47,6 +48,27 @@ const num = (v: number | string | null | undefined): number | null =>
  * cache() → layout and page share one database call per request.
  */
 export const getShopBySlug = cache(async (slug: string): Promise<StoreShop | null> => {
+  const shop = await loadShop(slug);
+  if (!shop) return null;
+  // Delivery prices = the ACTIVE price list (own drivers, or the Main company's), never the tables.
+  const p = await getDeliveryPrices(shop.id);
+  return p ? { ...shop, deliveryMode: p.mode, deliveryFixed: p.fixedFee, freeDeliveryOn: p.freeOn, freeDeliveryAbove: p.freeAbove } : shop;
+});
+
+/**
+ * The active price list's customer-facing values (public.delivery_prices: fees, free-from, areas) —
+ * never a company name, a return fee or another list. Null before the migration / on an error.
+ */
+export const getDeliveryPrices = cache(async (shopId: string): Promise<DeliveryPrices | null> => {
+  const { data, error } = await createPublicClient().rpc("delivery_prices", { p_shop_id: shopId });
+  if (error) {
+    console.error("[storefront] delivery prices:", error.message);
+    return null;
+  }
+  return parseDeliveryPrices(data);
+});
+
+const loadShop = cache(async (slug: string): Promise<StoreShop | null> => {
   if (!isValidSlug(slug)) return null;
 
   const supabase = createPublicClient();
@@ -427,18 +449,15 @@ export const getDeliveryAreas = cache(async (shop: StoreShop): Promise<DeliveryA
     }));
   }
   const supabase = createPublicClient();
-  const [govs, districts, fees] = await Promise.all([
+  const [govs, districts, prices] = await Promise.all([
     supabase.from("lebanon_governorates").select("name, sort_order").order("sort_order"),
     supabase.from("lebanon_districts").select("governorate, name, sort_order").order("sort_order"),
-    supabase.from("shop_delivery_fees").select("governorate, fee").eq("shop_id", shop.id),
+    getDeliveryPrices(shop.id),
   ]);
   if (govs.error) throw new Error(`Could not load governorates: ${govs.error.message}`);
   if (districts.error) throw new Error(`Could not load districts: ${districts.error.message}`);
-  if (fees.error) throw new Error(`Could not load delivery fees: ${fees.error.message}`);
 
-  const feeByGov = new Map<string, number | null>(
-    (fees.data ?? []).map((f) => [f.governorate as string, num(f.fee)]),
-  );
+  const feeByGov = new Map<string, number | null>(Object.entries(prices?.fees ?? {}));
 
   return (govs.data ?? []).map((g) => ({
     governorate: g.name as string,
@@ -496,23 +515,6 @@ export const getBestSellerIds = cache(async (shopId: string): Promise<string[]> 
 /** The shop's own delivery areas customers can choose (shown ones, in order). */
 export const getShopAreas = cache(async (shop: StoreShop): Promise<ShopArea[]> => {
   if (shop.deliveryMode !== "areas") return [];
-  const { data, error } = await createPublicClient()
-    .from("shop_delivery_areas")
-    .select("id, name, fee, min_order, free_over, extra_minutes, position")
-    .eq("shop_id", shop.id)
-    .eq("visible", true)
-    .order("position");
-  if (error) {
-    // Before the areas migration ran: no areas.
-    console.error("[storefront] delivery areas:", error.message);
-    return [];
-  }
-  return (data ?? []).map((a) => ({
-    id: a.id as string,
-    name: a.name as Localized,
-    fee: num(a.fee) ?? 0,
-    minOrder: num(a.min_order),
-    freeOver: num(a.free_over),
-    extraMinutes: Number(a.extra_minutes ?? 0),
-  }));
+  // The active price list's shown areas (in order).
+  return ((await getDeliveryPrices(shop.id))?.areas ?? []).map((a) => ({ ...a }));
 });

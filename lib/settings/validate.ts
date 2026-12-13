@@ -162,6 +162,10 @@ export type DeliveryInput = {
   deliveryNote: string;
   pickupOn: boolean;
   pickupNote: string;
+  /** Who delivers: the list fields are the OWN drivers' list, checked only for "own". */
+  deliveryBy?: "company" | "own" | "both";
+  /** Company price lists only: the fee the company keeps for a returned parcel. */
+  returnFee?: string;
 };
 export function validateDelivery(input: Partial<DeliveryInput>, governorates: string[]) {
   const errors: FieldErrors = {};
@@ -170,8 +174,10 @@ export function validateDelivery(input: Partial<DeliveryInput>, governorates: st
   if (!deliveryOn && !pickupOn) errors.form = s.delivery.errors.bothOff;
   const own = input.where === "areas";
   const mode = own ? "areas" : input.mode === "governorate" ? "governorate" : "fixed";
+  // The price fields here are the own drivers' list: checked when the shop delivers itself.
+  const checkList = deliveryOn && (input.deliveryBy ?? "own") === "own";
 
-  const fixed = money(errors, "fixedFee", input.fixedFee, { min: 0, max: 1000, required: deliveryOn && mode === "fixed" });
+  const fixed = money(errors, "fixedFee", input.fixedFee, { min: 0, max: 1000, required: checkList && mode === "fixed" });
 
   // Own areas: name, fee, optional minimum / free over / extra minutes.
   const list = Array.isArray(input.areas) ? input.areas.slice(0, AREAS_MAX + 1) : [];
@@ -196,14 +202,14 @@ export function validateDelivery(input: Partial<DeliveryInput>, governorates: st
       visible: a?.visible !== false,
     };
   });
-  if (deliveryOn && own && !areas.some((a) => a.visible) && !errors.areas) errors.areas = s.delivery.errors.noArea;
+  if (checkList && own && !areas.some((a) => a.visible) && !errors.areas) errors.areas = s.delivery.errors.noArea;
   const fees: Record<string, number | null> = {};
   for (const g of governorates) {
     const n = parseMoney(input.fees?.[g] ?? "");
     if (n !== null && (Number.isNaN(n) || n > 1000)) errors[`fee:${g}`] = s.delivery.errors.fee;
     fees[g] = n === null || Number.isNaN(n) ? null : n;
   }
-  if (deliveryOn && !own && mode === "governorate" && Object.values(fees).every((f) => f === null) && !Object.keys(errors).some((k) => k.startsWith("fee:"))) {
+  if (checkList && !own && mode === "governorate" && Object.values(fees).every((f) => f === null) && !Object.keys(errors).some((k) => k.startsWith("fee:"))) {
     errors.fees = s.delivery.errors.noGovFee;
   }
 
@@ -229,6 +235,28 @@ export function validateDelivery(input: Partial<DeliveryInput>, governorates: st
       p_pickup_note: pickupNote,
       p_areas: areas,
       p_areas_whatsapp_on: input.areasWhatsappOn !== false,
+    },
+    errors,
+  };
+}
+
+/** One price list (a company's, or the own drivers'): the data for price_list_save. */
+export function validatePriceList(input: Partial<DeliveryInput>, governorates: string[], company: boolean) {
+  const r = validateDelivery({ ...input, deliveryOn: true, pickupOn: true, deliveryBy: "own" }, governorates);
+  const errors: FieldErrors = { ...r.errors };
+  delete errors.form;
+  delete errors.deliveryNote;
+  delete errors.pickupNote;
+  const returnFee = company ? money(errors, "returnFee", input.returnFee, { min: 0, max: 1000, required: false }) : null;
+  return {
+    value: {
+      mode: r.value.p_delivery_mode,
+      fixed_fee: r.value.p_delivery_fixed,
+      fees: r.value.p_fees,
+      free_on: r.value.p_free_delivery_on,
+      free_above: r.value.p_free_delivery_above,
+      areas: r.value.p_areas,
+      return_fee: returnFee,
     },
     errors,
   };

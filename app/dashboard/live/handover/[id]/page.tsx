@@ -11,6 +11,7 @@ import { getHandoverSheet } from "@/lib/orders/delivery";
 import { PrintNow } from "@/components/backoffice/restaurant/print-now";
 
 const D = t.backoffice.live.delivery;
+const B = t.backoffice.live.balances;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const when = new Intl.DateTimeFormat(t.locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Beirut" });
 
@@ -96,7 +97,12 @@ async function Sheet({ params }: { params: PageProps<"/dashboard/live/handover/[
                   {l.toCollect === 0 ? D.sheetPaid : formatPrice(l.toCollect)}
                   {l.keepIt && <span className="block text-[11px] font-normal">{D.sheetKeepIt}</span>}
                 </td>
-                {!run && <td className="p-1 text-end tabular-nums">{formatPrice(l.fee)}</td>}
+                {!run && (
+                  <td className="p-1 text-end tabular-nums">
+                    {formatPrice(l.fee)}
+                    {l.check && <span className="block text-[11px] font-bold">{B.checkFee}</span>}
+                  </td>
+                )}
                 {!run && <td className="p-1 text-end font-bold tabular-nums">{dueText(l.due)}</td>}
                 <td className="p-1 text-center">☐</td>
               </tr>

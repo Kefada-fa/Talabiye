@@ -30,7 +30,7 @@ test("CSV: quoted cells, quotes doubled, formulas made harmless, BOM for Excel",
 
 test("delivery lists: names needed, no duplicates, driver phones = Lebanese mobiles", () => {
   const ok = validatePartners("driver", [{ id: null, name: " Karim ", phone: "70 111 222", note: "", active: true }]);
-  assert.deepEqual(ok, { value: [{ id: null, name: "Karim", phone: "+96170111222", note: null, active: true, fee_delivery: null, fee_return: null }] });
+  assert.deepEqual(ok, { value: [{ id: null, name: "Karim", phone: "+96170111222", note: null, active: true }] });
   assert.ok("error" in validatePartners("driver", [{ name: "Tony", phone: "01 234 567" }])); // landline
   assert.ok("error" in validatePartners("company", [{ name: "" }]));
   assert.ok("error" in validatePartners("company", [{ name: "A" }, { name: "a" }]));
@@ -38,13 +38,9 @@ test("delivery lists: names needed, no duplicates, driver phones = Lebanese mobi
   assert.ok("error" in validatePartners("company", [{ name: "X", phone: "call me" }]));
   assert.ok("value" in validatePartners("company", [{ name: "City Express", phone: "01 555 100" }]));
   assert.ok("error" in validatePartners("company", Array.from({ length: 21 }, (_, i) => ({ name: `C${i}` }))));
-  // fees (companies): empty = null, numbers kept, bad ones refused; drivers never have fees
-  const fee = validatePartners("company", [{ name: "X", feeDelivery: "3", feeReturn: "" }]);
-  assert.ok("value" in fee && fee.value[0].fee_delivery === 3 && fee.value[0].fee_return === null);
-  assert.ok("error" in validatePartners("company", [{ name: "X", feeDelivery: "-1" }]));
-  assert.ok("error" in validatePartners("company", [{ name: "X", feeReturn: "2000" }]));
-  const d = validatePartners("driver", [{ name: "K", feeDelivery: "3" }]);
-  assert.ok("value" in d && d.value[0].fee_delivery === null);
+  // Fees live in each company's price list now: the old fields are ignored here.
+  const fee = validatePartners("company", [{ name: "X", feeDelivery: "-1" } as never]);
+  assert.ok("value" in fee && !("fee_delivery" in fee.value[0]));
   // a made-up id is dropped (the database also checks ids belong to the shop)
   const r = validatePartners("company", [{ id: "not-a-uuid", name: "X" }]);
   assert.ok("value" in r && r.value[0].id === null);

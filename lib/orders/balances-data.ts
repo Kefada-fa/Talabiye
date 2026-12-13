@@ -20,6 +20,8 @@ export type BalanceRow = BalanceLine & {
   /** When it was delivered / came back. */
   at: string;
   status: string;
+  /** The company's price list had no fee for it ("check fee"). */
+  check: boolean;
 };
 
 export type CompanyBalance = {
@@ -35,7 +37,7 @@ export type CompanyBalance = {
 const OPEN_SELECT =
   "id, display_number, order_number, stage, stage_at, returned_at, status, total, deposit_status, deposit_amount, company_fee, " +
   "payment_method, whish_items_only, courier_fee, " +
-  "company_return_fee, company_id, tracking_number, area_name, city, governorate, delivery_companies (name), customers (name)";
+  "company_return_fee, company_fee_check, company_id, tracking_number, area_name, city, governorate, delivery_companies (name), customers (name)";
 
 function readRow(o: Record<string, unknown>): BalanceRow | null {
   const line = balanceLine({
@@ -59,6 +61,7 @@ function readRow(o: Record<string, unknown>): BalanceRow | null {
     tracking: (o.tracking_number as string | null) ?? null,
     at: String((line.kind === "returned" ? o.returned_at : null) ?? o.stage_at),
     status: String(o.status),
+    check: o.company_fee_check === true && line.kind !== "returned",
   };
 }
 

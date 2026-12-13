@@ -59,8 +59,13 @@ export type ShopSettings = {
   maxPieces: number;
   // delivery + pickup
   deliveryOn: boolean;
+  /** Every price list of the shop (Step 11: the company's fee IS the customer's delivery fee). */
+  priceLists: PriceListRow[];
+  /** The Main company: its list is what customers see (company / both). */
+  mainCompanyId: string | null;
+  /** The OWN drivers' price list (mode, fees, areas, free delivery) — the companies' are in priceLists. */
   deliveryMode: "fixed" | "governorate" | "areas";
-  areas: DeliveryAreaRow[]; // the shop's own areas (all, hidden too)
+  areas: DeliveryAreaRow[]; // the own list's areas (all, hidden too)
   areasWhatsappOn: boolean;
   deliveryFixed: number;
   governorates: string[];
@@ -126,6 +131,20 @@ export type ShopSettings = {
 export type SaveResult = { ok: true; message?: string } | { ok: false; error?: string; fieldErrors?: Record<string, string> };
 
 /** One of the shop's own delivery areas (Settings → Delivery → My own areas). */
+/** One delivery price list (a company's, or the own drivers' when companyId is null). */
+export type PriceListRow = {
+  id: string;
+  companyId: string | null;
+  customized: boolean;
+  mode: "fixed" | "governorate" | "areas";
+  fixedFee: number;
+  fees: Record<string, number | null>;
+  freeOn: boolean;
+  freeAbove: number | null;
+  returnFee: number | null;
+  areas: DeliveryAreaRow[];
+};
+
 export type DeliveryAreaRow = {
   id: string;
   name: import("@/lib/i18n/owner-text").Localized;

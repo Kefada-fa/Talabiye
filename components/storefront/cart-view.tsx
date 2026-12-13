@@ -183,6 +183,10 @@ export function OrderTotals({
             <dt>{t.cart.split.cash}</dt>
             <dd className="tabular-nums">{formatPrice(split.cash)}</dd>
           </div>
+          {/* The driver is paid in cash: the same amount in LBP (shop rate, rounded to 1,000). */}
+          {lbpRate && split.cash > 0 && (
+            <p className="-mt-1 text-end text-xs text-sf-muted tabular-nums">{fill(t.tva.lbp, { amount: lbpAmount(split.cash, lbpRate) ?? "" })}</p>
+          )}
         </>
       ) : (
       <div className="flex justify-between border-t border-sf-border pt-2 text-base font-semibold">

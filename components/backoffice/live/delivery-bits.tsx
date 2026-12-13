@@ -162,7 +162,7 @@ export function DeliveryBox({
 }: {
   d: {
     method: string; stage: string | null; partner: string | null; tracking: string | null; handover: { id: string; number: number } | null; company: boolean;
-    balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null };
+    balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   };
   busy: boolean;
   onSaveTracking: (v: string) => Promise<boolean>;
@@ -199,7 +199,7 @@ export function DeliveryBox({
           {saved && <span role="status" className="w-full text-sm font-semibold text-status-paid-fg">{D.trackingSaved}</span>}
         </form>
       )}
-      {d.balance.open && <CompanyFee key={d.stage ?? ""} stage={d.stage} fee={d.balance.fee} busy={busy} onSave={onSaveFee} />}
+      {d.balance.open && <CompanyFee key={d.stage ?? ""} stage={d.stage} fee={d.balance.fee} check={d.balance.check === true} busy={busy} onSave={onSaveFee} />}
       {settle && (
         <Link href={`/dashboard/live/balances/${d.balance.companyId ?? NO_COMPANY}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
           {B.inBalances}
@@ -215,7 +215,7 @@ export function DeliveryBox({
 }
 
 /** Panel: the company fee of an order still open with its company (until collected). */
-function CompanyFee({ stage, fee, busy, onSave }: { stage: string | null; fee: number | null; busy: boolean; onSave: (v: string) => Promise<boolean> }) {
+function CompanyFee({ stage, fee, check, busy, onSave }: { stage: string | null; fee: number | null; check: boolean; busy: boolean; onSave: (v: string) => Promise<boolean> }) {
   const start = fee === null ? "" : String(fee);
   const [v, setV] = useState(start);
   const [saved, setSaved] = useState(false);
@@ -229,7 +229,10 @@ function CompanyFee({ stage, fee, busy, onSave }: { stage: string | null; fee: n
       }}
     >
       <label htmlFor={fieldId} className="flex flex-1 flex-col gap-1 text-sm font-semibold">
-        {stage === "returned" ? B.returnFee : B.fee}
+        <span className="flex flex-wrap items-center gap-2">
+          {stage === "returned" ? B.returnFee : B.fee}
+          {check && !saved && <CheckFeeChip />}
+        </span>
         <input id={fieldId} className={`${input} font-normal`} value={v} inputMode="decimal" dir="ltr" maxLength={7}
           onChange={(e) => { setV(e.target.value); setSaved(false); }} />
       </label>
@@ -238,6 +241,13 @@ function CompanyFee({ stage, fee, busy, onSave }: { stage: string | null; fee: n
         {saved ? B.feeSaved : B.feeHint}
       </span>
     </form>
+  );
+}
+
+/** The company's price list had no fee for this order: the customer's fee was used — check it. */
+export function CheckFeeChip() {
+  return (
+    <span title={B.checkFeeHint} className="rounded-full bg-bo-attention-bg px-2 py-0.5 text-xs font-bold text-bo-ink">{B.checkFee}</span>
   );
 }
 

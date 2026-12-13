@@ -96,7 +96,7 @@ export function CheckoutForm({
   const [areaId, setAreaIdState] = useState<string | null>(() => (ownAreas ? readArea(slug, shopAreas) : null));
   const setAreaId = (id: string) => {
     setAreaIdState(id);
-    saveArea(slug, id);
+    saveArea(slug, shopAreas.find((a) => a.id === id) ?? { id });
   };
   const [building, setBuilding] = useState("");
   const [floor, setFloor] = useState("");

@@ -11,7 +11,7 @@ import {
   saveReviewsAction,
 } from "@/app/dashboard/settings/actions";
 import { fill, t } from "@/lib/i18n";
-import type { ShopSettings } from "@/lib/settings/types";
+import type { PriceListRow, ShopSettings } from "@/lib/settings/types";
 import {
   AREA_NAME_MAX,
   AREAS_MAX,
@@ -144,24 +144,15 @@ export function OrderingSection({ settings }: { settings: ShopSettings }) {
 // ------------------------------------------------------- delivery + pickup
 export function DeliverySection({ settings }: { settings: ShopSettings }) {
   const d = s.delivery;
+  const ownList = settings.priceLists.find((l) => l.companyId === null) ?? null;
+  const mainList = settings.priceLists.find((l) => l.companyId !== null && l.companyId === settings.mainCompanyId) ?? null;
   const sec = useSection({
     deliveryOn: settings.deliveryOn,
-    where: (settings.deliveryMode === "areas" ? "areas" : "lebanon") as "lebanon" | "areas",
-    mode: (settings.deliveryMode === "governorate" ? "governorate" : "fixed") as "fixed" | "governorate",
-    areas: settings.areas.map((a) => ({
-      id: a.id as string | null,
-      name: a.name.en ?? Object.values(a.name).find(Boolean) ?? "",
-      fee: moneyText(a.fee),
-      minOrder: moneyText(a.minOrder),
-      freeOver: moneyText(a.freeOver),
-      extraMinutes: a.extraMinutes ? String(a.extraMinutes) : "",
-      visible: a.visible,
-    })),
+    ...listForm({
+      mode: settings.deliveryMode, areas: settings.areas, fixedFee: settings.deliveryFixed, fees: settings.fees,
+      freeOn: settings.freeOn, freeAbove: settings.freeAbove,
+    }, settings.governorates),
     areasWhatsappOn: settings.areasWhatsappOn,
-    fixedFee: moneyText(settings.deliveryFixed),
-    fees: Object.fromEntries(settings.governorates.map((g) => [g, moneyText(settings.fees[g])])) as Record<string, string>,
-    freeOn: settings.freeOn,
-    freeAbove: moneyText(settings.freeAbove),
     deliveryNote: settings.deliveryNote ?? "",
     pickupOn: settings.pickupOn,
     deliveryBy: settings.deliveryBy,
@@ -170,6 +161,16 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
   const v = sec.value;
   const e = sec.errors;
   const bothOff = !v.deliveryOn && !v.pickupOn;
+
+  // Company → own drivers: the own list starts as a copy of the Main company's (unless already saved
+  // by the owner). Switching back loses nothing: each company keeps its own list.
+  function pickBy(x: "company" | "own" | "both") {
+    sec.update("deliveryBy", x);
+    if (x === "own" && settings.deliveryBy !== "own" && ownList && !ownList.customized && mainList) {
+      const f = listForm(mainList, settings.governorates);
+      for (const k of Object.keys(f) as (keyof ListForm)[]) sec.update(k, f[k] as never);
+    }
+  }
 
   return (
     <SectionCard
@@ -185,67 +186,148 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
       <Toggle label={d.deliveryOn} hint={d.deliveryOnHint} checked={v.deliveryOn} onChange={(x) => sec.update("deliveryOn", x)} />
 
       {v.deliveryOn && (
-        <div className="flex flex-col gap-5 border-l-4 border-bo-border pl-4">
+        <div className="flex flex-col gap-5 border-s-4 border-bo-border ps-4">
+          {/* Step 1: who delivers (customers never see it). */}
           <Choice
-            label={d.where}
-            value={v.where}
-            onChange={(x) => sec.update("where", x)}
+            label={d.deliveryBy}
+            value={v.deliveryBy}
             options={[
-              { value: "lebanon", label: d.whereLebanon },
-              { value: "areas", label: d.whereAreas },
+              { value: "company", label: d.deliveryByOptions.company },
+              { value: "own", label: d.deliveryByOptions.own },
+              { value: "both", label: d.deliveryByOptions.both },
             ]}
+            onChange={pickBy}
           />
-          <p className="-mt-3 text-sm text-bo-muted">{v.where === "areas" ? d.whereAreasHint : d.whereLebanonHint}</p>
+          <p className="-mt-3 text-sm text-bo-muted">{d.deliveryByHint}</p>
 
-          {v.where === "areas" ? (
-            <AreasEditor
-              areas={v.areas}
-              errors={e}
-              onChange={(areas) => sec.update("areas", areas)}
-              whatsappOn={v.areasWhatsappOn}
-              onWhatsapp={(x) => sec.update("areasWhatsappOn", x)}
-            />
+          {v.deliveryBy === "own" ? (
+            <div className="flex flex-col gap-5">
+              <div>
+                <h3 className="font-semibold">{d.ownListTitle}</h3>
+                <p className="text-sm text-bo-muted">{d.ownListIntro}</p>
+              </div>
+              <ListFields
+                v={v}
+                e={e}
+                governorates={settings.governorates}
+                set={(k, x) => sec.update(k, x as never)}
+                whatsapp={{ on: v.areasWhatsappOn, set: (x) => sec.update("areasWhatsappOn", x) }}
+              />
+            </div>
           ) : (
-          <>
+            <Note>{v.deliveryBy === "both" ? d.companyListsBoth : d.companyLists}</Note>
+          )}
+
+          <TextField label={d.deliveryNote} hint={d.deliveryNoteHint} value={v.deliveryNote} onChange={(x) => sec.update("deliveryNote", x)} error={e.deliveryNote} max={160} />
+        </div>
+      )}
+
+      <Toggle label={d.pickupOn} hint={d.pickupOnHint} checked={v.pickupOn} onChange={(x) => sec.update("pickupOn", x)} />
+      {v.pickupOn && (
+        <div className="border-s-4 border-bo-border ps-4">
+          <TextField label={d.pickupNote} hint={d.pickupNoteHint} value={v.pickupNote} onChange={(x) => sec.update("pickupNote", x)} error={e.pickupNote} max={160} />
+        </div>
+      )}
+
+      {bothOff && <Note tone="warning">{d.errors.bothOff}</Note>}
+    </SectionCard>
+  );
+}
+
+// ------------------------------------------------------- one price list's fields
+export type ListForm = Pick<DeliveryInput, "where" | "mode" | "areas" | "fixedFee" | "fees" | "freeOn" | "freeAbove">;
+
+/** A price list (own drivers or a company's) → the form's text fields. */
+export function listForm(
+  l: Pick<PriceListRow, "mode" | "areas" | "fixedFee" | "fees" | "freeOn" | "freeAbove">,
+  governorates: string[],
+): ListForm {
+  return {
+    where: l.mode === "areas" ? "areas" : "lebanon",
+    mode: l.mode === "governorate" ? "governorate" : "fixed",
+    areas: l.areas.map((a) => ({
+      id: a.id as string | null,
+      name: a.name.en ?? Object.values(a.name).find(Boolean) ?? "",
+      fee: moneyText(a.fee),
+      minOrder: moneyText(a.minOrder),
+      freeOver: moneyText(a.freeOver),
+      extraMinutes: a.extraMinutes ? String(a.extraMinutes) : "",
+      visible: a.visible,
+    })),
+    fixedFee: moneyText(l.fixedFee),
+    fees: Object.fromEntries(governorates.map((g) => [g, moneyText(l.fees[g] ?? null)])) as Record<string, string>,
+    freeOn: l.freeOn,
+    freeAbove: moneyText(l.freeAbove),
+  };
+}
+
+/** Where (governorates or own areas), the fee(s), free delivery. Used by the own list and each company's. */
+export function ListFields({
+  v, e, governorates, set, whatsapp,
+}: {
+  v: ListForm;
+  e: Record<string, string>;
+  governorates: string[];
+  set: <K extends keyof ListForm>(k: K, x: ListForm[K]) => void;
+  whatsapp?: { on: boolean; set: (x: boolean) => void };
+}) {
+  const d = s.delivery;
+  return (
+    <>
+      <Choice
+        label={d.where}
+        value={v.where}
+        onChange={(x) => set("where", x)}
+        options={[
+          { value: "lebanon", label: d.whereLebanon },
+          { value: "areas", label: d.whereAreas },
+        ]}
+      />
+      <p className="-mt-3 text-sm text-bo-muted">{v.where === "areas" ? d.whereAreasHint : d.whereLebanonHint}</p>
+
+      {v.where === "areas" ? (
+        <AreasEditor areas={v.areas} errors={e} onChange={(areas) => set("areas", areas)} whatsapp={whatsapp} />
+      ) : (
+        <>
           <Choice
             label={d.feeType}
             value={v.mode}
-            onChange={(x) => sec.update("mode", x)}
+            onChange={(x) => set("mode", x)}
             options={[
               { value: "fixed", label: d.fixed },
               { value: "governorate", label: d.perGov },
             ]}
           />
           {v.mode === "fixed" ? (
-            <TextField label={d.fixedFee} value={v.fixedFee} onChange={(x) => sec.update("fixedFee", x)} error={e.fixedFee} inputMode="decimal" prefix="$" className="max-w-40" />
+            <TextField label={d.fixedFee} value={v.fixedFee} onChange={(x) => set("fixedFee", x)} error={e.fixedFee} inputMode="decimal" prefix="$" className="max-w-40" />
           ) : (
             <div className="flex flex-col gap-2">
               <p className="text-sm text-bo-muted">{d.perGovHint}</p>
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-start text-sm">
                 <thead>
                   <tr className="text-bo-muted">
-                    <th scope="col" className="py-2 font-semibold">{d.governorate}</th>
-                    <th scope="col" className="py-2 font-semibold">{d.fee}</th>
+                    <th scope="col" className="py-2 text-start font-semibold">{d.governorate}</th>
+                    <th scope="col" className="py-2 text-start font-semibold">{d.fee}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {settings.governorates.map((g) => {
+                  {governorates.map((g) => {
                     const fee = v.fees[g] ?? "";
                     const err = e[`fee:${g}`];
                     return (
                       <tr key={g} className="border-t border-bo-border align-top">
-                        <th scope="row" className="py-2 pr-3 text-base font-medium">{g}</th>
+                        <th scope="row" className="py-2 pe-3 text-start text-base font-medium">{g}</th>
                         <td className="py-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <div className="flex w-32 items-stretch">
-                              <span className="inline-flex items-center rounded-l-xl border border-r-0 border-bo-border bg-bo-page px-3 text-bo-muted">$</span>
+                              <span className="inline-flex items-center rounded-s-xl border border-e-0 border-bo-border bg-bo-page px-3 text-bo-muted">$</span>
                               <input
                                 aria-label={`${d.fee}: ${g}`}
                                 value={fee}
                                 inputMode="decimal"
-                                onChange={(ev) => sec.update("fees", { ...v.fees, [g]: ev.target.value })}
+                                onChange={(ev) => set("fees", { ...v.fees, [g]: ev.target.value })}
                                 aria-invalid={!!err}
-                                className={`${inputClass} rounded-l-none`}
+                                className={`${inputClass} rounded-s-none`}
                               />
                             </div>
                             {fee.trim() === "" && (
@@ -264,38 +346,14 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
               {e.fees && <p className="text-sm font-medium text-status-refused-fg">{e.fees}</p>}
             </div>
           )}
-          </>
-          )}
-
-          <Toggle label={d.freeOn} checked={v.freeOn} onChange={(x) => sec.update("freeOn", x)} />
-          {v.freeOn && (
-            <TextField label={d.freeAbove} value={v.freeAbove} onChange={(x) => sec.update("freeAbove", x)} error={e.freeAbove} inputMode="decimal" prefix="$" className="max-w-40" />
-          )}
-          <TextField label={d.deliveryNote} hint={d.deliveryNoteHint} value={v.deliveryNote} onChange={(x) => sec.update("deliveryNote", x)} error={e.deliveryNote} max={160} />
-          {/* Staff only: customers never see who delivers. */}
-          <Choice
-            label={d.deliveryBy}
-            value={v.deliveryBy}
-            options={[
-              { value: "company", label: d.deliveryByOptions.company },
-              { value: "own", label: d.deliveryByOptions.own },
-              { value: "both", label: d.deliveryByOptions.both },
-            ]}
-            onChange={(x) => sec.update("deliveryBy", x)}
-          />
-          <p className="text-sm text-bo-muted">{d.deliveryByHint}</p>
-        </div>
+        </>
       )}
 
-      <Toggle label={d.pickupOn} hint={d.pickupOnHint} checked={v.pickupOn} onChange={(x) => sec.update("pickupOn", x)} />
-      {v.pickupOn && (
-        <div className="border-l-4 border-bo-border pl-4">
-          <TextField label={d.pickupNote} hint={d.pickupNoteHint} value={v.pickupNote} onChange={(x) => sec.update("pickupNote", x)} error={e.pickupNote} max={160} />
-        </div>
+      <Toggle label={d.freeOn} checked={v.freeOn} onChange={(x) => set("freeOn", x)} />
+      {v.freeOn && (
+        <TextField label={d.freeAbove} value={v.freeAbove} onChange={(x) => set("freeAbove", x)} error={e.freeAbove} inputMode="decimal" prefix="$" className="max-w-40" />
       )}
-
-      {bothOff && <Note tone="warning">{d.errors.bothOff}</Note>}
-    </SectionCard>
+    </>
   );
 }
 
@@ -304,13 +362,12 @@ type AreaForm = DeliveryInput["areas"][number];
 
 /** The shop's own delivery areas: name, fee, optional minimum / free over / extra minutes, order, shown / hidden. */
 function AreasEditor({
-  areas, errors, onChange, whatsappOn, onWhatsapp,
+  areas, errors, onChange, whatsapp,
 }: {
   areas: AreaForm[];
   errors: Record<string, string>;
   onChange: (a: AreaForm[]) => void;
-  whatsappOn: boolean;
-  onWhatsapp: (x: boolean) => void;
+  whatsapp?: { on: boolean; set: (x: boolean) => void };
 }) {
   const d = s.delivery;
   const set = (i: number, patch: Partial<AreaForm>) => onChange(areas.map((a, j) => (j === i ? { ...a, ...patch } : a)));
@@ -359,7 +416,7 @@ function AreasEditor({
         </button>
       )}
       {errors.areas && <p className="text-sm font-medium text-status-refused-fg">{errors.areas}</p>}
-      <Toggle label={d.areasWhatsapp} hint={d.areasWhatsappHint} checked={whatsappOn} onChange={onWhatsapp} />
+      {whatsapp && <Toggle label={d.areasWhatsapp} hint={d.areasWhatsappHint} checked={whatsapp.on} onChange={whatsapp.set} />}
     </div>
   );
 }

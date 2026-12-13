@@ -8,6 +8,7 @@
  * Pure functions (unit-tested) + the area remembered in this browser.
  */
 import type { Localized } from "../i18n/owner-text";
+import { matchArea } from "../delivery/price-lists";
 
 export type ShopArea = {
   id: string;
@@ -57,19 +58,35 @@ export function orderMinimum(shopMin: number | null, area: Pick<ShopArea, "minOr
 
 const key = (slug: string) => `sf:area:${slug}`;
 
-/** The area chosen at checkout last time (this browser), if the shop still has it. */
-export function readArea(slug: string, areas: { id: string }[]): string | null {
+/** What we remember: {"id", "name"} (older browsers: the id alone). */
+export function parseRemembered(v: string | null): { id: string; name: string | null } | null {
+  if (!v) return null;
   try {
-    const v = window.localStorage.getItem(key(slug));
-    return v && areas.some((a) => a.id === v) ? v : null;
+    const x = JSON.parse(v) as { id?: unknown; name?: unknown };
+    if (x && typeof x.id === "string") return { id: x.id, name: typeof x.name === "string" ? x.name : null };
+  } catch {
+    // an older plain id
+  }
+  return { id: v, name: null };
+}
+
+/**
+ * The area chosen at checkout last time (this browser), in TODAY's list: by id, else by name (the
+ * Main company or own ↔ company may have changed the list). Null = ask again (no error, no wrong fee).
+ */
+export function readArea(slug: string, areas: { id: string; name?: Localized }[]): string | null {
+  try {
+    const r = parseRemembered(window.localStorage.getItem(key(slug)));
+    return matchArea(r, areas.map((a) => ({ id: a.id, name: a.name ?? {} })))?.id ?? null;
   } catch {
     return null;
   }
 }
 
-export function saveArea(slug: string, id: string) {
+export function saveArea(slug: string, area: { id: string; name?: Localized }) {
   try {
-    window.localStorage.setItem(key(slug), id);
+    const name = Object.values(area.name ?? {}).find((v) => typeof v === "string" && v.trim() !== "") ?? null;
+    window.localStorage.setItem(key(slug), JSON.stringify({ id: area.id, name }));
   } catch {
     // storage blocked
   }

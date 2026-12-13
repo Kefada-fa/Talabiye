@@ -8,6 +8,7 @@ import { balanceTotals, needsNote } from "@/lib/orders/balances";
 import type { BalanceRow } from "@/lib/orders/balances-data";
 import { collectAction, undoCollectionAction } from "@/app/dashboard/live/actions";
 import { dueText } from "./collection-list";
+import { CheckFeeChip } from "./delivery-bits";
 
 /* Delivery balances (Step 11 B3): collect from one company, undo a collection. */
 const B = t.backoffice.live.balances;
@@ -105,7 +106,7 @@ export function CollectForm({ companyKey, rows }: { companyKey: string; rows: Ba
                   <td className="p-2">{r.name ?? "—"}</td>
                   <td className="p-2">{r.area ?? "—"}</td>
                   <td className="p-2 text-end tabular-nums">{formatPrice(r.collect)}</td>
-                  <td className="p-2 text-end tabular-nums">{formatPrice(r.fee)}</td>
+                  <td className="p-2 text-end tabular-nums">{formatPrice(r.fee)}{r.check && <span className="ms-1 inline-block"><CheckFeeChip /></span>}</td>
                   <td className={`p-2 text-end font-semibold tabular-nums ${r.due < 0 ? "text-status-refused-fg" : ""}`}>{dueText(r.due)}</td>
                 </tr>
               ))}
