@@ -83,7 +83,11 @@ function text(formData: FormData, key: string): string {
 /** Database errors → a message safe to show the customer. */
 function friendlyError(error: { code?: string; message?: string; details?: string | null }): string {
   // Restaurant refusals come as a code + details (lib/checkout/order-errors.ts).
-  if (error.code === ORDER_ERROR_STATE) return orderErrorText(error.message, error.details) ?? t.checkout.errors.generic;
+  if (error.code === ORDER_ERROR_STATE) {
+    const text = orderErrorText(error.message, error.details);
+    if (!text) console.error("[checkout] unknown refusal code:", error.message, error.details);
+    return text ?? t.checkout.errors.generic;
+  }
   // place_order raises its own clear, customer-friendly messages as P0001.
   if (error.code === "P0001" && error.message) return error.message;
   if (error.code === "22023") return t.checkout.errors.phone; // not a Lebanese mobile
@@ -162,21 +166,27 @@ type PlaceOrderReply =
  * Anyone can post to this action, so everything is checked here AND again
  * in the database.
  */
+/** "Something went wrong" + WHY in the server window (never customer data). */
+function refused(why: string): CheckoutState {
+  console.warn(`[checkout] refused before the database: ${why}`);
+  return { error: t.checkout.errors.generic };
+}
+
 export async function placeOrderAction(
   _prev: CheckoutState,
   formData: FormData,
 ): Promise<CheckoutState> {
   const slug = text(formData, "slug");
-  if (!isValidSlug(slug)) return { error: t.checkout.errors.generic };
+  if (!isValidSlug(slug)) return refused("bad shop address");
 
   // ---- Spam checks (only possible here, before the database) ----
   // 1. Honeypot: people never see or fill this field; simple bots do.
-  if (text(formData, "website") !== "") return { error: t.checkout.errors.generic };
+  if (text(formData, "website") !== "") return refused("spam trap field was filled (browser autofill?)");
   // 2. Signed timestamp: filled in under 4 seconds = refuse.
   const tokenCheck = checkFormToken(text(formData, "form_token"), Date.now());
   if (tokenCheck === "too_fast") return { error: t.checkout.errors.tooFast };
   if (tokenCheck === "expired") return { error: t.checkout.errors.expired };
-  if (tokenCheck !== "ok") return { error: t.checkout.errors.generic };
+  if (tokenCheck !== "ok") return refused(`page timer token: ${tokenCheck}`);
 
   // ---- Form fields (checked again in the database) ----
   const name = text(formData, "name");
@@ -239,7 +249,7 @@ export async function placeOrderAction(
   const items = cart.items;
 
   const shop = await getShopBySlug(slug);
-  if (!shop) return { error: t.checkout.errors.generic };
+  if (!shop) return refused("shop not found or closed");
   if (shop.policyOn && !policyAccepted) return { error: t.checkout.errors.policy };
 
   // place_order is SERVER-ONLY: it needs the admin (secret) key.

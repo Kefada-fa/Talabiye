@@ -6594,6 +6594,13 @@ insert into sec_results (who, test, result) values
 ('server', 'free item reward: the free piece includes its add-ons (Fries $3 with Spicy mayo +$0.50 = $3.50 free)',
   pg_temp.sec_check(null, null, $q$select 1 where private.free_unit(jsonb_populate_record(null::public.order_items,
       '{"unit_price": 3.5, "addons": [{"group": "Sauce", "name": "Spicy mayo", "price": 0.5}]}'::jsonb)) = 3.5$q$, 'rows')),
+('server', 'free item reward on a piece WITH an add-on: the order goes through, item + add-on free',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o
+      where o.id = pg_temp.last_order_id() and o.reward_amount = 26 and o.discount = 26$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.extras_on_blocks();
+      select public.place_order_pay('cod', 'kefada-demo', 'Test', '70123456', 'delivery', 'Beirut', 'Beirut', 'Achrafieh', null, 'Street 1', null, null,
+        pg_temp.blocks(pg_temp.pick(array['Cheese'])), true,
+        jsonb_build_object('reward', pg_temp.loy_w(pg_temp.loy_wallet('free_item')), 'account_token', pg_temp.atok(), 'email', 'test@example.test'))$q$)),
 ('owner', 'email fix: the saved address moves with the order (the old email no longer has it)',
   pg_temp.sec_check(null, null, $q$select 1 where
       not exists (select 1 from public.customer_addresses a join public.customer_accounts c on c.id = a.account_id
