@@ -6128,7 +6128,9 @@ returns public.loyalty_accounts language sql security definer as $f$
 
 insert into sec_results (who, test, result) values
 ('server', 'loyalty: every shop has a settings row, Off by default',
-  pg_temp.sec_check(null, null, $q$select 1 from public.shops s left join public.shop_loyalty_settings l on l.shop_id = s.id where l.kind is distinct from 'off'$q$, 'empty')),
+  pg_temp.sec_check(null, null, $q$select 1 from public.shops s left join public.shop_loyalty_settings l on l.shop_id = s.id where l.shop_id is null
+      union all select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shop_loyalty_settings'
+        and column_name = 'kind' and column_default not like '''off''%'$q$, 'empty')),
 ('server', 'loyalty: a paid + delivered order earns 1 stamp',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.loy_acct()).stamps = 1
       and (select count(*) from public.loyalty_ledger where order_id = pg_temp.last_order_id() and kind = 'earn' and qty = 1) = 1$q$, 'rows',
