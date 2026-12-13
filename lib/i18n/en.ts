@@ -2648,6 +2648,7 @@ export const en = {
         deliveryByHint: "Only your team sees this — customers just see “In transit” or “Out for delivery”.",
         ownListTitle: "Your delivery areas and fees",
         ownListIntro: "What customers pay for delivery by your own drivers.",
+        noCompanyYet: "Customers pay these fees until you add your delivery company (below). Its price list then starts as a copy of them.",
         companyLists: "Your delivery fee is your delivery company's price: set it in each company's price list below. Customers see the Main company's.",
         companyListsBoth: "Customers see the Main company's price list (below). Orders you give to your own drivers cost the customer the same fee.",
         lists: {

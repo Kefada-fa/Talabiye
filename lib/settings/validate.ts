@@ -164,6 +164,8 @@ export type DeliveryInput = {
   pickupNote: string;
   /** Who delivers: the list fields are the OWN drivers' list, checked only for "own". */
   deliveryBy?: "company" | "own" | "both";
+  /** Customers see the own list (own drivers, or no Main company yet): its fields are checked + saved. */
+  ownList?: boolean;
   /** Company price lists only: the fee the company keeps for a returned parcel. */
   returnFee?: string;
 };
@@ -175,7 +177,7 @@ export function validateDelivery(input: Partial<DeliveryInput>, governorates: st
   const own = input.where === "areas";
   const mode = own ? "areas" : input.mode === "governorate" ? "governorate" : "fixed";
   // The price fields here are the own drivers' list: checked when the shop delivers itself.
-  const checkList = deliveryOn && (input.deliveryBy ?? "own") === "own";
+  const checkList = deliveryOn && (input.ownList ?? (input.deliveryBy ?? "own") === "own");
 
   const fixed = money(errors, "fixedFee", input.fixedFee, { min: 0, max: 1000, required: checkList && mode === "fixed" });
 
@@ -242,7 +244,7 @@ export function validateDelivery(input: Partial<DeliveryInput>, governorates: st
 
 /** One price list (a company's, or the own drivers'): the data for price_list_save. */
 export function validatePriceList(input: Partial<DeliveryInput>, governorates: string[], company: boolean) {
-  const r = validateDelivery({ ...input, deliveryOn: true, pickupOn: true, deliveryBy: "own" }, governorates);
+  const r = validateDelivery({ ...input, deliveryOn: true, pickupOn: true, deliveryBy: "own", ownList: true }, governorates);
   const errors: FieldErrors = { ...r.errors };
   delete errors.form;
   delete errors.deliveryNote;

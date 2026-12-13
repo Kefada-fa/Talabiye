@@ -173,14 +173,16 @@ export async function saveDeliveryAction(input: unknown): Promise<SaveResult> {
   const owner = await requireOwner();
   if (!owner) return NOT_OWNER;
   const { supabase, shopId } = owner;
-  const { data: govs } = await supabase.from("lebanon_governorates").select("name");
-  const r = validateDelivery((input ?? {}) as never, (govs ?? []).map((g) => g.name as string));
-  if (hasErrors(r.errors)) return invalid(r.errors);
-
   const by = (input as { deliveryBy?: unknown } | null)?.deliveryBy;
   const deliveryBy = isDeliveryBy(by) ? by : "company";
-  // Own drivers: the fields are the OWN price list — saved first (the basics check the list customers see).
-  if (deliveryBy === "own" && r.value.p_delivery_on) {
+  // Customers see the OWN price list (own drivers, or no Main company yet): the fields are that list —
+  // checked + saved first (the basics check the list customers see). Worked out here, never from the browser.
+  const { data: shopRow } = await supabase.from("shops").select("main_company_id").eq("id", shopId).maybeSingle();
+  const ownList = deliveryBy === "own" || !(shopRow as { main_company_id?: string | null } | null)?.main_company_id;
+  const { data: govs } = await supabase.from("lebanon_governorates").select("name");
+  const r = validateDelivery({ ...((input ?? {}) as object), ownList } as never, (govs ?? []).map((g) => g.name as string));
+  if (hasErrors(r.errors)) return invalid(r.errors);
+  if (ownList && r.value.p_delivery_on) {
     const { data: own } = await supabase.from("delivery_price_lists").select("id").eq("shop_id", shopId).is("company_id", null).maybeSingle();
     if (own) {
       const p = await keepAreaNames(supabase, shopId, {

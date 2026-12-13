@@ -161,6 +161,8 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
   const v = sec.value;
   const e = sec.errors;
   const bothOff = !v.deliveryOn && !v.pickupOn;
+  // Customers pay the own list for own drivers, and also while there is no Main company yet.
+  const ownShown = v.deliveryBy === "own" || !mainList;
 
   // Company → own drivers: the own list starts as a copy of the Main company's (unless already saved
   // by the owner). Switching back loses nothing: each company keeps its own list.
@@ -181,7 +183,7 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
       pending={sec.pending}
       error={sec.error}
       savedAt={sec.savedAt}
-      onSave={() => sec.save(saveDeliveryAction, (x) => validateDelivery(x, settings.governorates).errors)}
+      onSave={() => sec.save(saveDeliveryAction, (x) => validateDelivery({ ...x, ownList: x.deliveryBy === "own" || !mainList }, settings.governorates).errors)}
     >
       <Toggle label={d.deliveryOn} hint={d.deliveryOnHint} checked={v.deliveryOn} onChange={(x) => sec.update("deliveryOn", x)} />
 
@@ -200,11 +202,11 @@ export function DeliverySection({ settings }: { settings: ShopSettings }) {
           />
           <p className="-mt-3 text-sm text-bo-muted">{d.deliveryByHint}</p>
 
-          {v.deliveryBy === "own" ? (
+          {ownShown ? (
             <div className="flex flex-col gap-5">
               <div>
                 <h3 className="font-semibold">{d.ownListTitle}</h3>
-                <p className="text-sm text-bo-muted">{d.ownListIntro}</p>
+                <p className="text-sm text-bo-muted">{v.deliveryBy === "own" ? d.ownListIntro : d.noCompanyYet}</p>
               </div>
               <ListFields
                 v={v}
