@@ -1107,6 +1107,10 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     (theme tokens; spins with the Web Animations API ~5 turns, stops on the slice + outlines it; off for reduced motion) / scratch card (canvas + "Show my prize"); result
     "$3 off your next order! Saved in My account → Rewards · until 12 Jan" (`resultText`, `gameDate`). My account →
     "Your plays" (links to each order's tracking page). Owners turning the game Off hide unplayed plays (kept).
+- **Loyalty demo (seed.sql, Part 5):** menu-demo = Stamp card (from $10, 8 stamps = free Kunafa Box) + Spin the wheel,
+  Delivery + Dine-in (Pickup off); glow-demo = Points (10 / $1, 3 rewards) + Scratch card, Delivery + Pickup. Demo
+  customers (made-up @example.com emails) have stamps / points + ready rewards so "Customers with rewards" sorts
+  visibly; one finished order per shop has a play waiting (rami@example.com on menu-demo, rana@example.com on glow-demo).
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

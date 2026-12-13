@@ -9,6 +9,8 @@
 --        menu-demo    Menu     restaurant: add-ons, meal deal, time slots, dine-in
 --        (Step 11 D: glow-demo + menu-demo each have 2 approved reviews + 1 delivered order to review)
 --        bloom-demo   Bloom    gifts: gift wrap, occasions
+--        (Loyalty: menu-demo = Stamp card + Spin the wheel, glow-demo = Points + Scratch card,
+--         with demo customers that already have rewards)
 --      Each one has filled page sections. Photos: run `npm run demo:photos`
 --      afterwards (drawn placeholder photos for items + sections).
 --
@@ -757,6 +759,113 @@ select private.set_order_email(o.id,
    and o.table_bill_id is null
    and regexp_replace(split_part(btrim(c.name), ' ', 1), '[^A-Za-z]', '', 'g') <> ''
  order by o.created_at;
+
+-- ---------- Loyalty + game (demo shops, Step 10b++ Part 5) ----------
+-- menu-demo: Stamp card (1 stamp per order from $10, 8 stamps = a free Kunafa Box) + Spin the wheel;
+--            Delivery + Dine-in earn and give a play, Pickup doesn't.
+-- glow-demo: Points (10 per $1, 3 rewards) + Scratch card; Delivery + Pickup.
+-- A few demo customers already have stamps / points and ready rewards, so Settings → Loyalty →
+-- "Customers with rewards" shows the sort (ready rewards → their value → progress). One finished order
+-- per shop has a play waiting: sign in on My account as rami@example.com (menu-demo) or rana@example.com
+-- (glow-demo) → "Your plays".
+do $$
+declare
+  v_menu  uuid := (select id from public.shops where slug = 'menu-demo');
+  v_glow  uuid := (select id from public.shops where slug = 'glow-demo');
+  v_kun   uuid; v_fries uuid; v_brush uuid; v_lip uuid;
+  x       record;
+  v_acc   uuid;
+  v_unit  text;
+begin
+  if v_menu is null or v_glow is null then return; end if;
+  select id into v_kun from public.products where shop_id = v_menu and name = 'Kunafa Box';
+  select id into v_fries from public.products where shop_id = v_menu and name = 'Fries';
+  select id into v_brush from public.products where shop_id = v_glow and name = 'Makeup Brush Set';
+  select id into v_lip from public.products where shop_id = v_glow and name = 'Velvet Matte Lipstick';
+
+  insert into public.shop_loyalty_settings (shop_id) values (v_menu), (v_glow) on conflict (shop_id) do nothing;
+  update public.shop_loyalty_settings set
+    kind = 'stamps', stamp_min = 10, stamps_per_card = 8, card_reward_kind = 'free_item', card_reward_value = null,
+    card_reward_product_id = v_kun, card_reward_variant_id = null, card_reward_days = 90,
+    earn_types = array['delivery', 'dine_in'], use_types = array['delivery', 'dine_in'], expiry_months = 12,
+    game_kind = 'wheel', game_types = array['delivery', 'dine_in'], game_min = 10, game_days = 3,
+    game_budget = 150, prize_days = 30, prize_min = 0
+  where shop_id = v_menu;
+  update public.shop_loyalty_settings set
+    kind = 'points', points_per_usd = 10,
+    earn_types = array['delivery', 'pickup'], use_types = array['delivery', 'pickup'], expiry_months = 12,
+    game_kind = 'scratch', game_types = array['delivery', 'pickup'], game_min = 15, game_days = 3,
+    game_budget = 100, prize_days = 30, prize_min = 10
+  where shop_id = v_glow;
+
+  insert into public.loyalty_rewards (shop_id, name, kind, value, product_id, cost, min_order, position) values
+    (v_glow, pg_temp.l('$5 off'), 'amount', 5, null, 200, 0, 1),
+    (v_glow, pg_temp.l('15% off'), 'percent', 15, null, 350, 30, 2),
+    (v_glow, pg_temp.l('Free Makeup Brush Set'), 'free_item', null, v_brush, 600, 0, 3);
+
+  insert into public.game_prizes (shop_id, position, label, kind, value, product_id, chance, month_max) values
+    (v_menu, 1, pg_temp.l('$2 off'), 'amount', 2, null, 15, 30),
+    (v_menu, 2, pg_temp.l('Free Fries'), 'free_item', null, v_fries, 10, 20),
+    (v_menu, 3, pg_temp.l('+1 stamp'), 'bonus', 1, null, 15, null),
+    (v_menu, 4, pg_temp.l('10% off'), 'percent', 10, null, 10, 15),
+    (v_menu, 5, pg_temp.l('Next time'), 'nothing', null, null, 50, null),
+    (v_glow, 1, pg_temp.l('$3 off'), 'amount', 3, null, 20, 20),
+    (v_glow, 2, pg_temp.l('+50 points'), 'bonus', 50, null, 20, null),
+    (v_glow, 3, pg_temp.l('Free lipstick'), 'free_item', null, v_lip, 5, 5),
+    (v_glow, 4, pg_temp.l('Next time'), 'nothing', null, null, 55, null);
+
+  -- email · shop · stamps or points · ready rewards ('card' = the full card's free Kunafa, 'game2' = $2 off,
+  -- 'game3' = $3 off, 'lip' = a free lipstick from the game)
+  for x in select * from (values
+    ('rami@example.com',   v_menu, 3,   array['card', 'game2']),
+    ('joelle@example.com', v_menu, 7,   array['card']),
+    ('omar@example.com',   v_menu, 5,   array['game2']),
+    ('nour@example.com',   v_menu, 6,   array[]::text[]),
+    ('lina@example.com',   v_menu, 2,   array[]::text[]),
+    ('lara@example.com',   v_glow, 640, array['game3', 'lip']),
+    ('tony@example.com',   v_glow, 420, array['game3']),
+    ('rana@example.com',   v_glow, 380, array[]::text[]),
+    ('hadi@example.com',   v_glow, 120, array[]::text[]),
+    ('dana@example.com',   v_glow, 50,  array[]::text[])
+  ) as v(email, shop, qty, ready)
+  loop
+    select id into v_acc from public.customer_accounts where shop_id = x.shop and email = x.email;
+    continue when v_acc is null;
+    v_unit := case when x.shop = v_menu then 'stamp' else 'point' end;
+    insert into public.loyalty_accounts (shop_id, account_id, stamps, points, cards_done, last_earn_at, expires_at)
+    values (x.shop, v_acc, case when v_unit = 'stamp' then x.qty else 0 end, case when v_unit = 'point' then x.qty else 0 end,
+            case when 'card' = any (x.ready) then 1 else 0 end, now() - interval '2 days', now() + interval '12 months');
+    insert into public.loyalty_ledger (shop_id, account_id, unit, kind, qty, balance, reason, created_at)
+    values (x.shop, v_acc, v_unit, 'adjust', x.qty, x.qty, 'Demo data', now() - interval '2 days');
+    if 'card' = any (x.ready) then
+      insert into public.customer_rewards (shop_id, account_id, source, kind, product_id, item_name, expires_at, created_at)
+      values (x.shop, v_acc, 'card', 'free_item', v_kun, 'Kunafa Box', now() + interval '80 days', now() - interval '10 days');
+    end if;
+    if 'game2' = any (x.ready) then
+      insert into public.customer_rewards (shop_id, account_id, source, kind, value, name, expires_at, created_at)
+      values (x.shop, v_acc, 'game', 'amount', 2, pg_temp.l('$2 off'), now() + interval '20 days', now() - interval '10 days');
+    end if;
+    if 'game3' = any (x.ready) then
+      insert into public.customer_rewards (shop_id, account_id, source, kind, value, name, min_order, expires_at, created_at)
+      values (x.shop, v_acc, 'game', 'amount', 3, pg_temp.l('$3 off'), 10, now() + interval '25 days', now() - interval '5 days');
+    end if;
+    if 'lip' = any (x.ready) then
+      insert into public.customer_rewards (shop_id, account_id, source, kind, product_id, item_name, name, min_order, expires_at, created_at)
+      values (x.shop, v_acc, 'game', 'free_item', v_lip, 'Velvet Matte Lipstick', pg_temp.l('Free lipstick'), 10,
+              now() + interval '12 days', now() - interval '18 days');
+    end if;
+  end loop;
+
+  -- A play waiting on one finished order per shop (the newest done order of that email).
+  insert into public.game_plays (shop_id, order_id, account_id, play_until)
+  select distinct on (o.shop_id) o.shop_id, o.id, o.account_id, now() + interval '3 days'
+    from public.orders o
+    join public.customer_accounts a on a.id = o.account_id
+   where (o.shop_id, a.email) in ((v_menu, 'rami@example.com'), (v_glow, 'rana@example.com'))
+     and private.loyalty_done(o)
+   order by o.shop_id, o.created_at desc
+  on conflict (order_id) do nothing;
+end $$;
 
 -- ---------- 3. Where new-order emails go (demo shops) ----------
 -- 👉 To get order emails from the demo shops, put your own address here
