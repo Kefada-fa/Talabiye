@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { shopOrderTypes, validateLoyalty, type LoyaltyForm } from "@/lib/loyalty/rules";
 import type { SaveResult } from "@/lib/settings/types";
 import { readCustomers, readHistory, type LoyaltyCustomers, type LoyaltyHistory } from "@/lib/loyalty/customers";
+import { validateGame, type GameForm } from "@/lib/loyalty/game";
 
 const s = t.backoffice.settings;
 
@@ -32,6 +33,35 @@ export async function saveLoyaltyAction(form: LoyaltyForm): Promise<SaveResult> 
   });
   if (error) {
     console.error("[loyalty]", error.code, error.message);
+    if (error.code === "42501") return { ok: false, error: s.errors.notOwner };
+    return { ok: false, error: error.code === "22023" ? error.message : s.errors.generic };
+  }
+  return { ok: true };
+}
+
+/** Settings → Loyalty → Game (owners; loyalty_save_game checks everything again, all or nothing). */
+export async function saveGameAction(form: GameForm): Promise<SaveResult> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || ctx.current.role !== "owner") return { ok: false, error: s.errors.notOwner };
+  const shopId = ctx.current.id;
+  const supabase = await createClient();
+  const [{ data: products }, { data: rest }, { data: loy }] = await Promise.all([
+    supabase.from("products").select("id, kind").eq("shop_id", shopId),
+    supabase.from("shop_restaurant_settings").select("restaurant_on, dine_in_on").eq("shop_id", shopId).maybeSingle(),
+    supabase.from("shop_loyalty_settings").select("kind").eq("shop_id", shopId).maybeSingle(),
+  ]);
+  const checked = validateGame(form, {
+    productIds: new Set(((products ?? []) as { id: string; kind: string }[]).filter((p) => p.kind !== "deal").map((p) => p.id)),
+    types: shopOrderTypes(!!(rest?.restaurant_on && rest?.dine_in_on)),
+    loyaltyOn: !!loy && loy.kind !== "off",
+  });
+  if (!checked.value) {
+    const first = Object.values(checked.errors)[0];
+    return { ok: false, error: first ?? s.errors.fixFields, fieldErrors: checked.errors };
+  }
+  const { error } = await supabase.rpc("loyalty_save_game", { p_shop_id: shopId, p_game: checked.value.game, p_prizes: checked.value.prizes });
+  if (error) {
+    console.error("[loyalty game]", error.code, error.message);
     if (error.code === "42501") return { ok: false, error: s.errors.notOwner };
     return { ok: false, error: error.code === "22023" ? error.message : s.errors.generic };
   }

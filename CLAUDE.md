@@ -1085,6 +1085,28 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   Adjust (OWNERS: `loyalty_adjust(shop, account, qty, reason)`, the shop's current unit, reason 3–200, never below 0,
   added stamps fill cards). Rules + texts in `lib/loyalty/customers.ts` (unit-tested), actions in
   `app/dashboard/settings/loyalty-actions.ts`.
+- **Loyalty Part 4 = the game after an order (migration 20270101160000):** Settings → Loyalty → "Game" tab (OWNERS;
+  `components/backoffice/settings/loyalty-game.tsx`, `saveGameAction` → `loyalty_save_game(shop, game, prizes)`, all or
+  nothing). `shop_loyalty_settings`: game_kind off | wheel | scratch, game_types, game_min (products after discounts +
+  rewards), game_days (1–30), game_budget ($ per Beirut month, null = none), prize_days (null = never ends), prize_min.
+  `game_prizes` (owners read): label {en,…} ≤ 40, kind amount | percent | free_item | bonus (stamps / points in the shop's
+  current type) | nothing ("Next time") — NEVER cash —, value, item + option, chance %, month_max, active, position, ≤ 12.
+  Chances of the prizes that are on = exactly 100 when the game is on ("✓ 100%" / "Missing 15%": `chanceText`).
+  - `game_plays` (no grants; ONE per order, unique): made by trigger `orders_game` → `private.game_settle` when the order
+    is DONE (= loyalty_done), has an email account, its type is ticked and `loyalty_base` ≥ game_min; table rounds never.
+    Not done any more → an unplayed play is deleted, a READY prize from it is revoked.
+  - `game_play(shop, track_token, ip)` SERVER ONLY (admin client, `lib/loyalty/game-data.ts`, rate limit 'game' 30 / 10
+    min per IP): per-shop advisory lock, roll 0–9999 from `gen_random_bytes`, walk the ON prizes in order; a prize at its
+    monthly max / over the budget / item gone keeps its slice but gives "Next time" and the wheel stops on the first
+    "Next time" slice (other odds never go up). Budget = `private.game_spent`: $ off + free item counted when WON
+    (`game_plays.budget_value`), % off when USED (used_amount); bonus never. Wins → `customer_rewards` source 'game'
+    (min_order = prize_min, expires prize_days) or bonus stamps / points (ledger kind 'game', fills cards). Pressing again
+    = the same result. `game_state` (page data: slices = labels only, never chances), `game_mine` (My account).
+    Same pick rule in TS `pickPrize` (`lib/loyalty/game.ts`, unit-tested with fixed rolls).
+  - Customer: tracking page (finished order with a play) `GamePlay` (`components/storefront/game-play.tsx`): SVG wheel
+    (theme tokens, `.sf-wheel` transition, off for reduced motion) / scratch card (canvas + "Show my prize"); result
+    "$3 off your next order! Saved in My account → Rewards · until 12 Jan" (`resultText`, `gameDate`). My account →
+    "Your plays" (links to each order's tracking page). Owners turning the game Off hide unplayed plays (kept).
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

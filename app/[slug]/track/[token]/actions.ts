@@ -5,6 +5,15 @@ import { getShopBySlug } from "@/lib/storefront/data";
 import { getTrack } from "@/lib/storefront/track-data";
 import { waitsForWhish } from "@/lib/orders/track";
 import { saveWhishProof, type ProofResult } from "@/lib/checkout/proof-upload";
+import { playGame, type PlayResult } from "@/lib/loyalty/game-data";
+
+/** "Spin" / "Scratch" (Loyalty Part 4): the private tracking link is the proof; the server picks the prize. */
+export async function playGameAction(slug: string, token: string): Promise<PlayResult> {
+  if (typeof slug !== "string" || typeof token !== "string") return { ok: false, error: "game_none" };
+  const shop = await getShopBySlug(slug);
+  if (!shop) return { ok: false, error: "game_none" };
+  return playGame(shop.id, token);
+}
 
 /**
  * The Whish screenshot from the tracking page (Step 11 C2): the private

@@ -16,6 +16,9 @@ import { getReorderLines } from "@/lib/storefront/reorder";
 import { ReorderButton } from "@/components/storefront/track-bits";
 import { AddressCard, SignOutButton } from "@/components/storefront/my-bits";
 import { MyRewards } from "@/components/storefront/my-rewards";
+import { accountToken } from "@/lib/account/session";
+import { readMyPlays } from "@/lib/loyalty/game-data";
+import { gameDate } from "@/lib/loyalty/game";
 import { AccountSignIn } from "@/components/storefront/account-sign-in";
 
 type Props = PageProps<"/[slug]/account">;
@@ -94,6 +97,9 @@ async function Account({ params }: Pick<Props, "params">) {
   const loyalty = data.loyalty;
   const reorder = await getReorderLines(shop.id, data.orders.map((o) => o.trackToken ?? ""));
   const live = data.orders.find(isLive) ?? null;
+  // Plays waiting (the game after an order): each opens that order's tracking page, where the game is.
+  const token = await accountToken();
+  const plays = token ? await readMyPlays(shop.id, token) : [];
   const past = data.orders.filter((o) => o !== live);
 
   return (
@@ -111,6 +117,20 @@ async function Account({ params }: Pick<Props, "params">) {
             <p className="text-sm opacity-80">{live.number} · {live.whishAmount !== null && live.whishAmount < live.total ? `${t.cart.split.whish} ${formatPrice(live.whishAmount)} · ${t.cart.split.cash} ${formatPrice(live.total - live.whishAmount)}` : formatPrice(live.total)}</p>
           </div>
           <Link href={shopHref(base, `/track/${live.trackToken}`)} className={`${btn} bg-sf-bg text-sf-text`}>{M.track}</Link>
+        </section>
+      )}
+
+      {plays.length > 0 && (
+        <section aria-labelledby="my-plays" className="flex flex-col gap-2 rounded-3xl border border-sf-border bg-sf-surface p-5">
+          <h2 id="my-plays" className="font-sf-heading text-xl font-semibold">{t.game.myTitle}</h2>
+          <ul className="flex flex-col gap-2">
+            {plays.map((p) => (
+              <li key={p.trackToken} className="flex flex-wrap items-center gap-3">
+                <span className="me-auto text-sm text-sf-muted">{fill(t.game.myOrder, { n: p.order, date: gameDate(p.playUntil) })}</span>
+                <Link href={shopHref(base, `/track/${p.trackToken}#game-title`)} className={`${btn} bg-sf-accent text-sf-on-accent`}>{t.game.open}</Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

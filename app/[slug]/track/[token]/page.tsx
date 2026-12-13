@@ -22,7 +22,9 @@ import { OrderTotals } from "@/components/storefront/cart-view";
 import { customerSplit, whishDue } from "@/lib/orders/whish-split";
 import { WhishPay } from "@/components/storefront/whish-pay";
 import { ReorderButton, TrackRefresh } from "@/components/storefront/track-bits";
-import { uploadTrackProofAction } from "./actions";
+import { playGameAction, uploadTrackProofAction } from "./actions";
+import { readGame } from "@/lib/loyalty/game-data";
+import { GamePlay } from "@/components/storefront/game-play";
 
 type Props = PageProps<"/[slug]/track/[token]">;
 
@@ -72,6 +74,7 @@ async function Track({ params }: { params: Props["params"] }) {
   }
   const o = r.order;
   const lang = await getShopLanguage(shop);
+  const game = await readGame(shop.id, token);
   const state = trackState({ method: o.method, courier: o.courier, stage: o.stage, status: o.status, returned: o.returned });
   const head = state.end ? T.end[state.end] : T.now[state.current ?? "received"];
   // The small label above the headline, unless it would say the same thing ("Delivered" / "Delivered").
@@ -180,6 +183,15 @@ async function Track({ params }: { params: Props["params"] }) {
             </li>
           ))}
         </ol>
+      )}
+
+      {/* The game after an order (Loyalty Part 4): only when this order has a play. */}
+      {state.finished && game && (
+        <GamePlay
+          initial={game}
+          play={playGameAction.bind(null, slug, token)}
+          rewardsHref={signedIn ? shopHref(base, "/account") : null}
+        />
       )}
 
       {/* Done: rate + order again. */}

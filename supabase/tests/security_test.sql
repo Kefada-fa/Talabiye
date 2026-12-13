@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'table_bill_add_email', 'table_bill_set_account', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_add_email', 'table_bill_set_account', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -6729,6 +6729,137 @@ insert into sec_results (who, test, result) values
     $q$select public.loyalty_adjust(pg_temp.demo_id(), pg_temp.loy_cust_make(), 1, 'Gift')$q$, 'denied')),
 ('anon', 'adjust: visitors can''t',
   pg_temp.sec_check('anon', null, $q$select public.loyalty_adjust(gen_random_uuid(), gen_random_uuid(), 1, 'Gift')$q$, 'denied'));
+
+-- =====================================================================
+-- G18. Loyalty Part 4: the game (migration 20270101160000)
+-- =====================================================================
+create or replace function pg_temp.prize(p_label text, p_kind text, p_value numeric, p_chance numeric, p_max integer default null)
+returns jsonb language sql as $f$
+  select jsonb_build_object('label', jsonb_build_object('en', p_label), 'kind', p_kind, 'value', p_value, 'chance', p_chance,
+                            'month_max', p_max, 'active', true)
+$f$;
+-- The owner turns on the wheel with these prizes (+ settings), stamp card on.
+create or replace function pg_temp.game_on(p_prizes jsonb, p_extra jsonb default '{}')
+returns void language plpgsql as $f$
+begin
+  perform pg_temp.loy('stamps');
+  perform pg_temp.as_owner();
+  perform public.loyalty_save_game(pg_temp.demo_id(),
+    jsonb_build_object('kind', 'wheel', 'types', coalesce(p_extra -> 'types', '["delivery", "pickup"]'::jsonb),
+                       'min', coalesce(p_extra ->> 'min', '0'), 'days', 3, 'budget', p_extra ->> 'budget',
+                       'prize_days', 30, 'prize_min', coalesce(p_extra ->> 'prize_min', '0')),
+    p_prizes);
+end;
+$f$;
+create or replace function pg_temp.gtok() returns text language sql security definer as $f$
+  select track_token from public.orders where id = pg_temp.last_order_id() $f$;
+create or replace function pg_temp.gplay() returns jsonb language sql as $f$
+  select public.game_play(pg_temp.demo_id(), pg_temp.gtok(), '9.9.9.9') $f$;
+create or replace function pg_temp.gplays() returns bigint language sql security definer as $f$
+  select count(*) from public.game_plays where order_id = pg_temp.last_order_id() $f$;
+create or replace function pg_temp.five_off() returns jsonb language sql as $f$
+  select jsonb_build_array(pg_temp.prize('$5 off', 'amount', 5, 100)) $f$;
+
+insert into sec_results (who, test, result) values
+('owner', 'game: the owner saves a wheel (chances = 100) (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.shop_loyalty_settings s where s.shop_id = pg_temp.demo_id() and s.game_kind = 'wheel'
+      and (select count(*) from public.game_prizes g where g.shop_id = s.shop_id) = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('$5 off', 'amount', 5, 30), pg_temp.prize('Next time', 'nothing', null, 70)))$q$)),
+('owner', 'game: chances must add up to 100',
+  pg_temp.sec_check(null, null, $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('$5 off', 'amount', 5, 30), pg_temp.prize('Next time', 'nothing', null, 60)))$q$,
+    'error', 'add up to 100')),
+('owner', 'game: a label with HTML is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('<script>x', 'amount', 5, 100)))$q$, 'error', 'no HTML')),
+('owner', 'game: a free item must be one of the shop''s items',
+  pg_temp.sec_check(null, null, $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('Free', 'free_item', null, 100) || jsonb_build_object('product_id', gen_random_uuid())))$q$,
+    'error', 'one of your items')),
+('owner', 'game: no cash prize type exists',
+  pg_temp.sec_check(null, null, $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('Cash', 'cash', 5, 100)))$q$, 'error', 'choose a prize type')),
+('staff', 'game: staff can''t change the game',
+  pg_temp.sec_check(null, null, $q$select public.loyalty_save_game(pg_temp.demo_id(), '{"kind": "off", "types": ["delivery"]}', '[]')$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('auth', 'game: another shop''s user can''t change it',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000009', $q$select public.loyalty_save_game(pg_temp.demo_id(), '{"kind": "off", "types": ["delivery"]}', '[]')$q$, 'denied')),
+('staff', 'game: staff can''t read the prizes (owners only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select 1 from public.game_prizes where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.as_staff()$q$)),
+('server', 'game: a done order (paid + delivered, with an email) gets ONE play',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.gplays() = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done()$q$)),
+('server', 'game: an order that isn''t done yet has no play',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.gplays() = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.pl_order()$q$)),
+('server', 'game: an order under the game minimum has no play',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.gplays() = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off(), '{"min": 100}'); select pg_temp.loy_done()$q$)),
+('server', 'game: an order type that isn''t ticked has no play',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.gplays() = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off(), '{"types": ["pickup"]}'); select pg_temp.loy_done()$q$)),
+('server', 'game: an order without an email has no play',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.gplays() = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.pay_order('cod'); select pg_temp.as_staff();
+      select public.order_stage(pg_temp.last_order_id(), 'confirmed'); select public.mark_paid(pg_temp.last_order_id())$q$)),
+('server', 'game: a $5 prize goes to the email''s wallet (game, prize minimum, valid 30 days)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_rewards r where r.account_id = pg_temp.loy_cust_make() and r.source = 'game'
+      and r.kind = 'amount' and r.value = 5 and r.state = 'ready' and r.min_order = 20 and r.expires_at > now() + interval '29 days'$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off(), '{"prize_min": 20}'); select pg_temp.loy_done(); select pg_temp.gplay()$q$)),
+('server', 'game: pressing twice gives the same result and ONE prize',
+  pg_temp.sec_check(null, null, $q$select 1 where (select count(*) from public.customer_rewards r where r.account_id = pg_temp.loy_cust_make() and r.source = 'game') = 1
+      and (pg_temp.gplay() -> 'result' ->> 'kind') = 'amount'$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done(); select pg_temp.gplay(); select pg_temp.gplay()$q$)),
+('server', 'game: "Next time" gives nothing',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.gplay() -> 'result' ->> 'kind') = 'nothing'
+      and not exists (select 1 from public.customer_rewards r where r.account_id = pg_temp.loy_cust_make() and r.source = 'game')$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('Next time', 'nothing', null, 100))); select pg_temp.loy_done()$q$)),
+('server', 'game: a prize at its monthly max gives "Next time" (its slice stays)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.gplay() -> 'result' ->> 'kind') = 'nothing'$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('$5 off', 'amount', 5, 100, 1)));
+      select pg_temp.loy_done(); select pg_temp.gplay(); select pg_temp.loy_done()$q$)),
+('server', 'game: a prize that can''t come out stops the wheel on a "Next time" slice',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.gplay() -> 'result' ->> 'slice')::int = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('$5 off', 'amount', 5, 100), pg_temp.prize('Next time', 'nothing', null, 0)), '{"budget": 1}');
+      select pg_temp.loy_done()$q$)),
+('server', 'game: a prize that doesn''t fit the monthly budget gives "Next time"',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.gplay() -> 'result' ->> 'kind') = 'nothing'$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off(), '{"budget": 3}'); select pg_temp.loy_done()$q$)),
+('server', 'game: the budget counts won prizes (a second $5 doesn''t fit $8)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.gplay() -> 'result' ->> 'kind') = 'nothing'$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off(), '{"budget": 8}'); select pg_temp.loy_done(); select pg_temp.gplay(); select pg_temp.loy_done()$q$)),
+('server', 'game: bonus stamps are added (history line "game")',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_accounts a where a.account_id = pg_temp.loy_cust_make() and a.stamps = 3
+      and exists (select 1 from public.loyalty_ledger l where l.account_id = a.account_id and l.kind = 'game' and l.qty = 2)$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(jsonb_build_array(pg_temp.prize('+2 stamps', 'bonus', 2, 100))); select pg_temp.loy_done(); select pg_temp.gplay()$q$)),
+('server', 'game: a play past its date is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.gplay()$q$, 'error', 'game_expired',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done();
+      update public.game_plays set play_until = now() - interval '1 minute' where order_id = pg_temp.last_order_id()$q$)),
+('server', 'game: another shop''s address can''t play this order',
+  pg_temp.sec_check(null, null, $q$select public.game_play(gen_random_uuid(), pg_temp.gtok(), '9.9.9.9')$q$, 'error', 'game_none',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done()$q$)),
+('server', 'game: the page sees the slices but never the chances',
+  pg_temp.sec_check(null, null, $q$select 1 where jsonb_array_length(public.game_state(pg_temp.demo_id(), pg_temp.gtok()) -> 'slices') = 1
+      and not (public.game_state(pg_temp.demo_id(), pg_temp.gtok()) -> 'slices' -> 0 ? 'chance')$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done()$q$)),
+('server', 'game: My account lists the play of the signed-in email',
+  pg_temp.sec_check(null, null, $q$select 1 where jsonb_array_length(public.game_mine(pg_temp.demo_id(), pg_temp.atok())) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done(); select pg_temp.loy_link()$q$)),
+('server', 'game: another email signed in sees no play',
+  pg_temp.sec_check(null, null, $q$select 1 where jsonb_array_length(public.game_mine(pg_temp.demo_id(), pg_temp.atok())) = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done(); select pg_temp.loy_link('other@example.test')$q$)),
+('anon', 'game: visitors can''t call the game functions directly',
+  pg_temp.sec_check('anon', null, $q$select public.game_play(gen_random_uuid(), repeat('a', 48), '1.1.1.1')$q$, 'denied')),
+('staff', 'game: logged-in users can''t call game_state directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select public.game_state(pg_temp.demo_id(), repeat('a', 48))$q$, 'denied')),
+('server', 'game: an order that comes back before playing loses its play',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.gplays() = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done(); select pg_temp.as_staff();
+      select public.order_return(pg_temp.last_order_id(), 'damaged', false, null)$q$)),
+('server', 'game: a prize from an order that comes back is taken back while unused',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_rewards r where r.account_id = pg_temp.loy_cust_make() and r.source = 'game' and r.state = 'revoked'$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.loy_done(); select pg_temp.gplay(); select pg_temp.as_staff();
+      select public.order_return(pg_temp.last_order_id(), 'damaged', false, null)$q$)),
+('anon', 'game: plays are never readable',
+  pg_temp.sec_check('anon', null, $q$select * from public.game_plays$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS

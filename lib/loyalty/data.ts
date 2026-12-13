@@ -2,10 +2,19 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { shopUrl } from "@/lib/storefront/shop-url";
 import type { LoyaltyKind, LoyaltySettings, OrderType, PointsReward, RewardKind } from "./rules";
+import type { GameKind, PrizeKind } from "./game";
 
 export type LoyaltyProduct = { id: string; name: string; variants: { id: string; label: string }[] };
 export type LoyaltyMonth = {
   rewardsUsed: number; rewardsValue: number; prizes: number; prizesValue: number; customers: number; cameBackPct: number | null;
+};
+export type GamePrizeData = {
+  id: string; label: string; kind: PrizeKind; value: number | null; productId: string | null; variantId: string | null;
+  chance: number; monthMax: number | null; active: boolean;
+};
+export type GameData = {
+  kind: GameKind; types: OrderType[]; min: number; days: number; budget: number | null; prizeDays: number | null; prizeMin: number;
+  prizes: GamePrizeData[];
 };
 export type LoyaltyData = {
   settings: LoyaltySettings | null;   // null for staff (owners only)
@@ -13,6 +22,8 @@ export type LoyaltyData = {
   products: LoyaltyProduct[];
   dineIn: boolean;
   month: LoyaltyMonth | null;
+  /** The game after an order (owners only; null for staff). */
+  game: GameData | null;
   /** For the Customers tab's WhatsApp message: the shop's name + its My account address. */
   shop: { name: string; accountLink: string };
 };
@@ -45,15 +56,17 @@ export async function getLoyaltyData(shopId: string, isOwner: boolean, shopInfo:
   const rest = supabase.from("shop_restaurant_settings").select("restaurant_on, dine_in_on").eq("shop_id", shopId).maybeSingle();
   if (!isOwner) {
     const { data: r } = await rest;
-    return { settings: null, rewards: [], products: [], dineIn: !!(r?.restaurant_on && r?.dine_in_on), month: null, shop };
+    return { settings: null, rewards: [], products: [], dineIn: !!(r?.restaurant_on && r?.dine_in_on), month: null, shop, game: null };
   }
-  const [s, rw, pr, r, m] = await Promise.all([
+  const [s, rw, pr, r, m, gp] = await Promise.all([
     supabase.from("shop_loyalty_settings").select("*").eq("shop_id", shopId).maybeSingle(),
     supabase.from("loyalty_rewards").select("id, name, kind, value, product_id, variant_id, cost, min_order, active").eq("shop_id", shopId).order("position"),
     supabase.from("products").select("id, name, kind, product_variants (id, label, sort_order)").eq("shop_id", shopId).order("name"),
     rest,
     supabase.rpc("loyalty_month", { p_shop_id: shopId }),
+    supabase.from("game_prizes").select("id, label, kind, value, product_id, variant_id, chance, month_max, active").eq("shop_id", shopId).order("position"),
   ]);
+  const st = (s.data ?? {}) as Row;
   const month = m.data as Row | null;
   return {
     settings: s.data ? readLoyaltySettings(s.data as Row) : null,
@@ -84,6 +97,26 @@ export async function getLoyaltyData(shopId: string, isOwner: boolean, shopInfo:
       customers: Number(month.customers ?? 0), cameBackPct: n(month.came_back_pct),
     } : null,
     shop,
+    game: {
+      kind: (st.game_kind as GameKind) ?? "off",
+      types: types(st.game_types ?? ["delivery", "pickup", "dine_in"]),
+      min: Number(st.game_min ?? 0),
+      days: Number(st.game_days ?? 3),
+      budget: n(st.game_budget === undefined ? 150 : st.game_budget),
+      prizeDays: n(st.prize_days === undefined ? 30 : st.prize_days),
+      prizeMin: Number(st.prize_min ?? 0),
+      prizes: ((gp.data ?? []) as Row[]).map((x) => ({
+        id: x.id as string,
+        label: ((x.label as Record<string, string> | null)?.en ?? "") as string,
+        kind: x.kind as PrizeKind,
+        value: n(x.value),
+        productId: (x.product_id as string | null) ?? null,
+        variantId: (x.variant_id as string | null) ?? null,
+        chance: Number(x.chance ?? 0),
+        monthMax: n(x.month_max),
+        active: x.active !== false,
+      })),
+    },
   };
 }
 

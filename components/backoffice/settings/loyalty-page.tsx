@@ -11,6 +11,7 @@ import {
 } from "@/lib/loyalty/rules";
 import { TabBar, TabPanel, useTabState } from "@/components/backoffice/tabs";
 import { LoyaltyCustomersTab } from "./loyalty-customers";
+import { LoyaltyGameForm } from "./loyalty-game";
 import { Choice, inputClass, moneyText, Note, primaryButton, secondaryButton, SectionCard, TextField, useSection } from "./kit";
 
 const s = t.backoffice.settings;
@@ -48,7 +49,7 @@ function formOf(data: LoyaltyData): LoyaltyForm {
  */
 export function LoyaltyPage({ data, isOwner }: { data: LoyaltyData; isOwner: boolean }) {
   const tabs = isOwner
-    ? [{ id: "settings", label: L.tabs.settings }, { id: "customers", label: L.tabs.customers }]
+    ? [{ id: "settings", label: L.tabs.settings }, { id: "game", label: L.tabs.game }, { id: "customers", label: L.tabs.customers }]
     : [{ id: "customers", label: L.tabs.customers }];
   const [active, setActive] = useTabState(tabs);
   return (
@@ -57,6 +58,11 @@ export function LoyaltyPage({ data, isOwner }: { data: LoyaltyData; isOwner: boo
       {isOwner && (
         <TabPanel idBase="loyalty" id="settings" active={active}>
           <LoyaltySettingsForm data={data} />
+        </TabPanel>
+      )}
+      {isOwner && data.game && (
+        <TabPanel idBase="loyalty" id="game" active={active}>
+          <LoyaltyGameForm data={data} />
         </TabPanel>
       )}
       <TabPanel idBase="loyalty" id="customers" active={active}>
