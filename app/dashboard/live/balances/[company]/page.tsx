@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { balanceTotals, NO_COMPANY } from "@/lib/orders/balances";
-import { getCollections, getCompanyBalance } from "@/lib/orders/balances-data";
+import { balancesAvailable, getCollections, getCompanyBalance } from "@/lib/orders/balances-data";
 import { Card } from "@/components/backoffice/ui";
 import { CollectionList, dueText } from "@/components/backoffice/live/collection-list";
 import { CollectForm } from "@/components/backoffice/live/balances";
@@ -32,6 +32,7 @@ async function Company({ params }: { params: PageProps<"/dashboard/live/balances
   const { company } = await params;
   const ctx = await getDashboardContext();
   if (!ctx.current || (company !== NO_COMPANY && !UUID.test(company))) notFound();
+  if (!(await balancesAvailable(ctx.current.id))) return <Card><p className="text-bo-muted">{B.notAvailable}</p></Card>;
   const [page, collections] = await Promise.all([getCompanyBalance(ctx.current.id, company), getCollections(ctx.current.id, company)]);
   if (!page) notFound();
   const totals = balanceTotals(page.rows);

@@ -104,6 +104,20 @@ export async function getBalances(shopId: string): Promise<CompanyBalance[]> {
     .sort((a, b) => b.due - a.due);
 }
 
+/**
+ * Delivery balances exist for this shop: it has a delivery company in use, or an old one that still has
+ * an open balance or past collections. Own-drivers-only and pickup-only shops never see them.
+ */
+export async function balancesAvailable(shopId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const [companies, open, collected] = await Promise.all([
+    supabase.from("delivery_companies").select("id").eq("shop_id", shopId).eq("active", true).limit(1),
+    supabase.from("orders").select("id").eq("shop_id", shopId).eq("balance_open", true).limit(1),
+    supabase.from("company_collections").select("id").eq("shop_id", shopId).limit(1),
+  ]);
+  return [companies, open, collected].some((r) => (r.data ?? []).length > 0);
+}
+
 /** The banner on the Orders tab: how much is due, and how many parcels. */
 export async function getBalanceBanner(shopId: string): Promise<{ due: number; count: number }> {
   const list = await getBalances(shopId);

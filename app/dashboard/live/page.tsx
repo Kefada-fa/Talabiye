@@ -9,6 +9,7 @@ import { shopUrl } from "@/lib/storefront/shop-url";
 import { getTablePicker, getTableQrs, getTablesBoard } from "@/lib/backoffice/tables";
 import { getLiveBoard, getLiveNeeds, getLiveSetup } from "@/lib/orders/live";
 import { getDeliveryPartners } from "@/lib/orders/delivery";
+import { balancesAvailable } from "@/lib/orders/balances-data";
 import Link from "next/link";
 import { Card, PageTitle } from "@/components/backoffice/ui";
 import { LiveView, type LiveTab } from "@/components/backoffice/live/live-view";
@@ -27,9 +28,9 @@ export default function LivePage({ searchParams }: PageProps<"/dashboard/live">)
       <div className="flex flex-wrap items-start justify-between gap-2">
         <PageTitle title={L.title} subtitle={L.intro} />
         <div className="flex flex-wrap gap-x-4">
-          <Link href="/dashboard/live/balances" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
-            {L.balances.link}
-          </Link>
+          <Suspense fallback={null}>
+            <BalancesLink />
+          </Suspense>
           <Link href="/dashboard/live/handovers" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
             {L.delivery.handovers}
           </Link>
@@ -39,6 +40,17 @@ export default function LivePage({ searchParams }: PageProps<"/dashboard/live">)
         <LiveLoader searchParams={searchParams} />
       </Suspense>
     </div>
+  );
+}
+
+/** "Delivery balances": only for shops with a delivery company (balancesAvailable). */
+async function BalancesLink() {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !(await balancesAvailable(ctx.current.id))) return null;
+  return (
+    <Link href="/dashboard/live/balances" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+      {L.balances.link}
+    </Link>
   );
 }
 

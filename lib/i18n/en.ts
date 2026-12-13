@@ -1541,6 +1541,7 @@ export const en = {
       // Delivery balances (Step 11 B3)
       balances: {
         title: "Delivery balances",
+        notAvailable: "Not available: Delivery balances are for shops that deliver with a delivery company. Add one in Settings → Delivery.",
         intro: "What each delivery company owes you. Delivered parcels stay here until you collect the cash from the company.",
         link: "Delivery balances",
         banner: "{amount} due from delivery companies",

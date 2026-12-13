@@ -6,7 +6,8 @@ import { fill, plural, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { canUndoCollection, NO_COMPANY } from "@/lib/orders/balances";
-import { getCollection } from "@/lib/orders/balances-data";
+import { balancesAvailable, getCollection } from "@/lib/orders/balances-data";
+import { Card } from "@/components/backoffice/ui";
 import { PrintNow } from "@/components/backoffice/restaurant/print-now";
 import { dueText } from "@/components/backoffice/live/collection-list";
 import { UndoCollection } from "@/components/backoffice/live/balances";
@@ -31,6 +32,7 @@ async function Collection({ params, searchParams }: Pick<PageProps<"/dashboard/l
   const saved = (await searchParams).saved === "1";
   const ctx = await getDashboardContext();
   if (!ctx.current || !UUID.test(id)) notFound();
+  if (!(await balancesAvailable(ctx.current.id))) return <Card><p className="text-bo-muted">{B.notAvailable}</p></Card>;
   const k = await getCollection(id);
   if (!k) notFound();
   const owner = ctx.current.role === "owner";

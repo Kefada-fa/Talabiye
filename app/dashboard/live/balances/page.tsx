@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { fill, plural, t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
-import { getBalances, getCollections } from "@/lib/orders/balances-data";
+import { balancesAvailable, getBalances, getCollections } from "@/lib/orders/balances-data";
 import { Card } from "@/components/backoffice/ui";
 import { CollectionList, dueText } from "@/components/backoffice/live/collection-list";
 
@@ -32,6 +32,7 @@ export default function BalancesPage() {
 async function Overview() {
   const ctx = await getDashboardContext();
   if (!ctx.current) return null;
+  if (!(await balancesAvailable(ctx.current.id))) return <Card><p className="text-bo-muted">{B.notAvailable}</p></Card>;
   const [cards, collections] = await Promise.all([getBalances(ctx.current.id), getCollections(ctx.current.id)]);
   return (
     <>
