@@ -104,7 +104,7 @@ test("which rewards can be used (type, item in cart, sold out, points, minimum)"
     itemState: "ok" as const, itemTypes: ["delivery", "pickup", "dine_in"] as ("delivery" | "pickup" | "dine_in")[], basePrice: 12.5,
   };
   const lines = [{ productId: "p1", variantId: null, unitPrice: 14, hasAddons: true }, { productId: "p2", variantId: null, unitPrice: 3, hasAddons: false }];
-  assert.equal(freeUnitIn(o, lines), 12.5); // the add-ons are not free
+  assert.equal(freeUnitIn(o, lines), 14); // the add-ons are free too (Fries + Spicy mayo)
   assert.equal(freeUnitIn(o, lines.slice(1)), null);
   const ctx = { method: "delivery" as const, useTypes: ["delivery" as const], base: 17, points: 0, freeUnit: 12.5 };
   assert.equal(rewardBlock(o, ctx), null);

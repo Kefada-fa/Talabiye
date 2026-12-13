@@ -51,11 +51,11 @@ export function rewardAmount(kind: RewardKind, value: number | null, base: numbe
 
 type CartLineLite = { productId: string; variantId: string | null; unitPrice: number; hasAddons: boolean };
 
-/** One unit of the most expensive matching cart line (without add-ons); null = the item isn't in the cart. */
-export function freeUnitIn(o: Pick<RewardOption, "productId" | "variantId" | "basePrice">, lines: CartLineLite[]): number | null {
+/** One unit of the most expensive matching cart line, add-ons INCLUDED (= private.free_unit); null = not in the cart. */
+export function freeUnitIn(o: Pick<RewardOption, "productId" | "variantId">, lines: CartLineLite[]): number | null {
   const hits = lines.filter((l) => l.productId === o.productId && (!o.variantId || l.variantId === o.variantId));
   if (hits.length === 0) return null;
-  return Math.max(...hits.map((l) => (l.hasAddons && o.basePrice !== null ? Math.min(l.unitPrice, o.basePrice) : l.unitPrice)));
+  return Math.max(...hits.map((l) => l.unitPrice));
 }
 
 export type RewardBlock = "type" | "min" | "points" | "sold_out" | "not_for_type" | "gone" | "not_in_cart";

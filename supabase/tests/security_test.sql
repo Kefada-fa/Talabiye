@@ -6591,6 +6591,9 @@ insert into sec_results (who, test, result) values
         and exists (select 1 from public.order_history h where h.order_id = o.id and h.text like 'Email corrected by %test@example.test → right@example.test')$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.as_owner();
       select public.order_set_email(pg_temp.last_order_id(), 'right@example.test')$q$)),
+('server', 'free item reward: the free piece includes its add-ons (Fries $3 with Spicy mayo +$0.50 = $3.50 free)',
+  pg_temp.sec_check(null, null, $q$select 1 where private.free_unit(jsonb_populate_record(null::public.order_items,
+      '{"unit_price": 3.5, "addons": [{"group": "Sauce", "name": "Spicy mayo", "price": 0.5}]}'::jsonb)) = 3.5$q$, 'rows')),
 ('owner', 'email fix: the saved address moves with the order (the old email no longer has it)',
   pg_temp.sec_check(null, null, $q$select 1 where
       not exists (select 1 from public.customer_addresses a join public.customer_accounts c on c.id = a.account_id

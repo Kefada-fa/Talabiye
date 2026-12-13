@@ -263,7 +263,7 @@ export function CheckoutForm({
   const rewardOff = usable ? rewardAmount(usable.kind, usable.value, subtotal, chosenFree) : 0;
   const reward = usable ? { label: rewardTitle(usable), amount: rewardOff } : null;
   // Each line after its share of the reward (TVA is worked out after it, like the database).
-  const freeIndex = usable?.kind === "free_item" ? items.findIndex((i) => i.productId === usable.productId && (!usable.variantId || i.variantId === usable.variantId) && (i.choices?.addons?.length ? Math.min(i.unitPrice, usable.basePrice ?? i.unitPrice) : i.unitPrice) === chosenFree) : -1;
+  const freeIndex = usable?.kind === "free_item" ? items.findIndex((i) => i.productId === usable.productId && (!usable.variantId || i.variantId === usable.variantId) && i.unitPrice === chosenFree) : -1;
   const shares = rewardOff > 0 ? allocateDiscount(items.map((i) => i.unitPrice * i.quantity), rewardOff, freeIndex >= 0 ? { index: freeIndex, share: rewardOff } : null) : null;
   const taxLines = shares ? items.map((i, n) => ({ ...i, unitPrice: i.unitPrice * i.quantity - shares[n], quantity: 1 })) : items;
   const afterReward = sumMoney([subtotal, -rewardOff]);
