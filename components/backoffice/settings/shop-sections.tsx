@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { brand } from "@/config/brand";
 import {
-  saveDeliveryAction,
   saveLinkPreviewAction,
   saveOrderingAction,
   savePolicyAction,
@@ -16,7 +15,6 @@ import {
   AREA_NAME_MAX,
   AREAS_MAX,
   type DeliveryInput,
-  validateDelivery,
   validateLinkPreview,
   validateOrdering,
   validatePolicy,
@@ -142,100 +140,6 @@ export function OrderingSection({ settings }: { settings: ShopSettings }) {
 }
 
 // ------------------------------------------------------- delivery + pickup
-export function DeliverySection({ settings }: { settings: ShopSettings }) {
-  const d = s.delivery;
-  const ownList = settings.priceLists.find((l) => l.companyId === null) ?? null;
-  const mainList = settings.priceLists.find((l) => l.companyId !== null && l.companyId === settings.mainCompanyId) ?? null;
-  const sec = useSection({
-    deliveryOn: settings.deliveryOn,
-    ...listForm({
-      mode: settings.deliveryMode, areas: settings.areas, fixedFee: settings.deliveryFixed, fees: settings.fees,
-      freeOn: settings.freeOn, freeAbove: settings.freeAbove,
-    }, settings.governorates),
-    areasWhatsappOn: settings.areasWhatsappOn,
-    deliveryNote: settings.deliveryNote ?? "",
-    pickupOn: settings.pickupOn,
-    deliveryBy: settings.deliveryBy,
-    pickupNote: settings.pickupNote ?? "",
-  });
-  const v = sec.value;
-  const e = sec.errors;
-  const bothOff = !v.deliveryOn && !v.pickupOn;
-  // Customers pay the own list for own drivers, and also while there is no Main company yet.
-  const ownShown = v.deliveryBy === "own" || !mainList;
-
-  // Company → own drivers: the own list starts as a copy of the Main company's (unless already saved
-  // by the owner). Switching back loses nothing: each company keeps its own list.
-  function pickBy(x: "company" | "own" | "both") {
-    sec.update("deliveryBy", x);
-    if (x === "own" && settings.deliveryBy !== "own" && ownList && !ownList.customized && mainList) {
-      const f = listForm(mainList, settings.governorates);
-      for (const k of Object.keys(f) as (keyof ListForm)[]) sec.update(k, f[k] as never);
-    }
-  }
-
-  return (
-    <SectionCard
-      id="delivery"
-      title={d.title}
-      intro={d.intro}
-      dirty={sec.dirty}
-      pending={sec.pending}
-      error={sec.error}
-      savedAt={sec.savedAt}
-      onSave={() => sec.save(saveDeliveryAction, (x) => validateDelivery({ ...x, ownList: x.deliveryBy === "own" || !mainList }, settings.governorates).errors)}
-    >
-      <Toggle label={d.deliveryOn} hint={d.deliveryOnHint} checked={v.deliveryOn} onChange={(x) => sec.update("deliveryOn", x)} />
-
-      {v.deliveryOn && (
-        <div className="flex flex-col gap-5 border-s-4 border-bo-border ps-4">
-          {/* Step 1: who delivers (customers never see it). */}
-          <Choice
-            label={d.deliveryBy}
-            value={v.deliveryBy}
-            options={[
-              { value: "company", label: d.deliveryByOptions.company },
-              { value: "own", label: d.deliveryByOptions.own },
-              { value: "both", label: d.deliveryByOptions.both },
-            ]}
-            onChange={pickBy}
-          />
-          <p className="-mt-3 text-sm text-bo-muted">{d.deliveryByHint}</p>
-
-          {ownShown ? (
-            <div className="flex flex-col gap-5">
-              <div>
-                <h3 className="font-semibold">{d.ownListTitle}</h3>
-                <p className="text-sm text-bo-muted">{v.deliveryBy === "own" ? d.ownListIntro : d.noCompanyYet}</p>
-              </div>
-              <ListFields
-                v={v}
-                e={e}
-                governorates={settings.governorates}
-                set={(k, x) => sec.update(k, x as never)}
-                whatsapp={{ on: v.areasWhatsappOn, set: (x) => sec.update("areasWhatsappOn", x) }}
-              />
-            </div>
-          ) : (
-            <Note>{v.deliveryBy === "both" ? d.companyListsBoth : d.companyLists}</Note>
-          )}
-
-          <TextField label={d.deliveryNote} hint={d.deliveryNoteHint} value={v.deliveryNote} onChange={(x) => sec.update("deliveryNote", x)} error={e.deliveryNote} max={160} />
-        </div>
-      )}
-
-      <Toggle label={d.pickupOn} hint={d.pickupOnHint} checked={v.pickupOn} onChange={(x) => sec.update("pickupOn", x)} />
-      {v.pickupOn && (
-        <div className="border-s-4 border-bo-border ps-4">
-          <TextField label={d.pickupNote} hint={d.pickupNoteHint} value={v.pickupNote} onChange={(x) => sec.update("pickupNote", x)} error={e.pickupNote} max={160} />
-        </div>
-      )}
-
-      {bothOff && <Note tone="warning">{d.errors.bothOff}</Note>}
-    </SectionCard>
-  );
-}
-
 // ------------------------------------------------------- one price list's fields
 export type ListForm = Pick<DeliveryInput, "where" | "mode" | "areas" | "fixedFee" | "fees" | "freeOn" | "freeAbove">;
 

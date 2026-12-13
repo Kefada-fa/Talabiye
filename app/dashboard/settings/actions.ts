@@ -172,6 +172,59 @@ export async function saveNotificationsAction(input: unknown): Promise<SaveResul
 export async function saveDeliveryAction(input: unknown): Promise<SaveResult> {
   const owner = await requireOwner();
   if (!owner) return NOT_OWNER;
+  return saveDeliveryBasics(owner, input);
+}
+
+/**
+ * Settings → Delivery, ONE "Save changes": who delivers + own fees + notes + pickup, and (only when
+ * changed) the companies' and drivers' details. Everything is checked before anything is saved.
+ */
+export async function saveDeliveryPageAction(input: unknown): Promise<SaveResult> {
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  const x = (input ?? {}) as { companies?: unknown; drivers?: unknown };
+  const companies = x.companies == null ? null : validatePartners("company", x.companies);
+  const drivers = x.drivers == null ? null : validatePartners("driver", x.drivers);
+  if (companies && "error" in companies) return { ok: false, error: companies.error };
+  if (drivers && "error" in drivers) return { ok: false, error: drivers.error };
+  for (const [kind, r] of [["company", companies], ["driver", drivers]] as const) {
+    if (!r) continue;
+    const { error } = await owner.supabase.rpc("save_delivery_partners", { p_shop_id: owner.shopId, p_kind: kind, p_list: r.value });
+    if (error) return dbError(error);
+  }
+  return saveDeliveryBasics(owner, input);
+}
+
+/**
+ * "Add a company" / "Add a driver" (its own small form, saved at once): added to the list AS SAVED
+ * (other unsaved edits on the page stay unsaved). A hidden one with the same name comes back. A new
+ * company's price list starts as a copy of what customers pay now (database trigger).
+ */
+export async function addPartnerAction(kind: PartnerKind, row: unknown): Promise<SaveResult & { id?: string }> {
+  if (kind !== "company" && kind !== "driver") return { ok: false, error: s.errors.generic };
+  const owner = await requireOwner();
+  if (!owner) return NOT_OWNER;
+  const table = kind === "company" ? "delivery_companies" : "delivery_drivers";
+  const { data: saved } = await owner.supabase.from(table).select("id, name, phone, note, active").eq("shop_id", owner.shopId).order("position");
+  const list: { id: string | null; name: string; phone: string; note: string; active: boolean }[] = ((saved ?? []) as { id: string; name: string; phone: string | null; note: string | null; active: boolean }[])
+    .map((p) => ({ id: p.id, name: p.name, phone: p.phone ?? "", note: p.note ?? "", active: p.active }));
+  const add = (row ?? {}) as { name?: unknown; phone?: unknown; note?: unknown };
+  const name = typeof add.name === "string" ? add.name.trim() : "";
+  const fresh = { id: null as string | null, name, phone: typeof add.phone === "string" ? add.phone : "", note: typeof add.note === "string" ? add.note : "", active: true };
+  const same = list.findIndex((p) => p.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  if (same >= 0 && list[same].active) return { ok: false, error: t.backoffice.live.partners.duplicate };
+  if (same >= 0) list[same] = { ...fresh, id: list[same].id };
+  else list.push(fresh);
+  const r = validatePartners(kind, list);
+  if ("error" in r) return { ok: false, error: r.error };
+  const { error } = await owner.supabase.rpc("save_delivery_partners", { p_shop_id: owner.shopId, p_kind: kind, p_list: r.value });
+  if (error) return dbError(error);
+  const { data: made } = await owner.supabase.from(table).select("id").eq("shop_id", owner.shopId).eq("name", name).maybeSingle();
+  refresh();
+  return { ok: true, id: (made as { id?: string } | null)?.id };
+}
+
+async function saveDeliveryBasics(owner: Owner, input: unknown): Promise<SaveResult> {
   const { supabase, shopId } = owner;
   const by = (input as { deliveryBy?: unknown } | null)?.deliveryBy;
   const deliveryBy = isDeliveryBy(by) ? by : "company";

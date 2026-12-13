@@ -21,11 +21,9 @@ import { RestaurantSettingsForm } from "@/components/backoffice/restaurant/resta
 import { AddonGroupsManager } from "@/components/backoffice/restaurant/addon-groups";
 import { DealsList } from "@/components/backoffice/restaurant/deals-list";
 import { TablesEditor } from "@/components/backoffice/tables/tables-editor";
-import { PartnersEditor } from "./partners-editor";
-import { CompanyPriceLists } from "./price-lists";
+import { DeliveryPage } from "./delivery-page";
 import type { Partners } from "@/lib/orders/delivery";
 import {
-  DeliverySection,
   LinkPreviewSection,
   OrderingSection,
   PolicySection,
@@ -42,14 +40,13 @@ function LinkBioPage({ settings, design }: { settings: ShopSettings; design?: De
 
 type RestaurantSlug = "restaurant" | "add-ons" | "meal-deals";
 
-const VIEWS: Record<Exclude<SettingsSectionSlug, "account" | RestaurantSlug>, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
+const VIEWS: Record<Exclude<SettingsSectionSlug, "account" | "delivery" | RestaurantSlug>, React.ComponentType<{ settings: ShopSettings; design?: DesignData }>> = {
   theme: ThemeSection,
   "page-sections": PageSectionsEditor,
   filters: FiltersSection,
   profile: ProfileSection,
   "link-preview": LinkPreviewSection,
   ordering: OrderingSection,
-  delivery: DeliverySection,
   "product-page": ProductPageSection,
   "checkout-options": CheckoutOptionsSection,
   taxes: TaxesSection,
@@ -88,6 +85,16 @@ export function SettingsSectionView({
   now?: number;
 }) {
   if (section === "account") return <AccountSection email={email} />;
+  if (section === "delivery") {
+    return (
+      <SettingsProvider readOnly={readOnly}>
+        <div className="flex flex-col gap-4">
+          {readOnly && <Note tone="warning">{s.readOnly}</Note>}
+          <DeliveryPage settings={settings} partners={partners ?? { companies: [], drivers: [] }} />
+        </div>
+      </SettingsProvider>
+    );
+  }
   if (section === "restaurant" || section === "add-ons" || section === "meal-deals") {
     if (!restaurant) return null;
     return (
@@ -117,10 +124,6 @@ export function SettingsSectionView({
       <div className="flex flex-col gap-4">
         {readOnly && <Note tone="warning">{s.readOnly}</Note>}
         <View settings={settings} design={design} />
-        {section === "delivery" && partners && settings.deliveryBy !== "own" && (
-          <CompanyPriceLists settings={settings} companies={partners.companies} isOwner={!readOnly} />
-        )}
-        {section === "delivery" && partners && <PartnersEditor initial={partners} isOwner={!readOnly} />}
       </div>
     </SettingsProvider>
   );

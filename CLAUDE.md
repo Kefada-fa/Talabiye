@@ -991,9 +991,12 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   balances can't be removed (only "not in use"). Switching to own drivers pre-fills the own list from the
   Main list unless the owner already saved it; nothing is lost switching back. Remembered area
   (`sf:area:<slug>` = {id, name}) re-matches by name in today's list, else the customer picks again
-  (`readArea` / `matchArea`). Settings → Delivery: who delivers first; own → "Your delivery areas and fees";
-  company / both → "Company price lists" (`components/backoffice/settings/price-lists.tsx`: Main badge,
-  Make main, Edit price list + return fee). Company fees left the companies editor. Items-only Whish: the
+  (`readArea` / `matchArea`). **Settings → Delivery = ONE flow** (`components/backoffice/settings/delivery-page.tsx`,
+  DL-1): delivery on → who delivers → "Your delivery companies" (one card each: details, Main / Make main, price
+  list summary + Edit price list, Set inactive / Remove; Add a company) and/or "Your delivery areas and fees"
+  (own drivers, or no Main company yet) + "Your drivers" (own / both) → delivery note → pickup LAST. One sticky
+  "Save changes" (`saveDeliveryPageAction`: basics + own list + changed companies / drivers); price lists, Make
+  main and Add a company / driver (`addPartnerAction`) save on their own. Items-only Whish: the
   "Cash to the driver" line gets "≈ X LBP" (order page, tracking, My orders).
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
