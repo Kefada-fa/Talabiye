@@ -42,3 +42,17 @@ export function shopCollect(o: SplitOrder): number {
 
 /** What the customer pays in all: the shop's total + the company's fee. */
 export const customerTotal = (o: Pick<SplitOrder, "total" | "courierFee">): number => cents(o.total + (o.courierFee ?? 0));
+
+/**
+ * What the CUSTOMER sees for an items-only Whish order: never one "Total" that mixes the two —
+ * "On Whish $14" + "Cash to the driver (delivery fee) $4". `total` = everything the customer pays
+ * (items + the company's fee). Null when nothing goes to the driver (not split, or free delivery).
+ */
+export function customerSplit(total: number, courierFee: number | null | undefined): { whish: number; cash: number } | null {
+  const cash = cents(Math.max(0, courierFee ?? 0));
+  if (cash <= 0) return null;
+  return { whish: cents(Math.max(0, total - cash)), cash };
+}
+
+/** The delivery fee TVA is worked out on: none when the courier keeps it (items-only Whish). */
+export const taxedDelivery = (fee: number, courierKeepsFee: boolean): number => (courierKeepsFee ? 0 : fee);

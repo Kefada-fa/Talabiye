@@ -146,6 +146,7 @@ export type ReceiptOrder = KitchenOrder & {
   deliveryFee: number;
   /** Items-only Whish: the delivery is the company's business — no delivery line in the back office. */
   courier: boolean;
+  courierFee: number | null;
   extraFees: { label: string; amount: number }[];
   total: number;
   tva: { rate: number; included: boolean; amount: number; number: string | null } | null;
@@ -188,6 +189,7 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
     subtotal: Number(o.subtotal ?? 0),
     deliveryFee: Number(o.delivery_fee ?? 0),
     courier: o.courier_fee != null,
+    courierFee: o.courier_fee == null ? null : Number(o.courier_fee),
     extraFees: ((o.extra_fees ?? []) as { label: string; amount: number | string }[]).map((x) => ({ label: x.label, amount: Number(x.amount) })),
     total: Number(o.total ?? 0),
     tva:

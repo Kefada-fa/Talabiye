@@ -38,12 +38,23 @@ export async function getDeliveryPartners(shopId: string): Promise<Partners> {
   };
 }
 
-/** What a customer still pays at the door (total − a paid deposit; 0 once paid). */
-export function toCollect(o: { status?: unknown; total?: unknown; deposit_status?: unknown; deposit_amount?: unknown }): number {
+/**
+ * What a customer still pays at the door (total − a paid deposit; 0 once paid). Items-only Whish
+ * orders: only the delivery fee, which the company keeps (courierKeeps). Same rule as balances.ts.
+ */
+export function toCollect(o: {
+  status?: unknown; total?: unknown; deposit_status?: unknown; deposit_amount?: unknown;
+  payment_method?: unknown; whish_items_only?: unknown; courier_fee?: unknown;
+}): number {
+  if (courierKeeps(o)) return Math.max(0, Math.round(Number(o.courier_fee ?? 0) * 100) / 100);
   if (o.status === "paid") return 0;
   const dep = o.deposit_status === "paid" ? Number(o.deposit_amount ?? 0) : 0;
   return Math.max(0, Math.round((Number(o.total ?? 0) - dep) * 100) / 100);
 }
+
+/** Items-only Whish order: the company collects the delivery fee for itself. */
+export const courierKeeps = (o: { payment_method?: unknown; whish_items_only?: unknown }): boolean =>
+  o.payment_method === "whish" && o.whish_items_only === true;
 
 export type HandoverSummary = { id: string; number: number; kind: "company" | "driver"; partner: string | null; createdAt: string; count: number };
 
@@ -78,6 +89,8 @@ export type SheetLine = {
   tracking: string | null;
   items: number;
   toCollect: number;
+  /** Items-only Whish: the cash is the delivery fee — "delivery fee, keep it". */
+  keepIt: boolean;
   paid: boolean;
   /** Companies (Step 11 B3): the fee kept on the order + what the company owes the shop (negative = you owe). */
   fee: number;
@@ -111,6 +124,7 @@ export async function getHandoverSheet(id: string): Promise<HandoverSheet | null
     .from("orders")
     .select(
       "id, display_number, order_number, total, status, deposit_status, deposit_amount, tracking_number, lat, lng, company_fee, " +
+        "payment_method, whish_items_only, courier_fee, " +
         "area_name, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, " +
         "customers (name, phone), order_items (quantity)",
     )
@@ -131,6 +145,7 @@ export async function getHandoverSheet(id: string): Promise<HandoverSheet | null
       tracking: (o.tracking_number as string | null) ?? null,
       items: ((o.order_items as { quantity?: number }[] | null) ?? []).reduce((a, i) => a + Number(i.quantity ?? 0), 0),
       toCollect: collect,
+      keepIt: courierKeeps(o) && collect > 0,
       paid: o.status === "paid",
       fee,
       due: Math.round((collect - fee) * 100) / 100,

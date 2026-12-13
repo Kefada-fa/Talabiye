@@ -12,7 +12,8 @@ import { areaDelivery, freeDeliveryHint, orderMinimum, readArea, saveArea, type 
 import type { Pin } from "@/lib/maps/config";
 import { MapPin } from "./map-pin";
 import { paymentHint, paymentText } from "@/lib/checkout/payment";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, sumMoney } from "@/lib/format";
+import { customerSplit, taxedDelivery } from "@/lib/orders/whish-split";
 import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
 import { checkoutBlock } from "@/lib/storefront/ordering";
@@ -199,8 +200,15 @@ export function CheckoutForm({
   const blocked = restaurant?.closedText ?? checkoutBlock(shop, subtotal, minimum);
   const giftLabel = ownerText(shop.giftWrapLabel, "en", shop.defaultLanguage) || t.checkout.giftWrapDefault;
   const extras = shop.giftWrapOn && giftWrap ? [{ label: giftLabel, amount: shop.giftWrapPrice }] : [];
-  // TVA estimate: lines + delivery (if taxed) + gift wrap — place_order decides.
-  const tva = cartTva(shop, items, { exemptIds, delivery: deliveryFee ?? 0, fees: extras.map((x) => x.amount) });
+  // Whish = items only (delivery company shops): the delivery fee goes to the driver in cash.
+  const courierKeeps = payment === "whish" && method === "delivery" && !!shop.whish?.itemsOnly;
+  // TVA estimate: lines + delivery (if taxed — never the courier's fee) + gift wrap — place_order decides.
+  const tva = cartTva(shop, items, { exemptIds, delivery: taxedDelivery(deliveryFee ?? 0, courierKeeps), fees: extras.map((x) => x.amount) });
+  // "On Whish $14" + "Cash to the driver $4": never one total that mixes the two.
+  const split = courierKeeps && deliveryFee !== null
+    ? customerSplit(sumMoney([subtotal, deliveryFee, ...extras.map((x) => x.amount), tva?.added ?? 0]), deliveryFee)
+    : null;
+  const whishItems = sumMoney([subtotal, ...extras.map((x) => x.amount), tva?.added ?? 0]);
 
   return (
     <form onSubmit={validate} noValidate className="flex flex-col gap-6">
@@ -500,7 +508,9 @@ export function CheckoutForm({
             <details className="rounded-xl border border-sf-border bg-sf-surface px-4 text-sm" open={payment === "whish"}>
               <summary className="min-h-11 cursor-pointer content-center font-semibold">{t.checkout.whish.how}</summary>
               <p className="whitespace-pre-line pb-4 text-sf-muted">
-                {fill(t.checkout.whish.steps, { name: shop.whish.name, number: formatLebanesePhone(shop.whish.number), n: shop.whish.minutes })}
+                {courierKeeps && (deliveryFee ?? 0) > 0
+                  ? fill(t.checkout.whish.stepsItems, { amount: formatPrice(whishItems), fee: formatPrice(deliveryFee ?? 0), name: shop.whish.name, number: formatLebanesePhone(shop.whish.number), n: shop.whish.minutes })
+                  : fill(t.checkout.whish.steps, { name: shop.whish.name, number: formatLebanesePhone(shop.whish.number), n: shop.whish.minutes })}
               </p>
             </details>
           </>
@@ -529,7 +539,7 @@ export function CheckoutForm({
             </li>
           ))}
         </ul>
-        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} tva={tva} />
+        <OrderTotals subtotal={subtotal} deliveryFee={deliveryFee} free={freeDelivery} hideDelivery={method !== "delivery"} pendingText={deliveryPending} extras={extras} tva={tva} split={split} />
         {freeHint !== null && (
           <p className="text-sm text-sf-muted">
             {fill(t.checkout.freeDeliveryHint, { amount: formatPrice(freeHint) })}

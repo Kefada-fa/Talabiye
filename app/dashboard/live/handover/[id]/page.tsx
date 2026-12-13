@@ -92,7 +92,10 @@ async function Sheet({ params }: { params: PageProps<"/dashboard/live/handover/[
                 </td>
                 {!run && <td className="p-1 font-mono" dir="ltr">{l.tracking ?? ""}</td>}
                 <td className="p-1 text-end tabular-nums">{l.items}</td>
-                <td className="p-1 text-end font-bold tabular-nums">{l.paid || l.toCollect === 0 ? D.sheetPaid : formatPrice(l.toCollect)}</td>
+                <td className="p-1 text-end font-bold tabular-nums">
+                  {l.toCollect === 0 ? D.sheetPaid : formatPrice(l.toCollect)}
+                  {l.keepIt && <span className="block text-[11px] font-normal">{D.sheetKeepIt}</span>}
+                </td>
                 {!run && <td className="p-1 text-end tabular-nums">{formatPrice(l.fee)}</td>}
                 {!run && <td className="p-1 text-end font-bold tabular-nums">{dueText(l.due)}</td>}
                 <td className="p-1 text-center">☐</td>

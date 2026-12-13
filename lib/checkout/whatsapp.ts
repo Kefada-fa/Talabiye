@@ -6,10 +6,13 @@ import type { Receipt } from "./receipt";
 import { googleMapsLink } from "@/lib/maps/config";
 import { paymentText } from "./payment";
 import { tvaLabel, tvaValue } from "./tva";
+import { customerSplit } from "@/lib/orders/whish-split";
 
 /** The pre-filled WhatsApp message the customer sends to the shop. */
 export function buildWhatsappMessage(r: Receipt): string {
   const m = t.order.whatsappMessage;
+  // Whish = items only: "Items $14 (Whish) · Delivery $4 (cash to the driver)" — never one mixed total.
+  const split = r.paymentMethod === "whish" ? customerSplit(r.total, r.whishCash) : null;
   const lines = [
     fill(m.greeting, { shop: r.shopName, number: r.displayNumber }),
     ...r.items.flatMap((i) => [
@@ -22,12 +25,12 @@ export function buildWhatsappMessage(r: Receipt): string {
     ]),
     ...(r.moreItems > 0 ? [`• … +${r.moreItems}`] : []),
     "",
-    ...(r.method === "delivery"
+    ...(r.method === "delivery" && !split
       ? [r.freeDelivery ? m.freeDelivery : fill(m.delivery, { fee: formatPrice(r.deliveryFee) })]
       : []),
     ...(r.extraFees ?? []).map((x) => fill(m.giftWrap, { label: x.label, price: formatPrice(x.amount) })),
     ...(r.tva && r.tva.amount > 0 ? [`${tvaLabel(r.tva.rate, r.tva.included)}: ${tvaValue(r.tva.amount, r.tva.included)}`] : []),
-    fill(m.total, { total: formatPrice(r.total) }),
+    split ? fill(m.split, { items: formatPrice(split.whish), fee: formatPrice(split.cash) }) : fill(m.total, { total: formatPrice(r.total) }),
     fill(m.name, { name: r.customerName }),
     r.method === "delivery" ? fill(m.deliveryTo, { place: r.place ?? "" }) : r.method === "dine_in" ? fill(m.table, { table: r.table ?? "" }) : m.pickup,
     ...(r.pin ? [fill(m.location, { link: googleMapsLink(r.pin) })] : []),

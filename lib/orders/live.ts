@@ -41,6 +41,8 @@ export type LiveCard = {
   deposit: { status: "none" | "requested" | "paid"; amount: number };
   /** Items-only Whish: the customer pays the delivery fee to the company (never shown in the back office). */
   courierPays: boolean;
+  /** Items-only Whish: the delivery fee the customer pays the company's driver in cash. */
+  courierFee: number | null;
   /** Who took it (Step 11 B1): the company or the driver's name, the tracking number, the hand-over. */
   partner: string | null;
   partnerKind: "company" | "driver" | null;
@@ -96,6 +98,7 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
     payment: o.payment_method === "whish" ? "whish" : "cod",
     total: Number(o.total ?? 0),
     courierPays: o.courier_fee != null,
+    courierFee: o.courier_fee == null ? null : Number(o.courier_fee),
     day: typeof o.fulfil_date === "string" ? o.fulfil_date : null,
     time: typeof o.fulfil_time === "string" ? o.fulfil_time.slice(0, 5) : null,
     kitchen: o.kitchen_state !== null && o.kitchen_state !== undefined,

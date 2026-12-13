@@ -16,6 +16,7 @@ import { shopBaseFor } from "@/lib/storefront/shop-base";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { WhishPay } from "@/components/storefront/whish-pay";
 import { whishOverdue } from "@/lib/orders/track";
+import { customerSplit } from "@/lib/orders/whish-split";
 import { uploadWhishProofAction } from "./actions";
 
 type Props = PageProps<"/[slug]/order/[orderNumber]">;
@@ -99,7 +100,7 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
       {whatsappLink ? (
         <section className="flex flex-col gap-3 rounded-2xl border-2 border-sf-accent bg-sf-surface p-4">
           <h2 className="font-semibold">{t.order.stepTitle}</h2>
-          <p className="text-sm text-sf-muted">{fill(t.order.stepText, { shop: receipt.shopName })}</p>
+          <p className="text-sm text-sf-muted">{fill(whish ? t.order.stepTextWhish : t.order.stepText, { shop: receipt.shopName })}</p>
           <a
             href={whatsappLink}
             target="_blank"
@@ -141,6 +142,7 @@ async function OrderReceipt({ params }: { params: Props["params"] }) {
           extras={receipt.extraFees ?? []}
           tva={receipt.tva ?? null}
           lbpRate={receipt.lbpRate ?? null}
+          split={receipt.paymentMethod === "whish" ? customerSplit(receipt.total, receipt.whishCash) : null}
         />
         {receipt.tva?.number && <p className="text-xs text-sf-muted">{fill(t.tva.number, { number: receipt.tva.number })}</p>}
         {receipt.fulfilDate && receipt.fulfilTime && (

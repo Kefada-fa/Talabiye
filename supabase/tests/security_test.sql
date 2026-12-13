@@ -5791,22 +5791,56 @@ insert into sec_results (who, test, result) values
     $q$select public.whish_received(pg_temp.last_order_id());
        select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid' and stage = 'confirmed'$q$, 'rows',
     p_setup => $q$select pg_temp.wi_order()$q$)),
-('server', 'whish items only: the company collects nothing for the shop and keeps its fee — balance 0 / 0 / 0 (control)',
+('server', 'whish items only: sheet line = collect the delivery fee (the company keeps it), company fee = it, due $0 (control)',
   pg_temp.sec_check(null, null,
     $q$select 1 from public.orders o, private.balance_line(o) b where o.id = pg_temp.last_order_id()
-         and b.collect = 0 and b.fee = 0 and b.due = 0$q$, 'rows',
-    p_setup => $q$select pg_temp.wi_order(); select public.whish_received(pg_temp.last_order_id());
-      update public.delivery_companies set fee_delivery = 3 where shop_id = pg_temp.demo_id(); select pg_temp.wi_company()$q$)),
+         and o.courier_fee > 0 and o.company_fee = o.courier_fee and b.collect = o.courier_fee and b.fee = o.courier_fee and b.due = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.wi_order(); select public.whish_received(pg_temp.last_order_id()); select pg_temp.wi_company()$q$)),
+('server', 'whish items only: free delivery = nothing to collect, the shop owes the company''s fee (minus line) (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o, private.balance_line(o) b where o.id = pg_temp.last_order_id()
+         and o.courier_fee is null and o.delivery_fee = 0 and b.collect = 0 and b.fee = 3 and b.due = -3$q$, 'rows',
+    p_setup => $q$update public.shops set free_delivery_on = true, free_delivery_above = 1 where slug = 'kefada-demo';
+      select pg_temp.wi_order(); select public.whish_received(pg_temp.last_order_id());
+      select pg_temp.add_company(); update public.delivery_companies set fee_delivery = 3 where shop_id = pg_temp.demo_id();
+      select public.orders_handover(pg_temp.demo_id(), array[pg_temp.last_order_id()], 'company', pg_temp.co(), '{}'::jsonb);
+      select public.order_stage(pg_temp.last_order_id(), 'delivered')$q$)),
+('server', 'whish items only: TVA on top + "TVA on delivery": the courier''s fee carries no TVA, items keep theirs (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.courier_fee > 0 and o.delivery_fee = 0
+         and o.tva_amount > 0 and o.tva_amount = (select sum(i.tva_amount) from public.order_items i where i.order_id = o.id)
+         and o.tva_added = o.tva_amount and o.total = o.subtotal - o.discount + o.tva_added$q$, 'rows',
+    p_setup => $q$update public.shops set tva_on = true, tva_rate = 11, tva_included = false, tva_on_delivery = true where slug = 'kefada-demo';
+      select pg_temp.wi_order()$q$)),
+('server', 'whish items only: returned after Whish was received = refund owed is the Whish amount (items only) (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.stage = 'returned' and o.status = 'paid'
+         and o.refund_owed = o.total and o.total = o.subtotal - o.discount + o.tva_added and o.courier_fee > 0$q$, 'rows',
+    p_setup => $q$select pg_temp.wi_order(); select public.whish_received(pg_temp.last_order_id()); select pg_temp.wi_company();
+      select public.order_return(pg_temp.last_order_id(), 'refused_door', true)$q$)),
 ('owner', 'whish items only: delivered before the Whish part is in — collecting from the company leaves it unpaid',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$select pg_temp.collect_it(0);
        select 1 from public.orders where id = pg_temp.last_order_id() and status = 'paid'$q$, 'empty',
     p_setup => $q$select pg_temp.wi_order(); select public.order_stage(pg_temp.last_order_id(), 'confirmed'); select pg_temp.wi_company(); select pg_temp.as_owner()$q$)),
-('server', 'whish items only: customer pays cash instead = the shop collects the items, the customer also pays the fee (control)',
+('server', 'whish items only: customer pays cash instead = the delivery fee is back in the order total (control)',
   pg_temp.sec_check(null, null,
-    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.payment_method = 'cod' and private.cash_part(o) = o.total
-         and (private.track_view(o) ->> 'cash')::numeric = o.total + o.courier_fee$q$, 'rows',
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.payment_method = 'cod' and not o.whish_items_only
+         and o.courier_fee is null and o.delivery_fee > 0 and o.total = o.subtotal - o.discount + o.delivery_fee + o.tva_added
+         and private.cash_part(o) = o.total and (private.track_view(o) ->> 'cash')::numeric = o.total$q$, 'rows',
     p_setup => $q$select pg_temp.wi_order(); select public.whish_to_cash(pg_temp.last_order_id())$q$)),
+('server', 'whish items only: cash instead with TVA on top + on delivery = the fee''s TVA comes back too (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.payment_method = 'cod' and o.delivery_fee > 0
+         and o.tva_amount > (select sum(i.tva_amount) from public.order_items i where i.order_id = o.id)
+         and o.total = o.subtotal - o.discount + o.delivery_fee + o.tva_added$q$, 'rows',
+    p_setup => $q$update public.shops set tva_on = true, tva_rate = 11, tva_included = false, tva_on_delivery = true where slug = 'kefada-demo';
+      select pg_temp.wi_order(); select public.whish_to_cash(pg_temp.last_order_id())$q$)),
+('server', 'whish items only: cash instead, then a company delivers = it collects everything (items + fee) (control)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders o, private.balance_line(o) b where o.id = pg_temp.last_order_id()
+         and b.collect = o.total and o.company_fee = o.delivery_fee and b.due = o.total - o.delivery_fee$q$, 'rows',
+    p_setup => $q$select pg_temp.wi_order(); select public.whish_to_cash(pg_temp.last_order_id()); select public.order_stage(pg_temp.last_order_id(), 'confirmed'); select pg_temp.wi_company()$q$)),
 ('owner', 'whish items only: the owner changes the shop setting (control)',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
     $q$update public.shops set whish_items_only = false where id = pg_temp.demo_id() returning 1$q$, 'rows',

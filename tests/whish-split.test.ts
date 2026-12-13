@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { courierCash, customerTotal, itemsOnlyActive, itemsOnlyAllowed, shopCollect } from "../lib/orders/whish-split";
+import { courierCash, customerSplit, customerTotal, itemsOnlyActive, itemsOnlyAllowed, shopCollect, taxedDelivery } from "../lib/orders/whish-split";
+import { orderTva } from "../lib/checkout/tva";
+import { buildWhatsappMessage } from "../lib/checkout/whatsapp";
+import type { Receipt } from "../lib/checkout/receipt";
 import { cashToCollect } from "../lib/orders/stages";
 import { balanceLine } from "../lib/orders/balances";
 import { messageFor, type MsgOrder, type MsgSetup } from "../lib/orders/messages";
@@ -36,12 +39,13 @@ test("whish items only: the company's fee never reaches the shop's cash totals",
   assert.deepEqual(cash, { amount: 20, count: 1 });
 });
 
-test("whish items only: delivery balance 0 / 0 / 0 even with a fixed company fee", () => {
-  const line = balanceLine({ stage: "delivered", status: "paid", total: 26, deposit: { status: "none", amount: 0 }, companyFee: 3, returnFee: null, itemsOnlyWhish: true });
-  assert.deepEqual(line, { kind: "delivered", collect: 0, fee: 0, due: 0 });
-  // Not paid on Whish yet: still nothing for the company to collect for the shop.
-  assert.deepEqual(balanceLine({ stage: "delivered", status: "pending", total: 26, deposit: { status: "none", amount: 0 }, companyFee: 3, returnFee: null, itemsOnlyWhish: true }),
-    { kind: "delivered", collect: 0, fee: 0, due: 0 });
+test("whish items only: sheet line = collect the delivery fee (company keeps it), company fee, due $0", () => {
+  const base = { stage: "delivered", status: "paid", total: 14, deposit: { status: "none", amount: 0 }, returnFee: null, itemsOnlyWhish: true };
+  assert.deepEqual(balanceLine({ ...base, companyFee: 4, courierFee: 4 }), { kind: "delivered", collect: 4, fee: 4, due: 0 });
+  // Not paid on Whish yet: the same (the company only handles its own fee).
+  assert.deepEqual(balanceLine({ ...base, status: "pending", companyFee: 4, courierFee: 4 }), { kind: "delivered", collect: 4, fee: 4, due: 0 });
+  // Free delivery: nothing to collect, the shop owes the company's fee — a minus line, like return fees.
+  assert.deepEqual(balanceLine({ ...base, companyFee: 3, courierFee: null }), { kind: "delivered", collect: 0, fee: 3, due: -3 });
   // A cash order keeps the usual rule (control).
   assert.deepEqual(balanceLine({ stage: "delivered", status: "pending", total: 30, deposit: { status: "none", amount: 0 }, companyFee: 3, returnFee: null }),
     { kind: "delivered", collect: 30, fee: 3, due: 27 });
@@ -63,4 +67,48 @@ test("whish items only: the Whish message asks for the items; on its way = paid,
   assert.doesNotMatch(onWay, /\$4/); // the fee amount never comes from the back office
   // A normal paid order still says "nothing to pay" (control).
   assert.match(messageFor("onway_company", { ...o, courierPays: false, status: "paid", stage: "in_transit" }, setup), /nothing to pay on delivery/);
+});
+
+test("whish items only: customers see two amounts, never one mixed total", () => {
+  assert.deepEqual(customerSplit(18, 4), { whish: 14, cash: 4 });
+  assert.equal(customerSplit(14, 0), null); // free delivery: Whish = everything
+  assert.equal(customerSplit(18, null), null); // not split
+});
+
+test("whish items only: no TVA on the courier's fee, even with TVA on delivery; items unchanged", () => {
+  const tva = { rate: 11, included: false, onDelivery: true, number: null } as unknown as Parameters<typeof orderTva>[0];
+  const lines = [{ total: 14, exempt: false }];
+  const kept = orderTva(tva, { lines, delivery: taxedDelivery(4, true) });
+  const normal = orderTva(tva, { lines, delivery: taxedDelivery(4, false) });
+  assert.equal(kept?.amount, 1.54); // 11 % of $14 only
+  assert.equal(normal?.amount, 1.98); // + 11 % of the $4 delivery (control)
+  assert.equal(kept?.items, normal?.items);
+});
+
+test("whish items only: the customer's WhatsApp says Items (Whish) · Delivery (cash to the driver), no Total", () => {
+  const r = {
+    v: 2, slug: "glow-demo", shopName: "Glow", whatsapp: "+96170000000", orderNumber: 21, displayNumber: "GLOD-0021",
+    items: [{ name: "Lip oil", option: null, quantity: 1, lineTotal: 14 }], moreItems: 0, subtotal: 14, deliveryFee: 4,
+    freeDelivery: false, total: 18, customerName: "Rana", method: "delivery", place: "Beirut", paymentMethod: "whish", whishCash: 4,
+  } as Receipt;
+  const msg = buildWhatsappMessage(r);
+  assert.match(msg, /Items \$14\.00 \(Whish\) · Delivery \$4\.00 \(cash to the driver\)/);
+  assert.doesNotMatch(msg, /Total:/);
+  assert.match(buildWhatsappMessage({ ...r, paymentMethod: "cod", whishCash: 0 }), /Total: \$18\.00/); // cash order (control)
+});
+
+test("whish items only: the Whish reminder adds the delivery fee to pay the driver (EN + AR)", () => {
+  const o: MsgOrder = {
+    number: "GLOD-0021", name: "Rana", phone: "+96170000000", lang: "en", stage: "confirmed", status: "pending", method: "delivery",
+    total: 14, whish: { status: "waiting", dueAt: null }, deposit: { status: "none", amount: 0 }, courierPays: true, courierFee: 4,
+  };
+  const setup = {
+    shopName: "Glow", whish: { name: "Rana K", number: "+96170000000", note: null }, deposit: { instructions: null },
+    templates: { confirm: null, deposit: null, whish: null, onway_own: null, onway_company: null, review: null }, shopBase: null,
+  } as unknown as MsgSetup;
+  const en = messageFor("whish", o, setup);
+  assert.match(en, /\$14\.00/);
+  assert.match(en, /Delivery fee \$4\.00: pay it in cash to the driver\./);
+  assert.match(messageFor("whish", { ...o, lang: "ar" }, setup), /رسوم التوصيل \$4\.00/);
+  assert.doesNotMatch(messageFor("whish", { ...o, courierFee: null, courierPays: false }, setup), /Delivery fee/); // control
 });

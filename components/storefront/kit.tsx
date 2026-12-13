@@ -37,15 +37,16 @@ export type CardData = {
 export type CardDish = { state: "ok" | "soldOut" | "later"; from: string | null; needsPage: boolean; badges: boolean };
 
 /** ★★★★☆ 4.5 (12) — next to prices. */
-export function Stars({ avg, count, size = "sm" }: { avg: number; count: number; size?: "sm" | "md" }) {
+/** Stars + "(3)". `count` null = ONE review's own stars: no count. */
+export function Stars({ avg, count, size = "sm" }: { avg: number; count: number | null; size?: "sm" | "md" }) {
   const full = Math.round(avg);
   return (
-    <span className={`inline-flex items-center gap-1 ${size === "md" ? "text-base" : "text-xs"}`} aria-label={`${fill(t.shop.stars, { rating: avg })} ${fill(t.shop.reviewsCount, { count })}`}>
+    <span className={`inline-flex items-center gap-1 ${size === "md" ? "text-base" : "text-xs"}`} aria-label={count === null ? fill(t.shop.stars, { rating: avg }) : `${fill(t.shop.stars, { rating: avg })} ${fill(t.shop.reviewsCount, { count })}`}>
       <span aria-hidden className="tracking-tight text-sf-accent-text">
         {"★".repeat(full)}
         <span className="text-sf-border">{"★".repeat(5 - full)}</span>
       </span>
-      <span aria-hidden className="text-sf-muted">{fill(t.shop.reviewsCount, { count })}</span>
+      {count !== null && <span aria-hidden className="text-sf-muted">{fill(t.shop.reviewsCount, { count })}</span>}
     </span>
   );
 }

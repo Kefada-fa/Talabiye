@@ -110,6 +110,9 @@ export const en = {
     newIn: "New in",
     onSale: "Sale",
     scrollBack: "Scroll back",
+    /** Rows that slide by themselves: a visible Pause / Play button. */
+    slidePause: "Pause",
+    slidePlay: "Play",
     scrollForward: "Scroll forward",
     filters: "Filters",
     filterAll: "All",
@@ -446,6 +449,8 @@ export const en = {
       ok: "OK",
     },
     title: "Your cart",
+    /** Whish = items only: the two amounts, never one mixed total. */
+    split: { whish: "On Whish", cash: "Cash to the driver (delivery fee)", paid: "Paid ✓" },
     open: "Cart",
     itemsCount: "{count} items",
     empty: "Your cart is empty.",
@@ -499,6 +504,8 @@ export const en = {
       split: "Send the items on Whish. Delivery fee {fee}: pay it in cash to the driver.",
       how: "How it works",
       steps: "1. Place your order.\n2. Send the total on Whish to {name} ({number}) within {n} minutes.\n3. Upload a screenshot on the next page (or send it on WhatsApp). The shop checks it and confirms your order.",
+      /** Whish = items only: the delivery fee goes to the driver in cash. */
+      stepsItems: "1. Place your order.\n2. Send {amount} (the items) on Whish to {name} ({number}) within {n} minutes. The delivery fee ({fee}) is paid in cash to the driver.\n3. Upload a screenshot on the next page (or send it on WhatsApp). The shop checks it and confirms your order.",
     },
     summary: "Order summary",
     freeDeliveryHint: "Free delivery on orders of {amount} or more.",
@@ -794,6 +801,8 @@ export const en = {
     stepTitle: "One last step: send your order on WhatsApp",
     stepText:
       "Your order is saved. Tap the button below to send it to {shop} on WhatsApp. Your order is confirmed once you send this message.",
+    stepTextWhish:
+      "Your order is saved. Tap the button below to send it to {shop} on WhatsApp. The shop confirms your order when your Whish payment arrives.",
     sendWhatsapp: "Send order on WhatsApp",
     /** Step 11: this order's tracking page (this browser only). */
     track: "Track your order",
@@ -851,6 +860,8 @@ export const en = {
       delivery: "Delivery: {fee}",
       freeDelivery: "Delivery: free",
       total: "Total: {total}",
+      /** Whish = items only: never one total that mixes the two. */
+      split: "Items {items} (Whish) · Delivery {fee} (cash to the driver)",
       name: "Name: {name}",
       deliveryTo: "Delivery to: {place}",
       pickup: "I will pick it up from the shop.",
@@ -1485,12 +1496,14 @@ export const en = {
         sheetTotals: "Totals",
         sheetOwe: "You owe {amount}",
         sheetPaid: "Paid",
+        /** Items-only Whish orders: the cash is the delivery fee, the company's own. */
+        sheetKeepIt: "delivery fee, keep it",
         sheetSign: { company: "Picked up by (name + signature)", driver: "Driver signature" },
         sheetSignShop: "Handed by (shop)",
         sheetBack: "Back to Live",
         sheetPrint: "Print",
         sheetMap: "Map",
-        csvHead: { batch: "Hand-over", date: "Date", who: "Company / driver", order: "Order", customer: "Customer", phone: "Phone", address: "Address", tracking: "Tracking", items: "Items", cash: "Collect from customer (USD)", fee: "Company fee (USD)", due: "Due to you (USD)" },
+        csvHead: { batch: "Hand-over", date: "Date", who: "Company / driver", order: "Order", customer: "Customer", phone: "Phone", address: "Address", tracking: "Tracking", items: "Items", cash: "Collect from customer (USD)", fee: "Company fee (USD)", due: "Due to you (USD)", note: "Note" },
       },
       // Step 11 B2: returned / failed deliveries
       returns: {

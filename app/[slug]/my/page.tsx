@@ -6,6 +6,7 @@ import { fill, plural, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 import { trackState } from "@/lib/orders/track";
+import { customerSplit } from "@/lib/orders/whish-split";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { shopBaseFor } from "@/lib/storefront/shop-base";
 import { shopHref } from "@/lib/storefront/shop-url";
@@ -46,6 +47,20 @@ function statusText(o: MyOrder): string {
   const s = trackState({ method: o.method, courier: null, stage: o.stage, status: o.status, returned: o.stage === "returned" });
   if (s.end) return M.status[s.end];
   return t.track.steps[s.current ?? "received"];
+}
+
+/** One total, or (Whish = items only) "On Whish $14 · Cash to the driver $4" — never one mixed total. */
+function MyTotal({ o }: { o: MyOrder }) {
+  const split = o.whishAmount !== null ? customerSplit(o.total, o.total - o.whishAmount) : null;
+  if (!split) return <p className="font-semibold tabular-nums">{formatPrice(o.total)}</p>;
+  return (
+    <p className="text-end text-sm tabular-nums">
+      <span className="block font-semibold">
+        {t.cart.split.whish} {formatPrice(split.whish)}{o.whishReceived ? ` · ${t.cart.split.paid}` : ""}
+      </span>
+      <span className="block text-sf-muted">{t.cart.split.cash} {formatPrice(split.cash)}</span>
+    </p>
+  );
 }
 
 const isLive = (o: MyOrder) => {
@@ -91,7 +106,7 @@ async function My({ params, searchParams }: Pick<Props, "params" | "searchParams
           <div className="me-auto">
             <h2 id="my-now" className="text-xs font-bold uppercase tracking-wider opacity-80">{M.now}</h2>
             <p className="font-sf-heading text-2xl font-semibold">{statusText(live)}</p>
-            <p className="text-sm opacity-80">{live.number} · {formatPrice(live.total)}</p>
+            <p className="text-sm opacity-80">{live.number} · {live.whishAmount !== null && live.whishAmount < live.total ? `${t.cart.split.whish} ${formatPrice(live.whishAmount)} · ${t.cart.split.cash} ${formatPrice(live.total - live.whishAmount)}` : formatPrice(live.total)}</p>
           </div>
           <Link href={shopHref(base, `/track/${live.trackToken}`)} className={`${btn} bg-sf-bg text-sf-text`}>{M.track}</Link>
         </section>
@@ -112,7 +127,7 @@ async function My({ params, searchParams }: Pick<Props, "params" | "searchParams
                   <p className="me-auto font-semibold">
                     {day.format(Date.parse(o.createdAt))} · {o.table ? fill(M.table, { table: o.table }) : M.method[o.method]}
                   </p>
-                  <p className="font-semibold tabular-nums">{formatPrice(o.total)}</p>
+                  <MyTotal o={o} />
                 </div>
                 <p className="text-sm text-sf-muted">
                   {shown}{more > 0 ? ` ${plural(more, M.more)}` : ""}

@@ -125,6 +125,7 @@ export function OrderTotals({
   extras = [],
   tva = null,
   lbpRate = null,
+  split = null,
 }: {
   subtotal: number;
   deliveryFee: number | null;
@@ -137,6 +138,11 @@ export function OrderTotals({
   lbpRate?: number | null;
   /** Extra lines like gift wrap (in the total; 0 = "Free"). */
   extras?: { label: string; amount: number }[];
+  /**
+   * Whish = items only: never one "Total" that mixes the two — "On Whish $14" (+ "Paid ✓") and
+   * "Cash to the driver (delivery fee) $4" replace the Delivery and Total lines.
+   */
+  split?: { whish: number; cash: number; paid?: boolean } | null;
 }) {
   return (
     <dl className="flex flex-col gap-2 rounded-2xl border border-sf-border bg-sf-surface p-4 text-sm">
@@ -144,7 +150,7 @@ export function OrderTotals({
         <dt className="text-sf-muted">{t.cart.subtotal}</dt>
         <dd className="tabular-nums">{formatPrice(subtotal)}</dd>
       </div>
-      {!hideDelivery && (
+      {!hideDelivery && !split && (
         <div className="flex justify-between">
           <dt className="text-sf-muted">{t.cart.delivery}</dt>
           <dd className="tabular-nums">
@@ -164,11 +170,27 @@ export function OrderTotals({
           <dd className="tabular-nums">{tvaValue(tva.amount, tva.included)}</dd>
         </div>
       )}
+      {split ? (
+        <>
+          <div className="flex justify-between gap-3 border-t border-sf-border pt-2 text-base font-semibold">
+            <dt>{t.cart.split.whish}</dt>
+            <dd className="flex items-center gap-2 tabular-nums">
+              {split.paid && <span className="text-sm font-semibold text-sf-accent-text">{t.cart.split.paid}</span>}
+              {formatPrice(split.whish)}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-3 text-base font-semibold">
+            <dt>{t.cart.split.cash}</dt>
+            <dd className="tabular-nums">{formatPrice(split.cash)}</dd>
+          </div>
+        </>
+      ) : (
       <div className="flex justify-between border-t border-sf-border pt-2 text-base font-semibold">
         <dt>{t.cart.total}</dt>
         <dd className="tabular-nums">{formatPrice(sumMoney([subtotal, deliveryFee ?? 0, ...extras.map((x) => x.amount), tva?.added ?? 0]))}</dd>
       </div>
-      {lbpRate && (
+      )}
+      {lbpRate && !split && (
         <p className="text-end text-xs text-sf-muted tabular-nums">
           {fill(t.tva.lbp, { amount: lbpAmount(sumMoney([subtotal, deliveryFee ?? 0, ...extras.map((x) => x.amount), tva?.added ?? 0]), lbpRate) ?? "" })}
         </p>

@@ -32,6 +32,8 @@ export type MsgOrder = {
   deposit: { status: string; amount: number };
   /** Items-only Whish: the customer still pays the delivery fee to the company's driver. */
   courierPays?: boolean;
+  /** Items-only Whish: the delivery fee the customer pays the driver (orders.courier_fee). */
+  courierFee?: number | null;
   /** The order's private tracking token (Step 11 C2). */
   trackToken?: string | null;
   /** The customer's own My orders link token (a tracking link never opens My orders). */
@@ -83,6 +85,7 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     extra: key === "deposit" ? setup.deposit.instructions : key === "whish" ? setup.whish?.note : null,
     nothingToPay: left === 0,
     courierPays: !!o.courierPays,
+    courierFee: o.courierFee && o.courierFee > 0 ? formatPrice(o.courierFee) : null,
     overdue: !!o.whish?.dueAt && Date.parse(o.whish.dueAt) < now,
     whishOn: !!setup.whish,
   });

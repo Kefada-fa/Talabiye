@@ -19,6 +19,7 @@ import { shopHref } from "@/lib/storefront/shop-url";
 import { photoUrl } from "@/lib/storefront/photos";
 import { getTrack, type TrackData } from "@/lib/storefront/track-data";
 import { OrderTotals } from "@/components/storefront/cart-view";
+import { customerSplit } from "@/lib/orders/whish-split";
 import { WhishPay } from "@/components/storefront/whish-pay";
 import { ReorderButton, TrackRefresh } from "@/components/storefront/track-bits";
 import { uploadTrackProofAction } from "./actions";
@@ -224,6 +225,13 @@ function reorderLines(o: TrackData) {
     }));
 }
 
+/** Whish = items only: "On Whish $14 (Paid ✓)" + "Cash to the driver (delivery fee) $4". */
+function trackSplit(o: TrackData) {
+  if (o.payment !== "whish" || o.whishAmount === null) return null;
+  const s = customerSplit(o.total, o.total - o.whishAmount);
+  return s ? { ...s, paid: o.whish?.status === "received" } : null;
+}
+
 /** "Your order": lines, delivery, TVA, total · payment, address. */
 function YourOrder({ o, lbpRate }: { o: TrackData; lbpRate: number | null }) {
   const address = o.address ? addressLines(o.address, t.backoffice.restaurant.kitchen.floor) : [];
@@ -249,6 +257,7 @@ function YourOrder({ o, lbpRate }: { o: TrackData; lbpRate: number | null }) {
         extras={o.extraFees}
         tva={o.tva}
         lbpRate={lbpRate}
+        split={trackSplit(o)}
       />
       {o.fulfilDate && o.fulfilTime && <p className="text-sm font-semibold">{fill(T.scheduled, { day: formatDay(o.fulfilDate), time: o.fulfilTime })}</p>}
       <p className="text-sm text-sf-muted">{fill(T.paidWith, { method: paymentText(o.method, o.payment) })}</p>

@@ -24,12 +24,13 @@ export const AR_MESSAGES: Record<TemplateKey, string> = {
 };
 
 /** Small words and sentences inside the messages. */
-export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence: string; pickup: string; asap: string; depositWhish: string | null; track: string; my: string }> = {
+export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence: string; courierFee: string; pickup: string; asap: string; depositWhish: string | null; track: string; my: string }> = {
   en: {
     track: "Follow your order: {track_link}",
     my: "All your orders: {my_link}",
     paidSentence: "Already paid — nothing to pay on delivery.",
     courierSentence: "Your order is paid — just pay the delivery fee to the driver.",
+    courierFee: "Delivery fee {fee}: pay it in cash to the driver.",
     pickup: "Pickup from the shop",
     asap: "as soon as possible",
     depositWhish: null, // English gets the shop's own "how to pay" text instead
@@ -39,6 +40,7 @@ export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence:
     my: "كل طلباتك: {my_link}",
     paidSentence: "طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام.",
     courierSentence: "طلبك مدفوع، فقط ادفع رسوم التوصيل للسائق.",
+    courierFee: "رسوم التوصيل {fee}: تُدفع نقداً للسائق.",
     pickup: "استلام من المحل",
     asap: "في أقرب وقت",
     depositWhish: "يمكنك إرساله عبر Whish إلى {whish_number} ({whish_name}).",
@@ -92,6 +94,8 @@ export type MessageOptions = {
   nothingToPay?: boolean;
   /** Items-only Whish: "paid — just pay the delivery fee to the driver" instead of "nothing to pay". */
   courierPays?: boolean;
+  /** Items-only Whish: the delivery fee to pay in cash to the driver ("$4.00"), added to the Whish reminder. */
+  courierFee?: string | null;
   /** The Whish time has passed. */
   overdue?: boolean;
   /** The shop takes Whish (adds the Arabic "send it on Whish" line to a deposit request). */
@@ -109,6 +113,8 @@ export function orderMessage(
   let text = messageText(key, lang, saved);
   if (opts.nothingToPay && ON_THE_WAY.includes(key)) text = paidInstead(text, lang, opts.courierPays);
   if (opts.overdue && key === "whish") text = overdueInstead(text, lang);
+  // Items-only Whish: the reminder also says the delivery fee is paid in cash to the driver.
+  if (key === "whish" && opts.courierFee) text = `${text}\n${MSG_WORDS[lang].courierFee.replace("{fee}", opts.courierFee)}`;
   const line = MSG_WORDS[lang].depositWhish;
   if (key === "deposit" && opts.whishOn && line) text = `${text} ${line}`;
   if (values.track_link && WITH_TRACKING.includes(key) && !text.includes("{track_link}")) text = `${text}\n\n${MSG_WORDS[lang].track}`;

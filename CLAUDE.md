@@ -964,6 +964,16 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   driver"). Whish received = paid. The company collects nothing for the shop and keeps its fee: balance line 0/0/0
   (`itemsOnlyWhish`). On-its-way message: "paid — just pay the delivery fee to the driver" (`courierPays`). Rules:
   `private.whish_cash / cash_part / balance_line` = `lib/orders/whish-split.ts` + `balances.ts` (unit-tested).
+  **W-fix (migration 20261227100000):** customers NEVER see one mixed total: "On Whish $14" (+ "Paid ✓") +
+  "Cash to the driver (delivery fee) $4" (`customerSplit`, `OrderTotals split`) on checkout, How it works
+  (`stepsItems`), order page (Whish = "The shop confirms your order when your Whish payment arrives."), tracking,
+  My orders (`my_orders` v3: whish_amount / whish_received) and the customer's WhatsApp ("Items … (Whish) ·
+  Delivery … (cash to the driver)"). Whish reminder adds "Delivery fee $X: pay it in cash to the driver." (EN/AR,
+  `MsgOrder.courierFee`). Company sheet / CSV / balances: collect = the courier fee "delivery fee, keep it",
+  company fee = its fee (hand-over default = the fee the customer pays), due = collect − fee (free delivery = a
+  minus line). "Customer pays cash instead" (`whish_to_cash`) puts the fee (+ its TVA) back into the order. No TVA
+  on the courier's fee (`taxedDelivery`). Refund owed on a returned paid order = the Whish amount (items).
+  Sliding rows (`RowCarousel`): visible Pause / Play; single-review stars have no "(1)" (`Stars count={null}`).
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

@@ -455,7 +455,7 @@ function ReviewHighlight({ s, ctx }: { s: Section<"review_highlight">; ctx: Page
     const p = ctx.products.find((x) => r.liked.includes(x.id));
     return (
       <figure className={`flex h-full flex-col items-center gap-4 text-center ${many ? "p-6" : "mx-auto max-w-2xl p-8"} ${skin.card}`}>
-        <Stars avg={r.rating} count={1} size="md" />
+        <Stars avg={r.rating} count={null} size="md" />
         {r.text && (
           <blockquote className={`${skin.heading} leading-snug ${many ? "line-clamp-6 text-lg" : "text-xl md:text-2xl"}`}>“{r.text}”</blockquote>
         )}

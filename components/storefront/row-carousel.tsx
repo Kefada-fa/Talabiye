@@ -5,13 +5,19 @@ import { t } from "@/lib/i18n";
 
 /**
  * An item ROW (never a grid): swipe on phones, arrows on computers, and a
- * slow auto-scroll that loops. It pauses on hover / touch / keyboard focus
- * and never runs for reduced-motion users or when the owner turned it off.
+ * slow auto-scroll that loops. It pauses on hover / touch / keyboard focus,
+ * has a visible Pause / Play button while it moves (WCAG 2.2.2), and never
+ * runs for reduced-motion users or when the owner turned it off.
  */
 export function RowCarousel({ autoplay, children, label, every = 3500, wide = false }: { autoplay: boolean; children: React.ReactNode; label: string; every?: number; wide?: boolean }) {
   const box = useRef<HTMLUListElement>(null);
   const paused = useRef(false);
   const [edges, setEdges] = useState({ start: true, end: false });
+  // Moves by itself (autoplay on, no reduced motion, more than fits) → show Pause / Play.
+  const [moving, setMoving] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const stoppedRef = useRef(false);
+  const toggle = () => { stoppedRef.current = !stoppedRef.current; setStopped(stoppedRef.current); };
 
   const measure = () => {
     const el = box.current;
@@ -35,8 +41,9 @@ export function RowCarousel({ autoplay, children, label, every = 3500, wide = fa
     measure();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!autoplay || reduced || el.scrollWidth <= el.clientWidth + 8) return;
+    setMoving(true);
     const id = window.setInterval(() => {
-      if (paused.current || document.hidden) return;
+      if (paused.current || stoppedRef.current || document.hidden) return;
       const atEnd = Math.abs(el.scrollLeft) + el.clientWidth >= el.scrollWidth - 4;
       if (atEnd) el.scrollTo({ left: 0, behavior: "smooth" }); // loop back to the start
       else step(1);
@@ -60,6 +67,17 @@ export function RowCarousel({ autoplay, children, label, every = 3500, wide = fa
         {children}
       </ul>
       <button type="button" aria-label={t.shop.scrollBack} disabled={edges.start} onClick={() => step(-1)} className={`${arrow} start-0 -ms-2 rtl:rotate-180`}>‹</button>
+      {moving && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-pressed={stopped}
+          className="mt-1 ms-auto flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-sf-muted hover:text-sf-text"
+        >
+          <span aria-hidden>{stopped ? "▶" : "❚❚"}</span>
+          {stopped ? t.shop.slidePlay : t.shop.slidePause}
+        </button>
+      )}
       <button type="button" aria-label={t.shop.scrollForward} disabled={edges.end} onClick={() => step(1)} className={`${arrow} end-0 -me-2 rtl:rotate-180`}>›</button>
     </div>
   );

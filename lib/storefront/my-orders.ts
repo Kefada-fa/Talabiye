@@ -44,6 +44,9 @@ export type MyOrder = {
   status: string;
   stage: string | null;
   total: number;
+  /** Whish = items only: what went on Whish (the rest is cash to the driver). Null = not Whish. */
+  whishAmount: number | null;
+  whishReceived: boolean;
   trackToken: string | null;
   items: MyItem[];
   rated: boolean;
@@ -71,6 +74,8 @@ function read(v: Record<string, unknown>): MyData {
       status: String(o.status),
       stage: str(o.stage),
       total: Number(o.total ?? 0),
+      whishAmount: o.whish_amount == null ? null : Number(o.whish_amount),
+      whishReceived: o.whish_received === true,
       trackToken: str(o.track_token),
       items: ((o.items ?? []) as Record<string, unknown>[]).map((i) => ({
         name: String(i.name ?? ""),
