@@ -78,9 +78,9 @@ export function ratings(reviews: Pick<StoreReview, "rating" | "rated">[]): Map<s
   return new Map([...sums].map(([id, s]) => [id, { avg: Math.round((s.sum / s.count) * 10) / 10, count: s.count }]));
 }
 
-/** Delivery to all 9 governorates (for the trust badge). */
+/** Delivery to all 9 governorates (for the trust badge). Never for a shop with its own areas list. */
 export function deliversEverywhere(shop: StoreShop, areas: DeliveryArea[]): boolean {
-  return shop.deliveryOn && areas.length > 0 && areas.every((a) => a.fee !== null);
+  return shop.deliveryOn && shop.deliveryMode !== "areas" && areas.length > 0 && areas.every((a) => a.fee !== null);
 }
 
 /** Option type names that have colour dots (shade finder). */
