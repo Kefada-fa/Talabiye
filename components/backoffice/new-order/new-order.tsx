@@ -16,7 +16,7 @@ import {
   addLine, belowMinimum, countByProduct, deliveryQuote, discountFor, itemsTotal, setQuantity,
   type DiscountInput, type NewLine,
 } from "@/lib/orders/new-order";
-import type { DeliveryPrices } from "@/lib/delivery/price-lists";
+import { listReach, type DeliveryPrices, type ReachList } from "@/lib/delivery/price-lists";
 import type { StoreMenu } from "@/lib/restaurant/choices";
 import { visibleDishes } from "@/lib/restaurant/dish";
 import { isAvailable, priceRange } from "@/lib/storefront/pricing";
@@ -43,6 +43,10 @@ export type NewOrderSetup = {
   menu: StoreMenu | null;
   prices: DeliveryPrices | null;
   governorates: DeliveryArea[]; // governorate → districts (governorate mode)
+  /** Who delivers with today's prices: the Main company's name, or null = own drivers. */
+  carrier: string | null;
+  /** The shop's other active delivery companies + where they deliver (for "X delivers there"). */
+  others: { name: string; reach: ReachList }[];
 };
 
 type Address = {
@@ -79,7 +83,8 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string | null>(null);
   const [discount, setDiscount] = useState<DiscountInput>({ mode: "none", value: "" });
-  const [ownFee, setOwnFee] = useState("");
+  // null = the fee from the delivery prices (filled in by itself); a string = typed by an owner.
+  const [ownFee, setOwnFee] = useState<string | null>(null);
   const [payment, setPayment] = useState<"cod" | "whish">("cod");
   const [notes, setNotes] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -98,12 +103,19 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
   const items = itemsTotal(lines);
   const quote = method === "delivery" ? deliveryQuote(setup.prices, { areaId: addr.areaId, governorate: addr.governorate || null }, items) : { fee: 0, covered: true, free: false };
   const canFee = can(setup.role, "change_delivery_fee");
-  const feeTyped = method === "delivery" && canFee && ownFee.trim() !== "" ? Number(ownFee.replace(",", ".")) : null;
+  const feeTyped = method === "delivery" && canFee && ownFee !== null && ownFee.trim() !== "" ? Number(ownFee.replace(",", ".")) : null;
   const feeBad = feeTyped !== null && (!Number.isFinite(feeTyped) || feeTyped < 0 || feeTyped > 1000);
   const fee = method === "delivery" ? (feeTyped !== null && !feeBad ? Math.round(feeTyped * 100) / 100 : quote.fee) : 0;
   const canDiscount = can(setup.role, "give_discount");
   const disc = discountFor(items, fee ?? 0, canDiscount ? discount : { mode: "none", value: "" });
   const total = sumMoney([items, -disc.amount, fee ?? 0]);
+  const listFeeText = quote.fee === null ? "" : String(quote.fee);
+  const feeChanged = feeTyped !== null && !feeBad && fee !== quote.fee;
+  // Not covered: which of the shop's other companies would deliver there.
+  const placeName = areasMode ? null : addr.governorate;
+  const othersThere = quote.covered === false
+    ? setup.others.filter((o) => listReach(o.reach, { governorate: placeName, areaId: null, areaName: null }) === "yes").map((o) => o.name)
+    : [];
 
   // ---------- phone lookup (a valid number we haven't looked up yet)
   const phoneE164 = normalizeLebanesePhone(phone);
@@ -190,7 +202,7 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
         street: method === "delivery" ? addr.street : "", building: method === "delivery" ? addr.building : "",
         floor: method === "delivery" ? addr.floor : "", apartment: method === "delivery" ? addr.apartment : "",
         details: method === "delivery" ? addr.details : "", notes, payment,
-        discount: disc.amount > 0 ? disc.amount : null, deliveryFee: feeTyped !== null && !feeBad ? fee : null,
+        discount: disc.amount > 0 ? disc.amount : null, deliveryFee: feeChanged ? fee : null,
         // The price on screen goes along: the database refuses the order if it isn't the real one.
         items: JSON.stringify(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.choices ? { choices: l.choices } : {}) }))),
       });
@@ -336,7 +348,7 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
                       <select className={field} value={addr.governorate} onChange={(e) => setAddr({ ...addr, governorate: e.target.value, district: "" })}>
                         <option value="">{N.customer.chooseGovernorate}</option>
                         {setup.governorates.map((g) => (
-                          <option key={g.governorate} value={g.governorate}>{g.governorate}{g.fee !== null ? ` · ${formatPrice(g.fee)}` : ""}</option>
+                          <option key={g.governorate} value={g.governorate}>{g.governorate} · {g.fee !== null ? formatPrice(g.fee) : N.customer.noDelivery}</option>
                         ))}
                       </select>
                     </label>
@@ -375,9 +387,15 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
                 </label>
               </div>
               {quote.covered === false && (
-                <p role="alert" className="rounded-xl bg-status-cancelled-bg p-3 text-sm font-semibold text-status-cancelled-fg">
-                  {fill(N.customer.notDelivered, { place: addr.governorate })}
-                </p>
+                <div role="alert" className="flex flex-col gap-1 rounded-xl bg-status-cancelled-bg p-3 text-sm font-semibold text-status-cancelled-fg">
+                  <p>{setup.carrier
+                    ? fill(N.customer.notDeliveredCompany, { company: setup.carrier, place: addr.governorate })
+                    : fill(N.customer.notDeliveredOwn, { place: addr.governorate })}</p>
+                  {othersThere.length > 0 && <p className="font-normal">{fill(N.customer.othersDeliver, { companies: othersThere.join(", ") })}</p>}
+                </div>
+              )}
+              {quote.covered && quote.fee !== null && (
+                <p className="text-sm font-semibold">{fill(N.customer.feeLine, { fee: quote.free ? N.bar.free : formatPrice(quote.fee) })}</p>
               )}
             </fieldset>
           )}
@@ -472,12 +490,30 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
             {method === "delivery" && (
               <div className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
                 <h2 className="font-semibold">{N.fee.title}</h2>
-                <p>{fill(N.fee.fromList, { fee: quote.fee === null ? "—" : quote.free ? N.bar.free : formatPrice(quote.fee) })}</p>
-                {canFee && (
-                  <label className={label}>
-                    {N.fee.own}
-                    <input className={field} inputMode="decimal" dir="ltr" maxLength={8} value={ownFee} onChange={(e) => setOwnFee(e.target.value)} />
-                  </label>
+                {quote.fee === null ? (
+                  <p className="text-bo-muted">{N.fee.choosePlace}</p>
+                ) : (
+                  <>
+                    <p className="text-bo-muted">
+                      {fill(N.fee.fromList, { who: setup.carrier ?? N.fee.own, fee: quote.free ? N.bar.free : formatPrice(quote.fee) })}
+                    </p>
+                    {canFee ? (
+                      <label className={label}>
+                        {N.fee.label}
+                        <input className={field} inputMode="decimal" dir="ltr" maxLength={8} value={ownFee ?? listFeeText} onChange={(e) => setOwnFee(e.target.value)} />
+                      </label>
+                    ) : (
+                      <p className="text-bo-muted">{N.fee.staff}</p>
+                    )}
+                    {feeChanged && (
+                      <p className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">{N.fee.changed}</span>
+                        <button type="button" className="min-h-11 rounded-xl border border-bo-border px-3 font-semibold" onClick={() => setOwnFee(null)}>
+                          {fill(N.fee.reset, { fee: formatPrice(quote.fee) })}
+                        </button>
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             )}
