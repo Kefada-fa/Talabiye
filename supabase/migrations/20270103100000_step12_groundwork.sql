@@ -20,6 +20,9 @@
 alter table public.orders drop constraint if exists orders_source_check;
 update public.orders set source = 'table' where table_bill_id is not null and source <> 'table';
 update public.orders set source = 'other' where source = 'manual';
+-- The updates above queue the (deferred) total check; run it now, or Postgres refuses the ALTER TABLE below
+-- ("pending trigger events").
+set constraints all immediate;
 alter table public.orders add constraint orders_source_check
   check (source in ('website', 'table', 'whatsapp', 'instagram', 'phone', 'other', 'counter'));
 
