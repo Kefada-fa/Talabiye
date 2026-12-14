@@ -23,7 +23,7 @@ import { isAvailable, priceRange } from "@/lib/storefront/pricing";
 import { productText, type Reader } from "@/lib/storefront/view";
 import type { DeliveryArea, StoreProduct } from "@/lib/storefront/types";
 import { soldOutNow } from "@/lib/restaurant/menu";
-import { createOrderAction, lookupPhoneAction, type CreateResult, type Lookup, type LookupAddress } from "@/app/dashboard/live/new/actions";
+import { createOrderAction, lookupPhoneAction, tableRoundAction, type CreateResult, type Lookup, type LookupAddress } from "@/app/dashboard/live/new/actions";
 import { FocusedPhoto } from "@/components/photo/focused-photo";
 import { ItemSheet } from "./item-sheet";
 import { cashChange, formatLbp } from "@/lib/orders/counter";
@@ -31,7 +31,7 @@ import { PrintButton, printSilently } from "@/components/backoffice/print-sheet"
 
 const N = t.backoffice.newOrder;
 const E = N.errors;
-type Method = "delivery" | "pickup";
+type Method = "delivery" | "pickup" | "dine_in";
 type Step = "type" | "customer" | "items" | "review";
 const STEPS: Step[] = ["type", "customer", "items", "review"];
 
@@ -53,6 +53,9 @@ export type NewOrderSetup = {
   lbpRate: number | null;
   /** Restaurant mode: a counter sale still goes through the kitchen (its ticket prints). */
   restaurant: boolean;
+  /** Restaurant with dine-in: the third type, on a table's bill. */
+  dineIn: boolean;
+  tables: { id: string; name: string; seats: number | null; zone: string | null; bill: number | null }[];
 };
 
 /** A box that is missing / wrong: its id ("phone", "street"…) + the message under it. */
@@ -95,6 +98,8 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
   const [recUsd, setRecUsd] = useState("");
   const [recLbp, setRecLbp] = useState("");
   const [done, setDone] = useState<{ id: string; number: string } | null>(null);
+  const [tableId, setTableId] = useState<string | null>(null);
+  const table = setup.tables.find((x) => x.id === tableId) ?? null;
   const [source, setSource] = useState<OrderSource | null>(null);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
@@ -134,7 +139,8 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
   const feeBad = feeTyped !== null && (!Number.isFinite(feeTyped) || feeTyped < 0 || feeTyped > 1000);
   const fee = method === "delivery" ? (feeTyped !== null && !feeBad ? Math.round(feeTyped * 100) / 100 : quote.fee) : 0;
   const canDiscount = can(setup.role, "give_discount");
-  const disc = discountFor(items, fee ?? 0, canDiscount ? discount : { mode: "none", value: "" });
+  // Dine-in: no discount / fee here (the bill has its own).
+  const disc = discountFor(items, fee ?? 0, canDiscount && method !== "dine_in" ? discount : { mode: "none", value: "" });
   // A new total above the order: added to the item prices once the owner confirms (right change_price).
   const canRaise = can(setup.role, "change_price");
   const [raiseOk, setRaiseOk] = useState<number | null>(null);
@@ -193,7 +199,9 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
   function problems(s: Step): Problem[] {
     const out: Problem[] = [];
     const add = (field: string, text: string) => out.push({ field, text });
-    if (s === "customer") {
+    if (s === "customer" && method === "dine_in") {
+      if (!table) add("table", E.table);
+    } else if (s === "customer") {
       // Counter sale: the customer is optional (a phone, when typed, must be right).
       if (counter ? phone.trim() !== "" && !phoneE164 : !phoneE164) add("phone", E.phone);
       if (!counter && !name.trim()) add("name", E.name);
@@ -256,6 +264,17 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
     }
     setResult(null);
     startSave(async () => {
+      if (method === "dine_in") {
+        // A staff round on the table's bill (table_add_items: the same checks; opens the bill when the table is free).
+        const t = await tableRoundAction(tableId!, JSON.stringify(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.choices ? { choices: l.choices } : {}) }))));
+        if (!t.ok) {
+          setResult(t);
+          return;
+        }
+        router.push("/dashboard/live?tab=tables");
+        onSaved(false);
+        return;
+      }
       const r = await createOrderAction({
         method, source: counter ? "counter" : source!, counter, name, phone, email,
         receivedUsd: counter && payment === "cod" ? recUsd : "", receivedLbp: counter && payment === "cod" ? recLbp : "", areaId: method === "delivery" ? addr.areaId : null,
@@ -310,7 +329,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
                 aria-current={s === step ? "step" : undefined}
                 className={`min-h-11 w-full rounded-xl border px-2 text-sm font-semibold ${s === step ? "border-bo-accent bg-bo-accent text-white" : i < stepIndex ? "border-bo-accent text-bo-accent" : "border-bo-border text-bo-muted"}`}
               >
-                {i + 1}. {N.steps[s]}
+                {i + 1}. {s === "customer" && method === "dine_in" ? N.steps.table : N.steps[s]}
               </button>
             </li>
           ))}
@@ -330,11 +349,11 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
       {/* ---------- 1. Type ---------- */}
       {step === "type" && (
         <section className="flex flex-col gap-3 rounded-bo-card border border-bo-border bg-bo-card p-4">
-          <h2 className="font-semibold">{N.type.title}</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {(["delivery", "pickup"] as const).map((m) => (
+          <h2 className="font-semibold">{setup.dineIn ? N.type.titleDineIn : N.type.title}</h2>
+          <div className={`grid gap-3 ${setup.dineIn ? "grid-cols-3" : "grid-cols-2"}`}>
+            {(setup.dineIn ? (["delivery", "pickup", "dine_in"] as const) : (["delivery", "pickup"] as const)).map((m) => (
               <button key={m} type="button" aria-pressed={method === m} disabled={m === "delivery" && !setup.deliveryOn}
-                onClick={() => { chooseMethod(m); if (m === "delivery") setCounter(false); }} className={`${chip(method === m)} min-h-16 text-base disabled:opacity-40`}>
+                onClick={() => { chooseMethod(m); if (m !== "pickup") setCounter(false); }} className={`${chip(method === m)} min-h-16 text-base disabled:opacity-40`}>
                 {N.type[m]}
               </button>
             ))}
@@ -353,7 +372,37 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
       )}
 
       {/* ---------- 2. Customer ---------- */}
-      {step === "customer" && (
+      {step === "customer" && method === "dine_in" && (
+        <section className="flex flex-col gap-3 rounded-bo-card border border-bo-border bg-bo-card p-4">
+          <h2 className="font-semibold">{N.table.title}</h2>
+          <p className="text-sm text-bo-muted">{N.table.addsTo}</p>
+          {setup.tables.length === 0 ? (
+            <p className="text-bo-muted">{N.table.none}</p>
+          ) : (
+            <ul tabIndex={-1} data-invalid={!!err("table")} className={`grid grid-cols-2 gap-3 rounded-xl outline-none sm:grid-cols-3 lg:grid-cols-5${err("table") ? " p-1 ring-2 ring-status-cancelled-fg" : ""}`}>
+              {setup.tables.map((x) => (
+                <li key={x.id}>
+                  <button
+                    type="button"
+                    aria-pressed={tableId === x.id}
+                    onClick={() => setTableId(x.id)}
+                    className={`flex min-h-24 w-full flex-col items-start justify-between gap-1 rounded-xl border p-3 text-start ${tableId === x.id ? "border-bo-accent bg-bo-accent text-white" : x.bill !== null ? "border-bo-attention bg-bo-attention-bg text-bo-attention-text" : "border-bo-border bg-bo-card"}`}
+                  >
+                    <span className="font-bo-heading text-xl font-semibold">{x.name}</span>
+                    <span className="text-sm font-semibold">{x.bill !== null ? fill(N.table.open, { total: formatPrice(x.bill) }) : N.table.free}</span>
+                    {(x.seats || x.zone) && (
+                      <span className="text-xs opacity-80">{[x.zone, x.seats ? plural(x.seats, N.table.seats) : null].filter(Boolean).join(" · ")}</span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <FieldError text={err("table")} />
+        </section>
+      )}
+
+      {step === "customer" && method !== "dine_in" && (
         <section className="flex flex-col gap-4 rounded-bo-card border border-bo-border bg-bo-card p-4">
           <h2 className="font-semibold">{N.customer.title}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -573,6 +622,13 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
               <h2 className="font-semibold">{N.review.customer}</h2>
               <button type="button" className="min-h-11 px-2 font-semibold text-bo-accent underline" onClick={() => go("customer")}>{N.review.edit}</button>
             </div>
+            {method === "dine_in" ? (
+              <>
+                <p className="text-base font-semibold">{fill(N.table.review, { name: table?.name ?? "" })}</p>
+                <p className="text-bo-muted">{N.table.pay}</p>
+              </>
+            ) : (
+            <>
             <p><strong>{name}</strong> · <span dir="ltr">{phone}</span>{email ? ` · ${email}` : ""}{source ? ` · ${sourceLabel(source)}` : ""}</p>
             <p className="text-bo-muted">
               {method === "pickup"
@@ -581,6 +637,8 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
                    addr.district, addr.city, addr.neighbourhood, addr.street, addr.building, addr.floor, addr.apartment, addr.details]
                     .filter((x, i, all) => x && all.indexOf(x) === i).join(", ")}
             </p>
+            </>
+            )}
           </div>
 
           <div className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
@@ -591,6 +649,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
             <LineList lines={lines} onQty={(k, q) => setLines(setQuantity(lines, k, q))} />
           </div>
 
+          {method !== "dine_in" && (
           <div className="grid gap-4 sm:grid-cols-2">
             {method === "delivery" && (
               <div className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
@@ -711,8 +770,9 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
               <textarea className={`${field} min-h-20 py-2`} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </label>
           </div>
+          )}
 
-          {belowMinimum(setup.minOrder, items) && (
+          {method !== "dine_in" && belowMinimum(setup.minOrder, items) && (
             <p role="status" className="rounded-xl bg-bo-attention-bg p-3 text-sm text-bo-attention-text">{fill(N.minimum, { min: formatPrice(setup.minOrder ?? 0) })}</p>
           )}
           {result && (
@@ -742,7 +802,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
           )}
           {step === "review" ? (
             <button type="button" onClick={save} disabled={saving} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white disabled:opacity-50">
-              {saving ? N.review.saving : counter ? N.counter.save : N.review.save}
+              {saving ? N.review.saving : method === "dine_in" ? N.table.save : counter ? N.counter.save : N.review.save}
             </button>
           ) : (
             <button type="button" onClick={() => go(STEPS[stepIndex + 1])} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white">{N.next}</button>

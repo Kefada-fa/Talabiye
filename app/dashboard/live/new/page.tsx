@@ -30,7 +30,7 @@ async function NewOrderLoader() {
   const shop = await getShopBySlug(ctx.current.slug);
   if (!shop) return <Card><p className="text-bo-muted">{N.errors.generic}</p></Card>;
   const supabase = await createClient();
-  const [products, menu, prices, governorates, partners, reach, row] = await Promise.all([
+  const [products, menu, prices, governorates, partners, reach, row, tables, bills] = await Promise.all([
     getProducts(shop.id),
     getStoreMenu(shop.id),
     getDeliveryPrices(shop.id),
@@ -38,7 +38,16 @@ async function NewOrderLoader() {
     getDeliveryPartners(shop.id),
     getCompanyReach(shop.id),
     supabase.from("shops").select("delivery_by, main_company_id").eq("id", shop.id).maybeSingle(),
+    supabase.from("shop_tables").select("id, name, seats, zone").eq("shop_id", shop.id).eq("visible", true).order("position"),
+    supabase.from("table_bills").select("id, table_id").eq("shop_id", shop.id).eq("status", "open"),
   ]);
+  // An open bill = the sum of its live rounds (as on the Tables board, before service).
+  const open = (bills.data ?? []) as { id: string; table_id: string }[];
+  const rounds = open.length
+    ? ((await supabase.from("orders").select("table_bill_id, total").in("table_bill_id", open.map((b) => b.id)).not("status", "in", "(cancelled,refused)")).data ?? []) as { table_bill_id: string; total: number | string }[]
+    : [];
+  const billOf = new Map(open.map((b) => [b.table_id, Math.round(rounds.filter((r) => r.table_bill_id === b.id).reduce((s, r) => s + Number(r.total ?? 0), 0) * 100) / 100]));
+  const dineIn = !!menu?.settings.restaurantOn && !!menu?.settings.dineInOn;
   // Who delivers with the prices customers pay (= private.active_list): own drivers or the Main company.
   const by = row.data?.delivery_by === "own" || row.data?.delivery_by === "both" ? row.data.delivery_by : "company";
   const main = partners.companies.find((c) => c.id === row.data?.main_company_id) ?? null;
@@ -63,6 +72,10 @@ async function NewOrderLoader() {
         others,
         lbpRate: shop.lbpRate,
         restaurant: !!menu?.settings.restaurantOn,
+        dineIn,
+        tables: dineIn
+          ? ((tables.data ?? []) as { id: string; name: string; seats: number | null; zone: string | null }[]).map((x) => ({ ...x, bill: billOf.get(x.id) ?? null }))
+          : [],
       }}
     />
   );

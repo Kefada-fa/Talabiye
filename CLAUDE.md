@@ -1167,6 +1167,10 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     picked_up; Restaurant mode: paid, stage kept (kitchen → Ready → Done on Live; the kitchen ticket prints). Math
     `lib/orders/counter.ts` (change in $ + LBP rounded to 1,000, unit-tested). Done screen: Print receipt (80 mm
     receipt shows discount, cash received, change), New sale (next form starts as a counter sale), Open in Live.
+  - **Dine in on "+ New order"** (Restaurant + dine-in, no migration): Delivery / Pickup / Dine in → the Table step
+    (visible tables: Free / Open bill · $X = sum of its live rounds) → Items → Review (no discount / fee / payment:
+    paid at the table) → "Send to the kitchen" = `table_add_items(table, null, items)` (staff round on the open bill,
+    or opens one) → Live → Tables.
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).

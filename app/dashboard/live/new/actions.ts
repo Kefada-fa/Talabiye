@@ -80,6 +80,24 @@ export type NewOrderInput = {
   markup: number | null; // a confirmed new total above the order: added to the item prices (owners)
   items: string; // JSON: [{productId, variantId, quantity, unitPrice, choices}]
 };
+/** Dine in: a staff round on the table's bill (table_add_items opens the bill when the table is free). */
+export async function tableRoundAction(tableId: string, items: string): Promise<CreateResult> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || typeof tableId !== "string" || !UUID.test(tableId)) return { ok: false, error: E.generic };
+  const cart = parseCart(items);
+  if (!cart) return { ok: false, error: E.items };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("table_add_items", { p_table: tableId, p_order: null, p_items: cart.items });
+  if (error) {
+    if (error.code === ORDER_ERROR_STATE) return { ok: false, error: orderErrorText(error.message, error.details) ?? E.generic };
+    console.error("[new order] table round:", error.message);
+    // Stock / price messages from place_order are written for people.
+    return { ok: false, error: /violates|syntax|invalid input|permission|function|column|relation/i.test(error.message) ? E.generic : error.message };
+  }
+  const d = (data ?? {}) as Record<string, unknown>;
+  return { ok: true, orderId: String(d.order_id ?? ""), number: "" };
+}
+
 export type StockProblem = { product: string; option: string | null; available: number };
 export type PriceChange = { product: string; option: string | null; oldPrice: number; newPrice: number };
 export type CreateResult =
