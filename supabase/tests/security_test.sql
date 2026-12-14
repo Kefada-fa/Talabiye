@@ -1226,15 +1226,15 @@ insert into sec_results (who, test, result) values
     $q$update public.orders set status = 'cancelled' where id = pg_temp.last_order_id()$q$, 'error', 'orders_cancel_reason_required',
     p_setup => $q$select pg_temp.demo_order()$q$)),
 -- manual invoices
-('database', 'manual invoice CAN start as pending (control)',
+('database', 'an order the shop enters (WhatsApp) CAN start as pending (control)',
   pg_temp.sec_check(null, null,
     $q$insert into public.orders (shop_id, customer_id, source, status)
-       select shop_id, id, 'manual', 'pending' from public.customers limit 1 returning id$q$, 'rows',
+       select shop_id, id, 'whatsapp', 'pending' from public.customers limit 1 returning id$q$, 'rows',
     p_setup => $q$select pg_temp.demo_order()$q$)),
-('database', 'manual invoice cannot start as unconfirmed',
+('database', 'an order the shop enters cannot start as unconfirmed',
   pg_temp.sec_check(null, null,
     $q$insert into public.orders (shop_id, customer_id, source, status)
-       select shop_id, id, 'manual', 'unconfirmed' from public.customers limit 1$q$, 'error', 'must start as pending',
+       select shop_id, id, 'phone', 'unconfirmed' from public.customers limit 1$q$, 'error', 'must start as pending',
     p_setup => $q$select pg_temp.demo_order()$q$)),
 ('database', 'website order cannot start as pending',
   pg_temp.sec_check(null, null,
@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_add_email', 'table_bill_set_account', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -6527,15 +6527,15 @@ insert into sec_results (who, test, result) values
       and exists (select 1 from public.loyalty_ledger where bill_id is not null and kind = 'take_back')$q$, 'rows',
     p_setup => $q$select pg_temp.loy_bill(); select pg_temp.loy_close(); select pg_temp.as_owner();
       select public.table_reopen_bill(pg_temp.last_bill(), 'Wrong table')$q$)),
-('staff', 'table bill: staff add the customer''s email (who added it is kept)',
-  pg_temp.sec_check(null, null, $q$select 1 from public.table_bill_accounts c join public.customer_accounts a on a.id = c.account_id
-      where c.bill_id = pg_temp.last_bill() and a.email = 'rami@example.test' and c.added_by = '00000000-0000-4000-8000-000000000003'$q$, 'rows',
+('staff', 'table bill: staff can''t attach a customer (adding an email is gone)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_bill_add_email(gen_random_uuid(), 'rami@example.test')$q$, 'error', 'does not exist')),
+('server', 'table bill: a customer staff added before (old bill) doesn''t earn when it closes',
+  pg_temp.sec_check(null, null, $q$select 1 where not exists (select 1 from public.loyalty_accounts where account_id = pg_temp.loy_cust_make('rami@example.test') and stamps > 0)$q$, 'rows',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.approve_last();
-      select pg_temp.as_staff(); select public.table_bill_add_email(pg_temp.last_bill(), 'Rami@Example.test')$q$)),
-('staff', 'table bill: staff-added email earns when the bill closes',
-  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_accounts where account_id = pg_temp.loy_cust_make('rami@example.test') and stamps = 1$q$, 'rows',
-    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.approve_last();
-      select pg_temp.as_staff(); select public.table_bill_add_email(pg_temp.last_bill(), 'rami@example.test'); select pg_temp.loy_close()$q$)),
+      insert into public.table_bill_accounts (shop_id, bill_id, account_id, added_by, added_by_name)
+      values (pg_temp.demo_id(), pg_temp.last_bill(), pg_temp.loy_cust_make('rami@example.test'), '00000000-0000-4000-8000-000000000003', 'Staff');
+      select pg_temp.loy_close()$q$)),
 ('server', 'table bill: a signed-out device can''t put a reward on the bill',
   pg_temp.sec_check(null, null, $q$select public.table_bill_reward(pg_temp.last_bill(), repeat('cd', 32), pg_temp.loy_w(pg_temp.loy_wallet()))$q$, 'error', 'reward_signin',
     p_setup => $q$select pg_temp.loy_bill()$q$)),
@@ -6933,6 +6933,68 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.pl_order();
       update public.orders set created_at = now() + interval '1 minute' where id = pg_temp.last_order_id();
       select pg_temp.as_staff(); select public.cancel_order(pg_temp.last_order_id(), 'Customer changed mind'); select pg_temp.as_owner()$q$));
+
+-- =====================================================================
+-- G21. Step 12 Part 1: sources, rights, loyalty only online (migration 20270103100000)
+-- =====================================================================
+-- The newest test order becomes one the shop entered (WhatsApp).
+create or replace function pg_temp.shop_entered()
+returns void language sql security definer as $f$
+  update public.orders set source = 'whatsapp' where id = pg_temp.last_order_id()
+$f$;
+insert into sec_results (who, test, result) values
+('server', 'source: a website order is saved as "website"',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and source = 'website'$q$, 'rows',
+    p_setup => $q$select pg_temp.pl_order()$q$)),
+('server', 'source: a table round is saved as "table" (and waits for the shop)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders where id = pg_temp.last_order_id() and source = 'table' and status = 'unconfirmed'$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a'))$q$)),
+('database', 'source: only known sources (no "manual" any more)',
+  pg_temp.sec_check(null, null, $q$insert into public.orders (shop_id, customer_id, source, status)
+       select shop_id, id, 'manual', 'pending' from public.customers limit 1$q$, 'error', 'orders_source_check')),
+('database', 'source: an order the shop enters at the counter starts pending',
+  pg_temp.sec_check(null, null, $q$insert into public.orders (shop_id, customer_id, source, status)
+       select shop_id, id, 'counter', 'pending' from public.customers limit 1 returning id$q$, 'rows')),
+('owner', 'rights: owners can give a discount, change prices and the delivery fee',
+  pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'give_discount') and private.can(pg_temp.demo_id(), 'change_price')
+      and private.can(pg_temp.demo_id(), 'change_delivery_fee') and private.can(pg_temp.demo_id(), 'exchange')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('staff', 'rights: staff create, edit and exchange orders',
+  pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'create_order') and private.can(pg_temp.demo_id(), 'edit_order')
+      and private.can(pg_temp.demo_id(), 'exchange') and private.can(pg_temp.demo_id(), 'refund')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'rights: staff can''t change prices, give discounts or change the delivery fee',
+  pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'give_discount') or private.can(pg_temp.demo_id(), 'change_price')
+      or private.can(pg_temp.demo_id(), 'change_delivery_fee')$q$, 'empty',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'rights: require_right refuses staff a discount',
+  pg_temp.sec_check(null, null, $q$select private.require_right(pg_temp.demo_id(), 'give_discount')$q$, 'error', 'right_missing',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('other', 'rights: someone from another shop can do nothing here',
+  pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'create_order')$q$, 'empty',
+    p_setup => $q$select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
+('anon', 'rights: a visitor (not signed in) can do nothing',
+  pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'create_order')$q$, 'empty',
+    p_setup => $q$select set_config('request.jwt.claim.sub', '', true)$q$)),
+('database', 'rights: an unknown action is refused',
+  pg_temp.sec_check(null, null, $q$select private.can(pg_temp.demo_id(), 'delete_everything')$q$, 'error', 'Unknown action')),
+('anon', 'rights: the helper itself can''t be called from the browser',
+  pg_temp.sec_check('anon', null, $q$select private.can(gen_random_uuid(), 'create_order')$q$, 'error', 'permission denied')),
+('database', 'exchange days: 3 by default, empty = no limit, 1–365',
+  pg_temp.sec_check(null, null, $q$update public.shops set exchange_days = 0 where id = pg_temp.demo_id()$q$, 'error', 'exchange_days',
+    p_setup => $q$select 1 where (select exchange_days from public.shops where id = pg_temp.demo_id()) = 3$q$)),
+('server', 'loyalty: an order the shop entered never earns (paid + delivered)',
+  pg_temp.sec_check(null, null, $q$select 1 where coalesce((pg_temp.loy_acct()).stamps, 0) = 0
+      and not exists (select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id())$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.shop_entered();
+      select public.mark_paid(pg_temp.last_order_id())$q$)),
+('server', 'game: an order the shop entered never gets a play',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.gplays() = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.game_on(pg_temp.five_off()); select pg_temp.pl_order(); select pg_temp.shop_entered();
+      select public.mark_paid(pg_temp.last_order_id())$q$)),
+('server', 'rewards: an order the shop entered can''t use a reward',
+  pg_temp.sec_check(null, null, $q$select private.apply_order_reward(pg_temp.last_order_id(), pg_temp.loy_w(pg_temp.loy_wallet()), pg_temp.atok())$q$, 'error', 'reward_gone',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.shop_entered()$q$));
 
 -- =====================================================================
 -- RESULTS

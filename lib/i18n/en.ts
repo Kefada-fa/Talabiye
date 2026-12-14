@@ -1306,13 +1306,8 @@ export const en = {
       bill: {
         title: "Loyalty",
         earns: "Who earns on this bill",
-        none: "No customer on this bill yet. Customers signed in to My account join it by themselves when they order, or add their email here.",
-        addedBy: "added by {name}",
+        none: "No customer on this bill yet. Customers signed in to My account join it by themselves when they order from their phone.",
         fromLink: "signed in",
-        addEmail: "Add the customer's email",
-        email: "Email",
-        add: "Add",
-        cancel: "Cancel",
         reward: "Reward: {label}",
         notYet: "not on the bill yet",
         removeReward: "Remove reward",
@@ -1695,6 +1690,11 @@ export const en = {
       keep: "Keep them",
       failed: "Could not save. Please try again.",
       howToAsk: "To get reviews: when an order is delivered or picked up, press “Ask for a review” in its WhatsApp box in Live.",
+    },
+    // Where an order came from (lib/orders/sources.ts)
+    orderSources: {
+      website: "Website", table: "Table QR", whatsapp: "WhatsApp", instagram: "Instagram",
+      phone: "Phone", other: "Other", counter: "Counter",
     },
     live: {
       title: "Live",

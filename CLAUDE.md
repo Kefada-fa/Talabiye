@@ -103,7 +103,7 @@ FEATURES only, never for product rules.**
 - **Order statuses** (Kefada invoices):
   `unconfirmed → pending → paid`, plus `cancelled` (needs a reason) and
   `refused`. Website orders start `unconfirmed` (stock held); manual
-  invoices (`source = 'manual'`, Step 12) start `pending`. paid, cancelled,
+  orders (any source but website / table, Step 12) start `pending`. paid, cancelled,
   refused are final. Guard: `private.guard_order_status()`.
   Members change status ONLY via `confirm_order`, `mark_paid`,
   `cancel_order(reason)`, `mark_refused` (cancel/refused give stock back;
@@ -1130,6 +1130,20 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     checkout view p_orders = false; My account never returns the phone).
   - Shop page fallbacks = `PageLoading` (three dots, aria-label only): no "Loading…" text left in a background tab.
   - Seed: finished demo orders earn for real (`loyalty_settle` after the settings), then an "adjust" tops up to the demo number.
+- **Step 12 Part 1 = groundwork (migration 20270103100000):**
+  - `orders.source` = website | table | whatsapp | instagram | phone | other | counter (`lib/orders/sources.ts`,
+    labels `t.backoffice.orderSources`). Table rounds are 'table' (BEFORE INSERT trigger `orders_aa_source`), old
+    'manual' = 'other'. website + table start unconfirmed; orders the SHOP enters start pending.
+  - **Rights: ONE helper** `private.can(shop, action)` / `private.require_right` (42501 `right_missing: …`) =
+    `can(role, action)` in `lib/backoffice/rights.ts` (UI only). Actions create_order, edit_order, change_price,
+    give_discount, change_delivery_fee, exchange, refund. For now price / discount / delivery fee = owners, the rest
+    = owners + staff. Later an owner setting replaces the rule INSIDE can(); every Step 12 function calls it.
+  - **Loyalty only for orders the customer places online** (`private.online_order` = `isOnlineOrder`: website, table):
+    orders the shop enters never earn, never get a game play, never use a reward, no "Stamp coming soon".
+  - **Table bills earn only for customers who joined from their own signed-in phone** (`table_bill_accounts.added_by`
+    null). `table_bill_add_email` is gone; staff still pick who earns among those who joined.
+  - `shops.exchange_days` (default 3, null = no limit, 1–365; Settings → Orders comes with the Exchange part).
+  - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

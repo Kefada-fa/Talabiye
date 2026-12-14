@@ -9,13 +9,19 @@
 import { t } from "../i18n";
 
 export type OrderMethod = "delivery" | "pickup" | "dine_in";
-export type PaymentMethod = "cod" | "whish";
+/** Every way to pay (= the DB check on orders.payment_method). A new method = add it here + in the DB. */
+export const PAYMENT_METHODS = ["cod", "whish"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export function isPaymentMethod(x: unknown): x is PaymentMethod {
+  return typeof x === "string" && (PAYMENT_METHODS as readonly string[]).includes(x);
+}
 
 const asMethod = (m: string): OrderMethod => (m === "pickup" || m === "dine_in" ? m : "delivery");
 
 /** "Cash on pickup" / "Whish (or cash on delivery)" / "Pay at your table…". */
 export function paymentText(method: string, payment: PaymentMethod = "cod"): string {
-  return t.payment[asMethod(method)][payment === "whish" ? "whish" : "cod"];
+  return t.payment[asMethod(method)][isPaymentMethod(payment) ? payment : "cod"];
 }
 
 /** The short line under it at checkout ("Pay in cash when you pick it up."). */

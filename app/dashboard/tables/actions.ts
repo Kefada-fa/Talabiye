@@ -187,7 +187,7 @@ export type BillLoyalty = {
   customerId: string | null;
   reward: { label: string; amount: number } | null;
   perCard: number;
-  customers: { id: string; name: string | null; email: string; addedBy: string | null; stamps: number | null; points: number | null }[];
+  customers: { id: string; name: string | null; email: string; stamps: number | null; points: number | null }[];
 };
 export async function billLoyaltyAction(billId: string): Promise<BillLoyalty | null> {
   if (!id(billId)) return null;
@@ -202,14 +202,9 @@ export async function billLoyaltyAction(billId: string): Promise<BillLoyalty | n
     perCard: Number(d.per_card ?? 8),
     customers: ((d.customers ?? []) as Record<string, unknown>[]).map((c) => ({
       id: String(c.id), name: (c.name as string | null) ?? null, email: String(c.email ?? ""),
-      addedBy: (c.added_by as string | null) ?? null,
       stamps: c.stamps == null ? null : Number(c.stamps), points: c.points == null ? null : Number(c.points),
     })),
   };
-}
-export async function billAddEmailAction(billId: string, email: string) {
-  if (!id(billId) || typeof email !== "string" || email.length > 254) return { ok: false as const, error: e.generic };
-  return run("table_bill_add_email", { p_bill: billId, p_email: email });
 }
 export async function billSetCustomerAction(billId: string, accountId: string) {
   return id(billId) && id(accountId) ? run("table_bill_set_account", { p_bill: billId, p_account: accountId }) : { ok: false as const, error: e.generic };
