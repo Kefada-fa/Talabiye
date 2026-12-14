@@ -23,13 +23,14 @@ test("lines: same key adds up, never above the stock; 0 removes", () => {
 });
 
 test("discount: a % of the items, or a new total (items + delivery); never more than the items", () => {
-  assert.deepEqual(discountFor(50, 3, { mode: "percent", value: "10" }), { amount: 5, percent: 10, total: 48, problem: null });
-  assert.deepEqual(discountFor(50, 3, { mode: "total", value: "45" }), { amount: 8, percent: 16, total: 45, problem: null });
+  assert.deepEqual(discountFor(50, 3, { mode: "percent", value: "10" }), { amount: 5, percent: 10, total: 48, extra: 0, problem: null });
+  assert.deepEqual(discountFor(50, 3, { mode: "total", value: "45" }), { amount: 8, percent: 16, total: 45, extra: 0, problem: null });
   assert.equal(discountFor(50, 3, { mode: "total", value: "2" }).problem, "tooBig");
-  assert.equal(discountFor(50, 3, { mode: "total", value: "60" }).problem, "number");
+  // A new total ABOVE the order: $7 more, only once the shop confirms (added to the item prices).
+  assert.deepEqual(discountFor(50, 3, { mode: "total", value: "60" }), { amount: 0, percent: 0, total: 60, extra: 7, problem: "above" });
   assert.equal(discountFor(50, 3, { mode: "percent", value: "120" }).problem, "tooBig");
   assert.equal(discountFor(50, 3, { mode: "percent", value: "abc" }).problem, "number");
-  assert.deepEqual(discountFor(50, 3, { mode: "none", value: "10" }), { amount: 0, percent: 0, total: 53, problem: null });
+  assert.deepEqual(discountFor(50, 3, { mode: "none", value: "10" }), { amount: 0, percent: 0, total: 53, extra: 0, problem: null });
   // Cents stay exact: 33.33 % of $10.
   assert.equal(discountFor(10, 0, { mode: "percent", value: "33.33" }).amount, 3.33);
 });

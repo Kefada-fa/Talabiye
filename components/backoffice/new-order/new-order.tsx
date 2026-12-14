@@ -66,6 +66,12 @@ const chip = (on: boolean) =>
  * order_create decides everything again (stock, prices, coverage, rights).
  */
 export function NewOrder({ setup }: { setup: NewOrderSetup }) {
+  // A fresh form after each saved order (the page itself may be kept by the router).
+  const [round, setRound] = useState(0);
+  return <NewOrderForm key={round} setup={setup} onSaved={() => setRound((r) => r + 1)} />;
+}
+
+function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () => void }) {
   const router = useRouter();
   const reader: Reader = { lang: setup.lang, def: setup.lang };
   const [now] = useState(() => Date.now());
@@ -92,7 +98,8 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
   const [result, setResult] = useState<Extract<CreateResult, { ok: false }> | null>(null);
   const [saving, startSave] = useTransition();
   const looked = useRef<string | null>(null);
-  const filled = useRef<{ name: string; email: string }>({ name: "", email: "" });
+  // What the last number filled in by itself (replaced when another number is typed, unless changed by hand).
+  const filled = useRef<{ name: string; email: string; addr: Address }>({ name: "", email: "", addr: NO_ADDRESS });
 
   const areasMode = setup.prices?.mode === "areas";
   const govMode = setup.prices?.mode === "governorate";
@@ -108,7 +115,11 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
   const fee = method === "delivery" ? (feeTyped !== null && !feeBad ? Math.round(feeTyped * 100) / 100 : quote.fee) : 0;
   const canDiscount = can(setup.role, "give_discount");
   const disc = discountFor(items, fee ?? 0, canDiscount ? discount : { mode: "none", value: "" });
-  const total = sumMoney([items, -disc.amount, fee ?? 0]);
+  // A new total above the order: added to the item prices once the owner confirms (right change_price).
+  const canRaise = can(setup.role, "change_price");
+  const [raiseOk, setRaiseOk] = useState<number | null>(null);
+  const raise = disc.problem === "above" && canRaise && raiseOk === disc.extra ? disc.extra : 0;
+  const total = sumMoney([items, -disc.amount, fee ?? 0, raise]);
   const listFeeText = quote.fee === null ? "" : String(quote.fee);
   const feeChanged = feeTyped !== null && !feeBad && fee !== quote.fee;
   // Not covered: which of the shop's other companies would deliver there.
@@ -127,11 +138,17 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
       if (looked.current !== phoneE164) return;
       setLookup(r);
       if (!r) return;
-      // Fill what is empty or was filled by the previous number (everything stays editable).
-      setName((n) => (n.trim() === "" || n === filled.current.name ? (r.name ?? "") : n));
-      setEmail((e) => (e.trim() === "" || e === filled.current.email ? (r.email ?? "") : e));
-      filled.current = { name: r.name ?? "", email: r.email ?? "" };
-      if (r.addresses[0]) setAddr((a) => (a.street.trim() === "" ? addressFrom(r.addresses[0], setup.prices, setup.lang) : a));
+      // Fill what is empty or was filled by the PREVIOUS number (everything stays editable).
+      const prev = filled.current;
+      const next = {
+        name: r.name ?? "",
+        email: r.email ?? "",
+        addr: r.addresses[0] ? addressFrom(r.addresses[0], setup.prices, setup.lang) : NO_ADDRESS,
+      };
+      filled.current = next;
+      setName((n) => (n.trim() === "" || n === prev.name ? next.name : n));
+      setEmail((e) => (e.trim() === "" || e === prev.email ? next.email : e));
+      setAddr((a) => (a.street.trim() === "" || sameFields(a, prev.addr) ? next.addr : a));
     });
   }, [phoneE164, setup.prices, setup.lang]);
 
@@ -169,7 +186,8 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
     }
     if (s === "items" && lines.length === 0) out.push(E.items);
     if (s === "review") {
-      if (disc.problem) out.push(disc.problem === "tooBig" ? N.discount.tooBig : N.discount.number);
+      if (disc.problem === "above" && !raise) out.push(fill(N.discount.above, { total: formatPrice(disc.total), order: formatPrice(sumMoney([items, fee ?? 0])) }));
+      else if (disc.problem && disc.problem !== "above") out.push(disc.problem === "tooBig" ? N.discount.tooBig : N.discount.number);
       if (feeBad) out.push(E.fee);
     }
     return out;
@@ -202,12 +220,14 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
         street: method === "delivery" ? addr.street : "", building: method === "delivery" ? addr.building : "",
         floor: method === "delivery" ? addr.floor : "", apartment: method === "delivery" ? addr.apartment : "",
         details: method === "delivery" ? addr.details : "", notes, payment,
-        discount: disc.amount > 0 ? disc.amount : null, deliveryFee: feeChanged ? fee : null,
+        discount: disc.amount > 0 ? disc.amount : null, deliveryFee: feeChanged ? fee : null, markup: raise > 0 ? raise : null,
         // The price on screen goes along: the database refuses the order if it isn't the real one.
         items: JSON.stringify(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.choices ? { choices: l.choices } : {}) }))),
       });
-      if (r.ok) router.push(`/dashboard/live?open=${r.orderId}`);
-      else setResult(r);
+      if (r.ok) {
+        router.push(`/dashboard/live?open=${r.orderId}`);
+        onSaved(); // the next "+ New order" starts empty
+      } else setResult(r);
     });
   }
 
@@ -425,7 +445,7 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
                 const pName = productText(p, "name", reader);
                 const range = priceRange(p);
                 return (
-                  <li key={p.id}>
+                  <li key={p.id} className="relative">
                     <button
                       type="button"
                       disabled={out || !forType}
@@ -452,6 +472,19 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
                         </span>
                       </span>
                     </button>
+                    {n > 0 && (
+                      <button
+                        type="button"
+                        aria-label={fill(N.items.removeOne, { name: pName })}
+                        onClick={() => {
+                          const last = [...lines].reverse().find((l) => l.productId === p.id);
+                          if (last) setLines(setQuantity(lines, last.key, last.quantity - 1));
+                        }}
+                        className="absolute start-1 top-1 flex h-11 w-11 items-center justify-center rounded-full bg-status-cancelled-fg text-2xl font-bold leading-none text-white shadow"
+                      >
+                        −
+                      </button>
+                    )}
                   </li>
                 );
               })}
@@ -535,7 +568,27 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
                     </label>
                   )}
                   {disc.amount > 0 && <p className="font-semibold">{fill(N.discount.shows, { amount: formatPrice(disc.amount), percent: disc.percent })}</p>}
-                  {disc.problem && <p role="alert" className="font-semibold text-status-cancelled-fg">{disc.problem === "tooBig" ? N.discount.tooBig : N.discount.number}</p>}
+                  {disc.problem === "above" && (
+                    raise > 0 ? (
+                      <p className="flex flex-wrap items-center gap-2 font-semibold">
+                        {fill(N.discount.aboveDone, { extra: formatPrice(raise) })}
+                        <button type="button" className="min-h-11 rounded-xl border border-bo-border px-3" onClick={() => setRaiseOk(null)}>{N.discount.undo}</button>
+                      </p>
+                    ) : (
+                      <div role="alert" className="flex flex-col gap-2 rounded-xl bg-status-cancelled-bg p-3 text-status-cancelled-fg">
+                        <p className="font-semibold">{fill(N.discount.above, { total: formatPrice(disc.total), order: formatPrice(sumMoney([items, fee ?? 0])) })}</p>
+                        {canRaise && (
+                          <>
+                            <p>{fill(N.discount.aboveAsk, { extra: formatPrice(disc.extra) })}</p>
+                            <button type="button" className="min-h-11 w-fit rounded-xl bg-status-cancelled-fg px-4 font-semibold text-white" onClick={() => setRaiseOk(disc.extra)}>
+                              {fill(N.discount.aboveYes, { extra: formatPrice(disc.extra) })}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )
+                  )}
+                  {disc.problem && disc.problem !== "above" && <p role="alert" className="font-semibold text-status-cancelled-fg">{disc.problem === "tooBig" ? N.discount.tooBig : N.discount.number}</p>}
                 </>
               ) : (
                 <p className="text-bo-muted">{N.discount.ownersOnly}</p>
@@ -577,6 +630,7 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
         <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
           <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.items}</dt><dd className="font-semibold">{formatPrice(items)}</dd></div>
           {disc.amount > 0 && <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.discount}</dt><dd className="font-semibold">−{formatPrice(disc.amount)}</dd></div>}
+          {raise > 0 && <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.added}</dt><dd className="font-semibold">+{formatPrice(raise)}</dd></div>}
           {method === "delivery" && (
             <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.delivery}</dt><dd className="font-semibold">{fee === null ? N.bar.choosePlace : fee === 0 ? N.bar.free : formatPrice(fee)}</dd></div>
           )}
@@ -613,6 +667,8 @@ export function NewOrder({ setup }: { setup: NewOrderSetup }) {
     </div>
   );
 }
+
+const sameFields = (a: Address, b: Address) => (Object.keys(NO_ADDRESS) as (keyof Address)[]).every((k) => (a[k] ?? "") === (b[k] ?? ""));
 
 /** A saved address → the form. Areas: the same area in today's list (by id, else by name), else choose it again. */
 function addressFrom(a: LookupAddress, prices: DeliveryPrices | null, lang: Lang): Address {

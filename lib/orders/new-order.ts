@@ -54,13 +54,15 @@ export const itemsTotal = (lines: NewLine[]) => sumMoney(lines.map((l) => l.unit
 
 /** Discount typed as a new total (items + delivery) or as a % of the items. */
 export type DiscountInput = { mode: "none" | "total" | "percent"; value: string };
-export type DiscountResult = { amount: number; percent: number; total: number; problem: "number" | "tooBig" | null };
+/** extra = a new total ABOVE the order (items + delivery): what the shop may add to the item prices ("above"). */
+export type DiscountResult = { amount: number; percent: number; total: number; extra: number; problem: "number" | "tooBig" | "above" | null };
 
 export function discountFor(items: number, fee: number, d: DiscountInput): DiscountResult {
-  const out = (amount: number, problem: DiscountResult["problem"] = null): DiscountResult => ({
+  const out = (amount: number, problem: DiscountResult["problem"] = null, extra = 0): DiscountResult => ({
     amount,
     percent: items > 0 ? Math.round((amount / items) * 1000) / 10 : 0,
-    total: money(cents(items) - cents(amount) + cents(fee)),
+    total: money(cents(items) - cents(amount) + cents(fee) + cents(extra)),
+    extra,
     problem,
   });
   if (d.mode === "none" || d.value.trim() === "") return out(0);
@@ -72,7 +74,7 @@ export function discountFor(items: number, fee: number, d: DiscountInput): Disco
   }
   // A new total: the discount is what comes off the items (never more than the items).
   const amount = cents(items) + cents(fee) - cents(v);
-  if (amount < 0) return out(0, "number");
+  if (amount < 0) return out(0, "above", money(-amount));
   if (amount > cents(items)) return out(0, "tooBig");
   return out(money(amount));
 }

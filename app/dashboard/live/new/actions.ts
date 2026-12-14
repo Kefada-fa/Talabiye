@@ -73,6 +73,7 @@ export type NewOrderInput = {
   payment: string;
   discount: number | null;
   deliveryFee: number | null;
+  markup: number | null; // a confirmed new total above the order: added to the item prices (owners)
   items: string; // JSON: [{productId, variantId, quantity, unitPrice, choices}]
 };
 export type StockProblem = { product: string; option: string | null; available: number };
@@ -95,7 +96,9 @@ export async function createOrderAction(input: NewOrderInput): Promise<CreateRes
   if (email && !cleanEmail(email)) return { ok: false, error: E.email };
   const discount = money(input.discount);
   const fee = money(input.deliveryFee);
-  if (Number.isNaN(discount) || Number.isNaN(fee)) return { ok: false, error: E.fee };
+  const markup = money(input.markup ?? null);
+  if (Number.isNaN(discount) || Number.isNaN(fee) || Number.isNaN(markup)) return { ok: false, error: E.fee };
+  if (markup && discount) return { ok: false, error: E.generic };
   const txt = (v: string, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
   const supabase = await createClient();
@@ -121,6 +124,7 @@ export async function createOrderAction(input: NewOrderInput): Promise<CreateRes
       payment: input.payment,
       discount: discount && discount > 0 ? discount : null,
       delivery_fee: input.method === "delivery" ? fee : null,
+      markup: markup && markup > 0 ? markup : null,
       items: cart.items,
     },
   });

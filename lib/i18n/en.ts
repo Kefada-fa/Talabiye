@@ -1753,9 +1753,10 @@ export const en = {
         left: "{n} left",
         close: "Close",
         remove: "Remove",
+        removeOne: "Remove one {name}",
         empty: "Tap a photo to add items.",
       },
-      bar: { items: "Items", discount: "Discount", delivery: "Delivery", total: "Total", free: "Free", choosePlace: "choose the place" },
+      bar: { added: "Added to prices", items: "Items", discount: "Discount", delivery: "Delivery", total: "Total", free: "Free", choosePlace: "choose the place" },
       discount: {
         title: "Discount",
         none: "None",
@@ -1767,6 +1768,11 @@ export const en = {
         tooBig: "The discount can't be more than the items.",
         number: "Type a number.",
         ownersOnly: "Only owners can give a discount.",
+        above: "The new total ({total}) is more than the order ({order}).",
+        aboveAsk: "Confirm to add {extra} to the item prices (spread over the items by their price).",
+        aboveYes: "Yes, add {extra} to the prices",
+        aboveDone: "+{extra} added to the item prices",
+        undo: "Undo",
       },
       fee: {
         title: "Delivery fee",

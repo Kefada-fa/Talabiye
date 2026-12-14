@@ -7140,6 +7140,21 @@ insert into sec_results (who, test, result) values
       select pg_temp.new_order('{"phone": "03123456"}');
       select pg_temp.new_order('{"phone": "03123456", "street": "New street"}');
       update public.orders set created_at = now() + interval '2 minutes' where shop_id = pg_temp.demo_id() and street = 'New street'$q$)),
+('owner', 'new order: a higher total ($35 for $25 + $3) adds $7 to the item price',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).total = 35 and (pg_temp.no()).subtotal = 32 and (pg_temp.no()).discount = 0
+      and (select unit_price from public.order_items where order_id = pg_temp.last_order_id()) = 32
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Prices raised by $7.00 (new total)')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order('{"markup": 7}')$q$)),
+('owner', 'new order: a higher total over 2 pieces = whole cents per piece, total exact ($0.50 on 2 x $25)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).total = 53.50
+      and (select unit_price from public.order_items where order_id = pg_temp.last_order_id()) = 25.25$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order(jsonb_build_object('items', pg_temp.blocks_n(2), 'markup', 0.5))$q$)),
+('staff', 'new order: staff can''t raise the prices (a higher total)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"markup": 7}')$q$, 'error', 'right_missing: change_price',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('owner', 'new order: a discount and a higher total can''t go together',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"markup": 7, "discount": 2}')$q$, 'error', 'can''t go together',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
 ('staff', 'phone lookup: an unknown phone = empty',
   pg_temp.sec_check(null, null, $q$select 1 from public.customer_lookup(pg_temp.demo_id(), '81999888') r where not (r ->> 'known')::boolean and r ->> 'name' is null$q$, 'rows',
     p_setup => $q$select pg_temp.as_staff()$q$)),
