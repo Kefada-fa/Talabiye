@@ -61,6 +61,8 @@ async function NewOrderLoader() {
         governorates,
         carrier,
         others,
+        lbpRate: shop.lbpRate,
+        restaurant: !!menu?.settings.restaurantOn,
       }}
     />
   );

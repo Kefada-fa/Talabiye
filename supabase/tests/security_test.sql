@@ -7163,6 +7163,52 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$));
 
 -- =====================================================================
+-- G24. Step 12 Part 4: counter sale (migration 20270103130000)
+-- =====================================================================
+-- A counter sale: pickup, no customer, 1 Building Blocks Set ($25), paid now.
+create or replace function pg_temp.counter(p_extra jsonb default '{}')
+returns jsonb language sql as $f$
+  select public.order_create(pg_temp.demo_id(), jsonb_build_object('counter', true, 'method', 'pickup', 'items', pg_temp.blocks_n(1)) || p_extra)
+$f$;
+insert into sec_results (who, test, result) values
+('staff', 'counter sale: no customer needed; paid + picked up at once, source "counter", stock down',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'counter' and (pg_temp.no()).status = 'paid'
+      and (pg_temp.no()).stage = 'picked_up' and (pg_temp.no()).customer_id is null and pg_temp.blocks_stock() = 3
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Paid at the counter (cash)')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.counter()$q$)),
+('staff', 'counter sale: cash $30 for $25 = $5 change',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).cash_received = 30 and (pg_temp.no()).cash_change = 5$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.counter('{"received_usd": 30}')$q$)),
+('staff', 'counter sale: $10 + 1,342,500 LBP at 89,500 = $25, no change; the rate is kept',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).cash_change = 0 and (pg_temp.no()).cash_received_lbp = 1342500
+      and (pg_temp.no()).cash_rate = 89500$q$, 'rows',
+    p_setup => $q$update public.shops set lbp_rate = 89500 where id = pg_temp.demo_id();
+      select pg_temp.as_staff(); select pg_temp.counter('{"received_usd": 10, "received_lbp": 1342500}')$q$)),
+('staff', 'counter sale: too little cash = refused, nothing saved',
+  pg_temp.sec_check(null, null, $q$select pg_temp.counter('{"received_usd": 20}')$q$, 'error', 'cash_short',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'counter sale: LBP without a rate is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.counter('{"received_lbp": 3000000}')$q$, 'error', 'LBP rate',
+    p_setup => $q$update public.shops set lbp_rate = null where id = pg_temp.demo_id(); select pg_temp.as_staff()$q$)),
+('staff', 'counter sale: Whish = received now, paid',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).payment_method = 'whish' and (pg_temp.no()).whish_status = 'received'
+      and (pg_temp.no()).status = 'paid'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); select pg_temp.as_staff(); select pg_temp.counter('{"payment": "whish"}')$q$)),
+('staff', 'counter sale: in Restaurant mode it is paid but still goes through the kitchen (stage kept)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'paid' and (pg_temp.no()).stage = 'confirmed'
+      and (pg_temp.no()).kitchen_state = 'new'$q$, 'rows',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.as_staff(); select pg_temp.counter()$q$)),
+('staff', 'counter sale: a pickup only',
+  pg_temp.sec_check(null, null, $q$select pg_temp.counter('{"method": "delivery"}')$q$, 'error', 'counter sale is a pickup',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'counter sale: a phone, when given, must be a real mobile; then the customer is kept',
+  pg_temp.sec_check(null, null, $q$select 1 where (select c.phone from public.customers c where c.id = (pg_temp.no()).customer_id) = '+96170123456'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.counter('{"phone": "70123456"}')$q$)),
+('server', 'counter sale: never earns stamps',
+  pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.as_staff(); select pg_temp.counter('{"email": "rami@example.test", "name": "Rami"}')$q$));
+
+-- =====================================================================
 -- RESULTS
 -- =====================================================================
 insert into sec_results (who, test, result)

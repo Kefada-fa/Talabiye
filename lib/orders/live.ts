@@ -80,7 +80,7 @@ export const NO_NEEDS: LiveNeeds = { orders: 0, whish: 0, rounds: 0, bills: 0, w
 
 const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
-  "area_name, area_id, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, customers (name, phone), customer_email, order_reviews (id), " +
+  "area_name, area_id, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, guest_name, customers (name, phone), customer_email, order_reviews (id), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
   "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token";
 
@@ -105,7 +105,7 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
     day: typeof o.fulfil_date === "string" ? o.fulfil_date : null,
     time: typeof o.fulfil_time === "string" ? o.fulfil_time.slice(0, 5) : null,
     kitchen: o.kitchen_state !== null && o.kitchen_state !== undefined,
-    name: customer?.name ?? null,
+    name: customer?.name ?? ((o.guest_name as string | null) || null), // counter sales: the name typed, if any
     area: o.method === "delivery" ? ((o.area_name ?? o.city ?? o.governorate) as string | null) ?? null : null,
     place: {
       governorate: (o.governorate as string | null) ?? null,

@@ -9,6 +9,7 @@ import { getReceiptOrder } from "@/lib/restaurant/kitchen";
 import { tvaLabel, tvaValue } from "@/lib/checkout/tva";
 import { lbpAmount } from "@/lib/storefront/view";
 import { PrintNow } from "@/components/backoffice/restaurant/print-now";
+import { formatLbp } from "@/lib/orders/counter";
 
 const k = t.backoffice.restaurant.kitchen;
 const r = k.receipt;
@@ -77,6 +78,7 @@ async function Receipt({ params }: { params: PageProps<"/dashboard/kitchen/recei
         <hr className="my-2 border-dashed border-black" />
         <Row label={r.subtotal} value={formatPrice(o.subtotal)} />
         {o.reward && <Row label={fill(t.loyalty.checkout.line, { label: o.reward.label })} value={`−${formatPrice(o.reward.amount)}`} />}
+        {o.shopDiscount > 0 && <Row label={r.discount} value={`−${formatPrice(o.shopDiscount)}`} />}
         {o.method === "delivery" && !o.courier && <Row label={r.delivery} value={o.deliveryFee === 0 ? r.free : formatPrice(o.deliveryFee)} />}
         {o.extraFees.map((x, i) => <Row key={i} label={x.label} value={formatPrice(x.amount)} />)}
         {o.tva && o.tva.amount > 0 && <Row label={tvaLabel(o.tva.rate, o.tva.included)} value={tvaValue(o.tva.amount, o.tva.included)} />}
@@ -85,6 +87,12 @@ async function Receipt({ params }: { params: PageProps<"/dashboard/kitchen/recei
         {lbp && <p className="text-end">{fill(r.lbp, { amount: lbp })}</p>}
         <hr className="my-2 border-dashed border-black" />
         <p className="text-center font-bold">{o.payment}</p>
+        {o.cash && (
+          <>
+            <Row label={r.cash} value={[o.cash.usd > 0 ? formatPrice(o.cash.usd) : null, o.cash.lbp > 0 ? formatLbp(o.cash.lbp) : null].filter(Boolean).join(" + ")} />
+            <Row label={r.change} value={formatPrice(o.cash.change)} />
+          </>
+        )}
         {o.tva?.number && <p className="text-center">{fill(r.tvaNumber, { number: o.tva.number })}</p>}
         <p className="mt-1 text-center">{r.thanks}</p>
       </article>

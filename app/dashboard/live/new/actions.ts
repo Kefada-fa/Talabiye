@@ -8,6 +8,7 @@ import { ORDER_ERROR_STATE, orderErrorText } from "@/lib/checkout/order-errors";
 import { cleanEmail } from "@/lib/account/email";
 import { PICKABLE_SOURCES } from "@/lib/orders/sources";
 import { isPaymentMethod } from "@/lib/checkout/payment";
+import { readAmount } from "@/lib/orders/counter";
 
 /*
  * "+ New order" (members). The shop comes from the dashboard context, never from the browser; order_create checks
@@ -56,6 +57,9 @@ export async function lookupPhoneAction(phone: string): Promise<Lookup | null> {
 export type NewOrderInput = {
   method: "delivery" | "pickup";
   source: string;
+  counter: boolean; // "Customer is here — pay now" (pickup, paid now)
+  receivedUsd: string;
+  receivedLbp: string;
   name: string;
   phone: string;
   email: string;
@@ -90,7 +94,16 @@ export async function createOrderAction(input: NewOrderInput): Promise<CreateRes
   const cart = parseCart(input.items);
   if (!cart) return { ok: false, error: E.items };
   if (input.method !== "delivery" && input.method !== "pickup") return { ok: false, error: E.generic };
-  if (!(PICKABLE_SOURCES as readonly string[]).includes(input.source)) return { ok: false, error: E.source };
+  const counter = input.counter === true;
+  if (counter && input.method !== "pickup") return { ok: false, error: E.generic };
+  if (!counter && !(PICKABLE_SOURCES as readonly string[]).includes(input.source)) return { ok: false, error: E.source };
+  const received = (v: unknown) => {
+    const n = typeof v === "string" ? readAmount(v) : null;
+    return n === null ? null : Number.isFinite(n) && n >= 0 ? n : NaN;
+  };
+  const recUsd = received(input.receivedUsd);
+  const recLbp = received(input.receivedLbp);
+  if (Number.isNaN(recUsd) || Number.isNaN(recLbp)) return { ok: false, error: E.fee };
   if (!isPaymentMethod(input.payment)) return { ok: false, error: E.generic };
   const email = (input.email ?? "").trim();
   if (email && !cleanEmail(email)) return { ok: false, error: E.email };
@@ -106,7 +119,10 @@ export async function createOrderAction(input: NewOrderInput): Promise<CreateRes
     p_shop: ctx.current.id,
     p_order: {
       method: input.method,
-      source: input.source,
+      source: counter ? null : input.source,
+      counter,
+      received_usd: counter ? recUsd : null,
+      received_lbp: counter ? recLbp : null,
       name: txt(input.name, 100),
       phone: txt(input.phone, 30),
       email: email || null,

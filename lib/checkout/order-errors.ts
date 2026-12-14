@@ -17,6 +17,8 @@ const CODES = [
   "table_code_invalid", "table_paused", "device_blocked", "table_session_ended", "table_rounds_limit", "table_waiting_limit",
   // Loyalty rewards (10b++ Part 2)
   "reward_type", "reward_gone", "reward_points", "reward_min", "reward_item", "reward_signin", "reward_email", "reward_bill_taken", "email_bad",
+  // Counter sale (Step 12 Part 4)
+  "cash_short",
 ] as const;
 export type OrderErrorCode = (typeof CODES)[number];
 
@@ -46,10 +48,12 @@ export function orderErrorText(code: string | undefined, details: string | null 
       return fill(e.item_not_for_type, { item: s("item"), type: t.dish.types[p.type as "delivery" | "pickup" | "dine_in"] ?? s("type") });
     case "reward_min":
       return fill(e.reward_min, { min: money(Number(p.min ?? 0)) });
+    case "cash_short":
+      return fill(e.cash_short, { missing: money(Number(p.missing ?? 0)) });
     case "item_not_now":
       return fill(e.item_not_now, { item: s("item"), from: short(p.from), to: short(p.to) });
     default:
-      return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now" | "item_not_for_type" | "reward_min">], {
+      return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now" | "item_not_for_type" | "reward_min" | "cash_short">], {
         item: s("item"), group: s("group"), max: s("max"), option: s("option"), step: s("step"), choice: s("choice"),
       });
   }

@@ -26,6 +26,8 @@ import { soldOutNow } from "@/lib/restaurant/menu";
 import { createOrderAction, lookupPhoneAction, type CreateResult, type Lookup, type LookupAddress } from "@/app/dashboard/live/new/actions";
 import { FocusedPhoto } from "@/components/photo/focused-photo";
 import { ItemSheet } from "./item-sheet";
+import { cashChange, formatLbp } from "@/lib/orders/counter";
+import { PrintButton, printSilently } from "@/components/backoffice/print-sheet";
 
 const N = t.backoffice.newOrder;
 const E = N.errors;
@@ -47,7 +49,18 @@ export type NewOrderSetup = {
   carrier: string | null;
   /** The shop's other active delivery companies + where they deliver (for "X delivers there"). */
   others: { name: string; reach: ReachList }[];
+  /** The shop's LBP rate (null = no LBP at the counter). */
+  lbpRate: number | null;
+  /** Restaurant mode: a counter sale still goes through the kitchen (its ticket prints). */
+  restaurant: boolean;
 };
+
+/** A box that is missing / wrong: its id ("phone", "street"…) + the message under it. */
+type Problem = { field: string; text: string };
+
+function FieldError({ text }: { text?: string }) {
+  return text ? <span className="text-sm font-semibold text-status-cancelled-fg">{text}</span> : null;
+}
 
 type Address = {
   areaId: string | null; governorate: string; district: string; city: string; neighbourhood: string;
@@ -67,16 +80,21 @@ const chip = (on: boolean) =>
  */
 export function NewOrder({ setup }: { setup: NewOrderSetup }) {
   // A fresh form after each saved order (the page itself may be kept by the router).
-  const [round, setRound] = useState(0);
-  return <NewOrderForm key={round} setup={setup} onSaved={() => setRound((r) => r + 1)} />;
+  const [round, setRound] = useState({ n: 0, counter: false });
+  return <NewOrderForm key={round.n} setup={setup} startCounter={round.counter} onSaved={(counter) => setRound((r) => ({ n: r.n + 1, counter }))} />;
 }
 
-function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () => void }) {
+function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; startCounter: boolean; onSaved: (counter: boolean) => void }) {
   const router = useRouter();
   const reader: Reader = { lang: setup.lang, def: setup.lang };
   const [now] = useState(() => Date.now());
-  const [step, setStep] = useState<Step>("type");
-  const [method, setMethod] = useState<Method>(setup.deliveryOn ? "delivery" : "pickup");
+  const [step, setStep] = useState<Step>(startCounter ? "items" : "type");
+  const [method, setMethod] = useState<Method>(startCounter || !setup.deliveryOn ? "pickup" : "delivery");
+  // Counter sale: pickup, "Customer is here — pay now".
+  const [counter, setCounter] = useState(startCounter);
+  const [recUsd, setRecUsd] = useState("");
+  const [recLbp, setRecLbp] = useState("");
+  const [done, setDone] = useState<{ id: string; number: string } | null>(null);
   const [source, setSource] = useState<OrderSource | null>(null);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
@@ -94,7 +112,9 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
   const [payment, setPayment] = useState<"cod" | "whish">("cod");
   const [notes, setNotes] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const [errors, setErrors] = useState<string[]>([]);
+  // The step whose missing boxes are shown (after pressing Next / Save on it); they update as they are fixed.
+  const [tried, setTried] = useState<Step | null>(null);
+  const focusFirst = useRef(false);
   const [result, setResult] = useState<Extract<CreateResult, { ok: false }> | null>(null);
   const [saving, startSave] = useTransition();
   const looked = useRef<string | null>(null);
@@ -120,6 +140,7 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
   const [raiseOk, setRaiseOk] = useState<number | null>(null);
   const raise = disc.problem === "above" && canRaise && raiseOk === disc.extra ? disc.extra : 0;
   const total = sumMoney([items, -disc.amount, fee ?? 0, raise]);
+  const cash = cashChange(total, recUsd, recLbp, setup.lbpRate);
   const listFeeText = quote.fee === null ? "" : String(quote.fee);
   const feeChanged = feeTyped !== null && !feeBad && fee !== quote.fee;
   // Not covered: which of the shop's other companies would deliver there.
@@ -169,52 +190,75 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
   }
 
   // ---------- checks per step
-  function problems(s: Step): string[] {
-    const out: string[] = [];
+  function problems(s: Step): Problem[] {
+    const out: Problem[] = [];
+    const add = (field: string, text: string) => out.push({ field, text });
     if (s === "customer") {
-      if (!phoneE164) out.push(E.phone);
-      if (!name.trim()) out.push(E.name);
-      if (email.trim() && !cleanEmail(email)) out.push(E.email);
-      if (!source) out.push(E.source);
+      // Counter sale: the customer is optional (a phone, when typed, must be right).
+      if (counter ? phone.trim() !== "" && !phoneE164 : !phoneE164) add("phone", E.phone);
+      if (!counter && !name.trim()) add("name", E.name);
+      if (email.trim() && !cleanEmail(email)) add("email", E.email);
+      if (!counter && !source) add("source", E.source);
       if (method === "delivery") {
-        if (areasMode && !addr.areaId) out.push(E.area);
-        if (!areasMode && govMode && (!addr.governorate || !addr.district)) out.push(E.governorate);
-        if (!areasMode && !addr.city.trim()) out.push(E.city);
-        if (!addr.street.trim()) out.push(E.street);
-        if (quote.covered === false) out.push(E.covered);
+        if (areasMode && !addr.areaId) add("area", E.area);
+        if (!areasMode && govMode && !addr.governorate) add("governorate", E.governorate);
+        if (!areasMode && govMode && addr.governorate && !addr.district) add("district", E.governorate);
+        if (!areasMode && !addr.city.trim()) add("city", E.city);
+        if (!addr.street.trim()) add("street", E.street);
+        if (quote.covered === false) add("covered", E.covered);
       }
     }
-    if (s === "items" && lines.length === 0) out.push(E.items);
+    if (s === "items" && lines.length === 0) add("items", E.items);
     if (s === "review") {
-      if (disc.problem === "above" && !raise) out.push(fill(N.discount.above, { total: formatPrice(disc.total), order: formatPrice(sumMoney([items, fee ?? 0])) }));
-      else if (disc.problem && disc.problem !== "above") out.push(disc.problem === "tooBig" ? N.discount.tooBig : N.discount.number);
-      if (feeBad) out.push(E.fee);
+      if (disc.problem === "above" && !raise) add("discount", fill(N.discount.above, { total: formatPrice(disc.total), order: formatPrice(sumMoney([items, fee ?? 0])) }));
+      else if (disc.problem && disc.problem !== "above") add("discount", disc.problem === "tooBig" ? N.discount.tooBig : N.discount.number);
+      if (feeBad) add("fee", E.fee);
+      if (counter && payment === "cod") {
+        if (cash.problem) add("cash", cash.problem === "noRate" ? N.counter.noRate : N.counter.number);
+        else if (cash.missing > 0) add("cash", fill(N.counter.missing, { amount: formatPrice(cash.missing) }));
+      }
     }
     return out;
   }
+  const shownProblems = tried === step ? problems(step) : [];
+  const err = (f: string) => shownProblems.find((p) => p.field === f)?.text;
+  // After a blocked Next / Save: the first red box comes into view (and gets the focus when it can).
+  useEffect(() => {
+    if (!focusFirst.current) return;
+    focusFirst.current = false;
+    const el = document.querySelector<HTMLElement>('[data-invalid="true"]');
+    if (el) {
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.focus({ preventScroll: true });
+    }
+  });
   const blockedAt = (target: Step) => STEPS.slice(0, STEPS.indexOf(target)).find((s) => problems(s).length > 0) ?? null;
   function go(target: Step) {
     const at = STEPS.indexOf(target) > STEPS.indexOf(step) ? blockedAt(target) : null;
     if (at) {
       setStep(at);
-      setErrors(problems(at));
+      setTried(at);
+      focusFirst.current = true;
       return;
     }
-    setErrors([]);
+    setTried(null);
     setStep(target);
     window.scrollTo({ top: 0 });
   }
 
   function save() {
-    const all = STEPS.flatMap(problems);
-    if (all.length) {
-      setErrors(all);
+    const at = STEPS.find((s) => problems(s).length > 0);
+    if (at) {
+      setStep(at);
+      setTried(at);
+      focusFirst.current = true;
       return;
     }
     setResult(null);
     startSave(async () => {
       const r = await createOrderAction({
-        method, source: source!, name, phone, email, areaId: method === "delivery" ? addr.areaId : null,
+        method, source: counter ? "counter" : source!, counter, name, phone, email,
+        receivedUsd: counter && payment === "cod" ? recUsd : "", receivedLbp: counter && payment === "cod" ? recLbp : "", areaId: method === "delivery" ? addr.areaId : null,
         governorate: method === "delivery" ? addr.governorate : "", district: method === "delivery" ? addr.district : "",
         city: method === "delivery" ? addr.city : "", neighbourhood: method === "delivery" ? addr.neighbourhood : "",
         street: method === "delivery" ? addr.street : "", building: method === "delivery" ? addr.building : "",
@@ -224,10 +268,18 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
         // The price on screen goes along: the database refuses the order if it isn't the real one.
         items: JSON.stringify(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.choices ? { choices: l.choices } : {}) }))),
       });
-      if (r.ok) {
-        router.push(`/dashboard/live?open=${r.orderId}`);
-        onSaved(); // the next "+ New order" starts empty
-      } else setResult(r);
+      if (!r.ok) {
+        setResult(r);
+        return;
+      }
+      if (counter) {
+        // Restaurants: the kitchen ticket prints by itself; the done screen offers the receipt.
+        if (setup.restaurant) printSilently(`/dashboard/kitchen/ticket/${r.orderId}`);
+        setDone({ id: r.orderId, number: r.number });
+        return;
+      }
+      router.push(`/dashboard/live?open=${r.orderId}`);
+      onSaved(false); // the next "+ New order" starts empty
     });
   }
 
@@ -271,10 +323,8 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
           <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={() => setNotice(null)}>OK</button>
         </div>
       )}
-      {errors.length > 0 && (
-        <ul role="alert" className="flex flex-col gap-1 rounded-xl bg-status-cancelled-bg p-3 text-sm font-semibold text-status-cancelled-fg">
-          {errors.map((e) => <li key={e}>{e}</li>)}
-        </ul>
+      {shownProblems.length > 0 && (
+        <p role="alert" className="rounded-xl bg-status-cancelled-bg p-3 text-sm font-semibold text-status-cancelled-fg">{E.fix}</p>
       )}
 
       {/* ---------- 1. Type ---------- */}
@@ -284,11 +334,21 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
           <div className="grid grid-cols-2 gap-3">
             {(["delivery", "pickup"] as const).map((m) => (
               <button key={m} type="button" aria-pressed={method === m} disabled={m === "delivery" && !setup.deliveryOn}
-                onClick={() => chooseMethod(m)} className={`${chip(method === m)} min-h-16 text-base disabled:opacity-40`}>
+                onClick={() => { chooseMethod(m); if (m === "delivery") setCounter(false); }} className={`${chip(method === m)} min-h-16 text-base disabled:opacity-40`}>
                 {N.type[m]}
               </button>
             ))}
           </div>
+          {method === "pickup" && (
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-bo-border p-3">
+              <input type="checkbox" role="switch" className="mt-0.5 h-6 w-6 shrink-0 accent-bo-accent" checked={counter}
+                onChange={(e) => { setCounter(e.target.checked); if (e.target.checked && payment !== "whish") setPayment("cod"); }} />
+              <span className="flex flex-col">
+                <span className="font-semibold">{N.counter.label}</span>
+                <span className="text-sm text-bo-muted">{N.counter.hint}</span>
+              </span>
+            </label>
+          )}
         </section>
       )}
 
@@ -298,8 +358,9 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
           <h2 className="font-semibold">{N.customer.title}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={label}>
-              {N.customer.phone}
-              <input className={field} type="tel" inputMode="tel" dir="ltr" autoComplete="off" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
+              {N.customer.phone}{counter ? ` ${N.counter.optional}` : ""}
+              <input id="no-phone" aria-invalid={!!err("phone")} data-invalid={!!err("phone")} className={`${field}${err("phone") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} type="tel" inputMode="tel" dir="ltr" autoComplete="off" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <FieldError text={err("phone")} />
               <span className="font-normal text-bo-muted">{N.customer.phoneHint}</span>
             </label>
             <div className="flex flex-wrap content-start items-center gap-2 pt-7 text-sm">
@@ -314,23 +375,28 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
               )}
             </div>
             <label className={label}>
-              {N.customer.name}
-              <input className={field} maxLength={100} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+              {N.customer.name}{counter ? ` ${N.counter.optional}` : ""}
+              <input aria-invalid={!!err("name")} data-invalid={!!err("name")} className={`${field}${err("name") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} maxLength={100} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+              <FieldError text={err("name")} />
             </label>
             <label className={label}>
               {N.customer.email}
-              <input className={field} type="email" inputMode="email" dir="ltr" autoComplete="off" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+              <input aria-invalid={!!err("email")} data-invalid={!!err("email")} className={`${field}${err("email") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} type="email" inputMode="email" dir="ltr" autoComplete="off" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+              <FieldError text={err("email")} />
             </label>
           </div>
 
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-semibold">{N.customer.source}</legend>
-            <div className="flex flex-wrap gap-2">
-              {PICKABLE_SOURCES.map((s) => (
-                <button key={s} type="button" aria-pressed={source === s} onClick={() => setSource(s)} className={chip(source === s)}>{sourceLabel(s)}</button>
-              ))}
-            </div>
-          </fieldset>
+          {!counter && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-sm font-semibold">{N.customer.source}</legend>
+              <div tabIndex={-1} data-invalid={!!err("source")} className={`flex flex-wrap gap-2 rounded-xl outline-none${err("source") ? " p-1 ring-2 ring-status-cancelled-fg" : ""}`}>
+                {PICKABLE_SOURCES.map((s) => (
+                  <button key={s} type="button" aria-pressed={source === s} onClick={() => setSource(s)} className={chip(source === s)}>{sourceLabel(s)}</button>
+                ))}
+              </div>
+              <FieldError text={err("source")} />
+            </fieldset>
+          )}
 
           {method === "delivery" && (
             <fieldset className="flex flex-col gap-3">
@@ -354,34 +420,38 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
                 {areasMode ? (
                   <label className={label}>
                     {N.customer.area}
-                    <select className={field} value={addr.areaId ?? ""} onChange={(e) => setAddr({ ...addr, areaId: e.target.value || null })}>
+                    <select aria-invalid={!!err("area")} data-invalid={!!err("area")} className={`${field}${err("area") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} value={addr.areaId ?? ""} onChange={(e) => setAddr({ ...addr, areaId: e.target.value || null })}>
                       <option value="">{N.customer.chooseArea}</option>
                       {setup.prices!.areas.map((a) => (
                         <option key={a.id} value={a.id}>{ownerText(a.name, setup.lang, setup.lang)} · {formatPrice(a.fee)}</option>
                       ))}
                     </select>
+                    <FieldError text={err("area")} />
                   </label>
                 ) : (
                   <>
                     <label className={label}>
                       {N.customer.governorate}
-                      <select className={field} value={addr.governorate} onChange={(e) => setAddr({ ...addr, governorate: e.target.value, district: "" })}>
+                      <select aria-invalid={!!err("governorate")} data-invalid={!!err("governorate")} className={`${field}${err("governorate") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} value={addr.governorate} onChange={(e) => setAddr({ ...addr, governorate: e.target.value, district: "" })}>
                         <option value="">{N.customer.chooseGovernorate}</option>
                         {setup.governorates.map((g) => (
                           <option key={g.governorate} value={g.governorate}>{g.governorate} · {g.fee !== null ? formatPrice(g.fee) : N.customer.noDelivery}</option>
                         ))}
                       </select>
+                      <FieldError text={err("governorate")} />
                     </label>
                     <label className={label}>
                       {N.customer.district}
-                      <select className={field} value={addr.district} onChange={(e) => setAddr({ ...addr, district: e.target.value })} disabled={!addr.governorate}>
+                      <select aria-invalid={!!err("district")} data-invalid={!!err("district")} className={`${field}${err("district") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} value={addr.district} onChange={(e) => setAddr({ ...addr, district: e.target.value })} disabled={!addr.governorate}>
                         <option value="">{N.customer.chooseDistrict}</option>
                         {(setup.governorates.find((g) => g.governorate === addr.governorate)?.districts ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
                       </select>
+                      <FieldError text={err("district")} />
                     </label>
                     <label className={label}>
                       {N.customer.city}
-                      <input className={field} maxLength={100} value={addr.city} onChange={(e) => setAddr({ ...addr, city: e.target.value })} />
+                      <input aria-invalid={!!err("city")} data-invalid={!!err("city")} className={`${field}${err("city") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} maxLength={100} value={addr.city} onChange={(e) => setAddr({ ...addr, city: e.target.value })} />
+                      <FieldError text={err("city")} />
                     </label>
                   </>
                 )}
@@ -391,7 +461,8 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
                 </label>
                 <label className={label}>
                   {N.customer.street}
-                  <input className={field} maxLength={200} value={addr.street} onChange={(e) => setAddr({ ...addr, street: e.target.value })} />
+                  <input aria-invalid={!!err("street")} data-invalid={!!err("street")} className={`${field}${err("street") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} maxLength={200} value={addr.street} onChange={(e) => setAddr({ ...addr, street: e.target.value })} />
+                  <FieldError text={err("street")} />
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(["building", "floor", "apartment"] as const).map((k) => (
@@ -407,7 +478,7 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
                 </label>
               </div>
               {quote.covered === false && (
-                <div role="alert" className="flex flex-col gap-1 rounded-xl bg-status-cancelled-bg p-3 text-sm font-semibold text-status-cancelled-fg">
+                <div role="alert" tabIndex={-1} data-invalid={!!err("covered")} className="flex flex-col gap-1 rounded-xl bg-status-cancelled-bg p-3 outline-none text-sm font-semibold text-status-cancelled-fg">
                   <p>{setup.carrier
                     ? fill(N.customer.notDeliveredCompany, { company: setup.carrier, place: addr.governorate })
                     : fill(N.customer.notDeliveredOwn, { place: addr.governorate })}</p>
@@ -434,6 +505,7 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
               ))}
             </div>
           )}
+          {err("items") && <p role="alert" tabIndex={-1} data-invalid="true" className="rounded-xl bg-status-cancelled-bg p-3 text-sm font-semibold text-status-cancelled-fg outline-none">{err("items")}</p>}
           {shown.length === 0 ? (
             <p className="py-8 text-center text-bo-muted">{N.items.none}</p>
           ) : (
@@ -533,7 +605,7 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
                     {canFee ? (
                       <label className={label}>
                         {N.fee.label}
-                        <input className={field} inputMode="decimal" dir="ltr" maxLength={8} value={ownFee ?? listFeeText} onChange={(e) => setOwnFee(e.target.value)} />
+                        <input aria-invalid={!!err("fee")} data-invalid={!!err("fee")} className={`${field}${err("fee") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} inputMode="decimal" dir="ltr" maxLength={8} value={ownFee ?? listFeeText} onChange={(e) => setOwnFee(e.target.value)} />
                       </label>
                     ) : (
                       <p className="text-bo-muted">{N.fee.staff}</p>
@@ -564,7 +636,7 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
                   {discount.mode !== "none" && (
                     <label className={label}>
                       {discount.mode === "total" ? N.discount.totalLabel : N.discount.percentLabel}
-                      <input className={field} inputMode="decimal" dir="ltr" maxLength={10} value={discount.value} onChange={(e) => setDiscount({ ...discount, value: e.target.value })} />
+                      <input aria-invalid={!!err("discount")} data-invalid={!!err("discount")} className={`${field}${err("discount") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} inputMode="decimal" dir="ltr" maxLength={10} value={discount.value} onChange={(e) => setDiscount({ ...discount, value: e.target.value })} />
                     </label>
                   )}
                   {disc.amount > 0 && <p className="font-semibold">{fill(N.discount.shows, { amount: formatPrice(disc.amount), percent: disc.percent })}</p>}
@@ -599,12 +671,40 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
               <p className="font-semibold" aria-hidden>{N.payment.title}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" aria-pressed={payment === "cod"} onClick={() => setPayment("cod")} className={chip(payment === "cod")}>
-                  {method === "pickup" ? N.payment.codPickup : N.payment.cod}
+                  {counter ? N.payment.cash : method === "pickup" ? N.payment.codPickup : N.payment.cod}
                 </button>
                 {setup.whishOn && (
                   <button type="button" aria-pressed={payment === "whish"} onClick={() => setPayment("whish")} className={chip(payment === "whish")}>{N.payment.whish}</button>
                 )}
               </div>
+              {counter && payment === "cod" && (
+                <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className={label}>
+                      {N.counter.received}
+                      <input aria-invalid={!!err("cash")} data-invalid={!!err("cash")} className={`${field}${err("cash") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} inputMode="decimal" dir="ltr" maxLength={10} value={recUsd} onChange={(e) => setRecUsd(e.target.value)} />
+                    </label>
+                    {setup.lbpRate && (
+                      <label className={label}>
+                        {N.counter.receivedLbp}
+                        <input className={`${field}${err("cash") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} inputMode="numeric" dir="ltr" maxLength={14} value={recLbp} onChange={(e) => setRecLbp(e.target.value)} />
+                      </label>
+                    )}
+                  </div>
+                  <FieldError text={err("cash")} />
+                  {cash.change !== null ? (
+                    <p className="text-base font-bold">
+                      {fill(N.counter.change, { usd: cash.changeLbp !== null
+                        ? fill(N.counter.changeLbp, { usd: formatPrice(cash.change), lbp: formatLbp(cash.changeLbp) })
+                        : formatPrice(cash.change) })}
+                    </p>
+                  ) : cash.missing > 0 && !err("cash") ? (
+                    <p className="font-semibold text-status-cancelled-fg">{fill(N.counter.missing, { amount: formatPrice(cash.missing) })}</p>
+                  ) : (
+                    <p className="text-bo-muted">{N.counter.exact}</p>
+                  )}
+                </div>
+              )}
             </fieldset>
             <label className={`${label} rounded-bo-card border border-bo-border bg-bo-card p-4`}>
               {N.notes}
@@ -642,13 +742,37 @@ function NewOrderForm({ setup, onSaved }: { setup: NewOrderSetup; onSaved: () =>
           )}
           {step === "review" ? (
             <button type="button" onClick={save} disabled={saving} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white disabled:opacity-50">
-              {saving ? N.review.saving : N.review.save}
+              {saving ? N.review.saving : counter ? N.counter.save : N.review.save}
             </button>
           ) : (
             <button type="button" onClick={() => go(STEPS[stepIndex + 1])} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white">{N.next}</button>
           )}
         </div>
       </div>
+
+      {done && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="counter-done" className="flex w-full max-w-md flex-col gap-4 rounded-2xl bg-bo-card p-6 text-center">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-bo-accent text-2xl text-white" aria-hidden>✓</span>
+            <h2 id="counter-done" className="font-bo-heading text-xl font-semibold">{fill(N.counter.doneTitle, { number: done.number })}</h2>
+            <p className="text-2xl font-bold">{formatPrice(total)}</p>
+            {payment === "cod" && cash.change !== null && cash.change > 0 && (
+              <p className="text-lg font-bold">
+                {fill(N.counter.change, { usd: cash.changeLbp !== null
+                  ? fill(N.counter.changeLbp, { usd: formatPrice(cash.change), lbp: formatLbp(cash.changeLbp) })
+                  : formatPrice(cash.change) })}
+              </p>
+            )}
+            {setup.restaurant && <p className="text-sm text-bo-muted">{N.counter.doneKitchen}</p>}
+            <PrintButton href={`/dashboard/kitchen/receipt/${done.id}`} label={N.counter.printReceipt}
+              className="min-h-12 rounded-xl border border-bo-border px-5 font-semibold" />
+            <button type="button" autoFocus onClick={() => onSaved(true)} className="min-h-12 rounded-xl bg-bo-accent px-5 font-semibold text-white">{N.counter.newSale}</button>
+            <Link href={`/dashboard/live?open=${done.id}`} onClick={() => onSaved(false)} className="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+              {N.counter.openLive}
+            </Link>
+          </div>
+        </div>
+      )}
 
       {open && (
         <ItemSheet

@@ -1157,6 +1157,16 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     pickup_on. Starts pending + stage confirmed, `orders.created_by`, `orders.shop_discount` (discount = all
     discounts), no "new order" email. `customer_lookup(shop, phone)` (members, own shop): name, latest email,
     delivery addresses (latest first, max 5), orders, refused elsewhere. After saving: `/dashboard/live?open=<id>`.
+  - New order screen: missing boxes = red border + message under them (`Problem {field, text}`, `data-invalid`), the
+    first one scrolls into view. A new total ABOVE the order (owners, migration 20270103125000) = `markup`:
+    `private.order_markup` spreads it over the item prices (whole cents per piece), right change_price.
+  - **Counter sale (Part 4, migration 20270103130000):** Pickup + "Customer is here — pay now" → `order_create`
+    {counter: true}: source 'counter', customer optional (`orders_customer_or_table` allows it), paid at once —
+    Cash (`received_usd` / `received_lbp` at `shops.lbp_rate`, too little = P0010 `cash_short`; kept in
+    `orders.cash_received / cash_received_lbp / cash_rate / cash_change`) or Whish (received now). Other shops: stage
+    picked_up; Restaurant mode: paid, stage kept (kitchen → Ready → Done on Live; the kitchen ticket prints). Math
+    `lib/orders/counter.ts` (change in $ + LBP rounded to 1,000, unit-tested). Done screen: Print receipt (80 mm
+    receipt shows discount, cash received, change), New sale (next form starts as a counter sale), Open in Live.
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
