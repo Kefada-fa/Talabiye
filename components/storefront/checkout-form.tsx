@@ -3,6 +3,7 @@
 import { formatLebanesePhone } from "@/lib/phone";
 import { waLink } from "@/lib/whatsapp";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { placeOrderAction, type CheckoutState } from "@/app/[slug]/checkout/actions";
 import { keyOf, useCart } from "@/lib/cart/cart";
@@ -82,8 +83,16 @@ export function CheckoutForm({
   rewardDishes?: { products: StoreProduct[]; menu: StoreMenu } | null;
 }) {
   const slug = shop.slug;
-  const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges, setQuantity, remove } = useCart(slug);
+  const { items, hydrated, subtotal, applyStockProblems, applyPriceChanges, setQuantity, remove, clear } = useCart(slug);
   const [state, formAction, pending] = useActionState(placeOrderAction, initialState);
+  const router = useRouter();
+  // Order saved: empty this shop's cart, then the order page (no second order with the same items).
+  const placed = state.placed ?? null;
+  useEffect(() => {
+    if (!placed) return;
+    clear();
+    router.replace(placed);
+  }, [placed, clear, router]);
 
   // Controlled fields, so nothing is lost if the server returns an error.
   // Signed in: the name + phone of this email's latest order (still editable).
@@ -187,6 +196,9 @@ export function CheckoutForm({
   const slotsOfDay = restaurant?.slots.find((d) => d.day === slotDay)?.times ?? [];
 
   if (!hydrated) {
+    return <PageLoading />;
+  }
+  if (placed) {
     return <PageLoading />;
   }
 

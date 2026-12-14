@@ -3,7 +3,6 @@
 import { uniqueParts } from "@/lib/orders/address";
 import { signWhishToken, WHISH_COOKIE, WHISH_COOKIE_MAX_AGE } from "@/lib/checkout/whish-token";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { fill, t } from "@/lib/i18n";
 import { normalizeLebanesePhone } from "@/lib/phone";
@@ -73,7 +72,11 @@ export type PriceChange = {
   listPrice: number;
 };
 
-export type CheckoutState = { error: string | null; stockProblems?: StockProblem[]; priceChanges?: PriceChange[] };
+export type CheckoutState = {
+  error: string | null; stockProblems?: StockProblem[]; priceChanges?: PriceChange[];
+  /** The order is saved: the order page's address. The form empties the cart, then opens it. */
+  placed?: string;
+};
 
 function text(formData: FormData, key: string): string {
   const v = formData.get(key);
@@ -432,5 +435,7 @@ export async function placeOrderAction(
     }
   });
 
-  redirect(path);
+  // The browser empties the cart and opens the order page (not a server redirect: the cart must be
+  // emptied right here, even if the order page loads in a background tab).
+  return { error: null, placed: path };
 }
