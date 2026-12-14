@@ -62,6 +62,35 @@ export function earnFor(s: Pick<LoyaltySettings, "kind" | "stampMin" | "pointsPe
 }
 
 /** "$10" / "$12.50" for customer texts. */
+/**
+ * A loyalty / game date in Lebanon time: "Jan 12" this year, "Dec 13, 2027" another year
+ * (withTime: "Jan 12, 3:05 PM"). ONE helper for every loyalty and game date.
+ */
+export function loyaltyDate(iso: string, opts: { withTime?: boolean; now?: Date } = {}): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const year = (x: Date) => new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Beirut" }).format(x);
+  const other = year(d) !== year(opts.now ?? new Date());
+  return new Intl.DateTimeFormat(t.locale, {
+    day: "numeric", month: "short", timeZone: "Asia/Beirut",
+    ...(other ? { year: "numeric" as const } : {}),
+    ...(opts.withTime ? { hour: "numeric" as const, minute: "2-digit" as const } : {}),
+  }).format(d);
+}
+
+/** A free item reward's default option: the cheapest one ("" = the item has no options). */
+export function cheapestVariant(p: { variants: { id: string; price: number }[] } | undefined): string {
+  if (!p || p.variants.length === 0) return "";
+  return p.variants.reduce((a, b) => (b.price < a.price ? b : a)).id;
+}
+
+/** "Customers can pick any size, up to $25" — shown when the owner keeps "Any option" (null = nothing to say). */
+export function anyOptionWarning(p: { optionName: string | null; variants: { price: number }[] } | undefined, variantId: string): string | null {
+  if (!p || variantId || p.variants.length === 0) return null;
+  const max = Math.max(...p.variants.map((v) => v.price));
+  return fill(t.backoffice.loyalty.anyWarning, { option: (p.optionName ?? t.backoffice.loyalty.option).toLowerCase(), max: money(max) });
+}
+
 export function money(n: number): string {
   return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
 }

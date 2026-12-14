@@ -6,7 +6,7 @@ import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import type { LoyaltyData, LoyaltyProduct } from "@/lib/loyalty/data";
 import {
-  MAX_POINTS_REWARDS, programText, saveWarnings, shopOrderTypes, validateLoyalty,
+  anyOptionWarning, cheapestVariant, MAX_POINTS_REWARDS, programText, saveWarnings, shopOrderTypes, validateLoyalty,
   type LoyaltyForm, type OrderType, type RewardKind, type RewardRow,
 } from "@/lib/loyalty/rules";
 import { TabBar, TabPanel, useTabState } from "@/components/backoffice/tabs";
@@ -134,7 +134,10 @@ function LoyaltySettingsForm({ data }: { data: LoyaltyData }) {
               onChange={(p) => {
                 if (p.kind !== undefined) set("cardRewardKind", p.kind);
                 if (p.value !== undefined) set("cardRewardValue", p.value);
-                if (p.productId !== undefined) { set("cardRewardProductId", p.productId); set("cardRewardVariantId", ""); }
+                if (p.productId !== undefined) {
+                  set("cardRewardProductId", p.productId);
+                  set("cardRewardVariantId", cheapestVariant(products.find((x) => x.id === p.productId)));
+                }
                 if (p.variantId !== undefined) set("cardRewardVariantId", p.variantId);
               }}
             />
@@ -265,6 +268,7 @@ function RewardFields({ legend, kind, value, productId, variantId, products, err
               </select>
             </label>
           )}
+          {anyOptionWarning(item, variantId) && <div className="sm:col-span-2"><Note tone="warning">{anyOptionWarning(item, variantId)}</Note></div>}
         </div>
       ) : (
         <TextField
@@ -317,7 +321,7 @@ function PointsRewards({ rows, products, errors, onChange }: {
             <RewardFields
               legend={L.points.type}
               kind={r.kind} value={r.value} productId={r.productId} variantId={r.variantId} products={products}
-              onChange={(p) => patch(i, { ...p, ...(p.productId !== undefined ? { variantId: "" } : {}) })}
+              onChange={(p) => patch(i, { ...p, ...(p.productId !== undefined ? { variantId: cheapestVariant(products.find((x) => x.id === p.productId)) } : {}) })}
             />
             <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
               <input type="checkbox" className="h-5 w-5 accent-bo-accent" checked={r.active} onChange={(ev) => patch(i, { active: ev.target.checked })} />

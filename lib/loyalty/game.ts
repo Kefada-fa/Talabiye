@@ -1,5 +1,5 @@
 import { fill, plural, t } from "@/lib/i18n";
-import { money, type OrderType } from "./rules";
+import { loyaltyDate, money, type OrderType } from "./rules";
 
 /*
  * The game after an order (Loyalty Part 4). Owner form + checks (same rules as loyalty_save_game),
@@ -119,9 +119,7 @@ export function wheelAngle(slice: number, slices: number, turns = 5): number {
 
 /** "12 Jan" in Lebanon time (play until / prize valid until). */
 export function gameDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", timeZone: "Asia/Beirut" }).format(d);
+  return loyaltyDate(iso);
 }
 
 /**

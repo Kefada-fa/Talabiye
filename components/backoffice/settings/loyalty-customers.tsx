@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { loyaltyAdjustAction, loyaltyCustomersAction, loyaltyHistoryAction } from "@/app/dashboard/settings/loyalty-actions";
 import { formatPrice } from "@/lib/format";
 import { fill, plural, t } from "@/lib/i18n";
+import { loyaltyDate } from "@/lib/loyalty/rules";
 import { progressText, rewardLabel, rewardsMessage, type LoyaltyCustomer, type LoyaltyCustomers, type LoyaltyHistory } from "@/lib/loyalty/customers";
 import { waLink } from "@/lib/whatsapp";
 import { inputClass, Note, primaryButton, secondaryButton } from "./kit";
@@ -14,8 +15,6 @@ import { inputClass, Note, primaryButton, secondaryButton } from "./kit";
  * History. OWNERS also get Adjust (+ / − with a reason). The database checks everything again.
  */
 const L = t.backoffice.loyalty.customers;
-const day = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Beirut" });
-const when = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });
 const smallButton = "inline-flex min-h-11 items-center justify-center rounded-xl border border-bo-border bg-white px-3 text-sm font-semibold text-bo-ink hover:bg-bo-page";
 
 export function LoyaltyCustomersTab({ isOwner, shopName, accountLink }: { isOwner: boolean; shopName: string; accountLink: string }) {
@@ -93,7 +92,7 @@ export function LoyaltyCustomersTab({ isOwner, shopName, accountLink }: { isOwne
                 {c.rewards.length > 0 && <p className="mt-1 text-sm">{c.rewards.map((r) => rewardLabel(r)).join(", ")}</p>}
                 <p className="mt-1 text-xs text-bo-muted">
                   {plural(c.orders, L.orders)}
-                  {c.lastOrderAt && ` · ${fill(L.lastOrder, { date: day.format(Date.parse(c.lastOrderAt)) })}`}
+                  {c.lastOrderAt && ` · ${fill(L.lastOrder, { date: loyaltyDate(c.lastOrderAt) })}`}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 md:justify-end">
@@ -202,7 +201,7 @@ function HistoryDialog({ customer, onClose }: { customer: LoyaltyCustomer; onClo
                       {L.states[r.state as keyof typeof L.states] ?? r.state}
                       {r.order && ` · ${fill(L.orderRef, { n: r.order })}`}
                       {r.state === "used" && r.usedAmount ? ` · ${fill(L.usedOn, { amount: formatPrice(r.usedAmount) })}` : ""}
-                      {r.state === "ready" && r.expiresAt ? ` · ${fill(L.until, { date: day.format(Date.parse(r.expiresAt)) })}` : ""}
+                      {r.state === "ready" && r.expiresAt ? ` · ${fill(L.until, { date: loyaltyDate(r.expiresAt) })}` : ""}
                     </span>
                   </li>
                 ))}
@@ -220,7 +219,7 @@ function HistoryDialog({ customer, onClose }: { customer: LoyaltyCustomer; onClo
                     <li key={i} className="flex flex-col gap-0.5 border-b border-bo-border pb-2 last:border-0">
                       <span className="flex flex-wrap justify-between gap-2">
                         <span className="font-semibold">{L.kinds[l.kind as keyof typeof L.kinds] ?? l.kind} {qty && <span className="tabular-nums">{qty}</span>}</span>
-                        <span className="text-xs text-bo-muted">{when.format(Date.parse(l.at))}</span>
+                        <span className="text-xs text-bo-muted">{loyaltyDate(l.at, { withTime: true })}</span>
                       </span>
                       <span className="text-bo-muted">
                         {[

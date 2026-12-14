@@ -20,6 +20,7 @@ import { accountToken } from "@/lib/account/session";
 import { readMyPlays } from "@/lib/loyalty/game-data";
 import { gameDate } from "@/lib/loyalty/game";
 import { AccountSignIn } from "@/components/storefront/account-sign-in";
+import { PageLoading } from "@/components/storefront/page-loading";
 
 type Props = PageProps<"/[slug]/account">;
 
@@ -42,7 +43,7 @@ export default function AccountPage({ params }: Props) {
   // pb-28: the floating WhatsApp button never covers the last card.
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-6 pb-28">
-      <Suspense fallback={<p className="py-10 text-center text-sf-muted">{t.common.loading}</p>}>
+      <Suspense fallback={<PageLoading />}>
         <Account params={params} />
       </Suspense>
     </div>

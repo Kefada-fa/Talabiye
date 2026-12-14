@@ -5422,6 +5422,9 @@ insert into sec_results (who, test, result) values
 ('server', 'account: never the phone number',
   pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.my()::text ~ '70123456'$q$, 'empty',
     p_setup => $q$select pg_temp.my_in()$q$)),
+('server', 'account (checkout view): the latest name + phone of the email for the pre-fill',
+  pg_temp.sec_check('service_role', null, $q$select 1 where public.account_view((select id from public.shops where slug = 'kefada-demo'), pg_temp.atok(), false) -> 'contact' ->> 'phone' = '+96170123456'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in()$q$)),
 ('server', 'account: only this email''s orders (another email''s order isn''t shown)',
   pg_temp.sec_check('service_role', null,
     $q$select 1 from jsonb_array_elements(pg_temp.my() -> 'orders') e
@@ -6886,6 +6889,50 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.delivery_fee = 3 and o.total = 3$q$, 'rows',
     p_setup => $q$select pg_temp.free_from_20(); select pg_temp.loy('stamps'); select pg_temp.loy_link();
       select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet('free_item')))$q$));
+
+-- =====================================================================
+-- G20. Fix round LF-1 (migration 20270102100000)
+-- =====================================================================
+-- Whey Protein 1kg: Chocolate $35, Cookies & Cream $38 (own price).
+create or replace function pg_temp.whey(p_flavor text) returns uuid language sql security definer as $f$
+  select v.id from public.product_variants v join public.products p on p.id = v.product_id
+  where p.shop_id = pg_temp.demo_id() and p.name = 'Whey Protein 1kg' and v.label = p_flavor $f$;
+-- A free Whey reward in the test email's wallet (p_flavor null = any option).
+create or replace function pg_temp.whey_reward(p_flavor text) returns uuid language sql security definer as $f$
+  insert into public.customer_rewards (shop_id, account_id, source, kind, product_id, variant_id, item_name, option_label, expires_at)
+  select pg_temp.demo_id(), pg_temp.loy_cust_make(), 'card', 'free_item', p.id, pg_temp.whey(p_flavor), p.name, p_flavor, now() + interval '30 days'
+  from public.products p where p.shop_id = pg_temp.demo_id() and p.name = 'Whey Protein 1kg'
+  returning id $f$;
+create or replace function pg_temp.whey_pay(p_reward uuid, p_flavor text) returns jsonb language sql as $f$
+  select public.place_order_pay('cod', 'kefada-demo', 'Test', '70123456', 'delivery', 'Beirut', 'Beirut', 'Achrafieh', null, 'Street 1', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', (select product_id from public.product_variants where id = pg_temp.whey(p_flavor)),
+                                         'variant_id', pg_temp.whey(p_flavor), 'quantity', 1)),
+    true, jsonb_build_object('reward', jsonb_build_object('wallet', p_reward), 'account_token', pg_temp.atok(), 'email', 'test@example.test'))
+$f$;
+insert into sec_results (who, test, result) values
+('server', 'free item: a Chocolate reward on Cookies & Cream covers $35, the customer pays the $3 difference',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o where o.id = pg_temp.last_order_id()
+      and o.subtotal = 38 and o.discount = 35 and o.reward_amount = 35 and o.total = 6$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.whey_pay(pg_temp.whey_reward('Chocolate'), 'Cookies & Cream')$q$)),
+('server', 'free item: a Chocolate reward on Chocolate = all free',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.discount = 35 and o.total = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.whey_pay(pg_temp.whey_reward('Chocolate'), 'Chocolate')$q$)),
+('server', 'free item: "any option" covers the dearest one ($38)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.discount = 38 and o.total = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.whey_pay(pg_temp.whey_reward(null), 'Cookies & Cream')$q$)),
+('owner', 'customers list: a Chocolate reward is worth $35; "any option" = the dearest ($38)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002', $q$select 1 from pg_temp.loy_list() x where x ->> 'email' = 'test@example.test' and (x ->> 'ready_value')::numeric = 73$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.whey_reward('Chocolate'); select pg_temp.whey_reward(null); select pg_temp.as_owner()$q$)),
+('server', 'my account: a reward held on an open order is listed with the order number',
+  pg_temp.sec_check(null, null, $q$select 1 where (public.account_view(pg_temp.demo_id(), pg_temp.atok()) -> 'loyalty' -> 'held' -> 0 ->> 'order')
+      = (select display_number from public.orders where id = pg_temp.last_order_id())$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.whey_pay(pg_temp.whey_reward('Chocolate'), 'Chocolate')$q$)),
+('owner', 'customers list: a cancelled order counts in neither "orders" nor "Last order"',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002', $q$select 1 from pg_temp.loy_list() x where x ->> 'email' = 'test@example.test'
+      and (x ->> 'orders')::int = 1 and (x ->> 'last_order_at')::timestamptz < (select created_at from public.orders where id = pg_temp.last_order_id())$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_done(); select pg_temp.pl_order();
+      update public.orders set created_at = now() + interval '1 minute' where id = pg_temp.last_order_id();
+      select pg_temp.as_staff(); select public.cancel_order(pg_temp.last_order_id(), 'Customer changed mind'); select pg_temp.as_owner()$q$));
 
 -- =====================================================================
 -- RESULTS

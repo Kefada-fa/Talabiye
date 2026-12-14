@@ -17,6 +17,8 @@ export type MyLoyalty = {
   points: number;
   expiresAt: string | null;
   ready: RewardOption[];
+  /** Rewards held on an order that isn't finished yet ("On your order MEND-0009"). */
+  held: (RewardOption & { order: string | null })[];
   pointsRewards: RewardOption[];
   history: MyHistoryRow[];
   coming: string[];
@@ -52,6 +54,7 @@ function option(r: Row, points: boolean, products: StoreProduct[] | null): Rewar
     itemState: r.kind !== "free_item" ? null : products === null ? "ok" : !p || (variantId && !v) ? "gone" : soldOut ? "sold_out" : "ok",
     itemTypes: p ? p.orderTypes : ALL,
     basePrice: p ? unitPrice(p, v) : null,
+    variantPrices: p ? Object.fromEntries(p.variants.map((x) => [x.id, unitPrice(p, x)])) : {},
   };
 }
 
@@ -82,6 +85,7 @@ export function readLoyalty(data: unknown, products: StoreProduct[] | null = nul
     points: Number(d.points ?? 0),
     expiresAt: (d.expires_at as string | null) ?? null,
     ready: ((d.ready ?? []) as Row[]).map((r) => option(r, false, products)),
+    held: ((d.held ?? []) as Row[]).map((r) => ({ ...option(r, false, products), order: (r.order as string | null) ?? null })),
     pointsRewards: ((d.points_rewards ?? []) as Row[]).map((r) => option(r, true, products)),
     history: ((d.history ?? []) as Row[]).map((h) => ({
       at: h.at as string, kind: h.kind as string, unit: h.unit as "stamp" | "point", qty: Number(h.qty),

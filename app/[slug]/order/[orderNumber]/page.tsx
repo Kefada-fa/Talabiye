@@ -18,6 +18,7 @@ import { WhishPay } from "@/components/storefront/whish-pay";
 import { whishOverdue } from "@/lib/orders/track";
 import { customerSplit, whishDue } from "@/lib/orders/whish-split";
 import { uploadWhishProofAction } from "./actions";
+import { PageLoading } from "@/components/storefront/page-loading";
 
 type Props = PageProps<"/[slug]/order/[orderNumber]">;
 
@@ -41,7 +42,7 @@ export const metadata: Metadata = {
 export default function OrderPage({ params }: Props) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
-      <Suspense fallback={<p className="py-10 text-center text-sf-muted">{t.common.loading}</p>}>
+      <Suspense fallback={<PageLoading />}>
         <OrderReceipt params={params} />
       </Suspense>
     </div>

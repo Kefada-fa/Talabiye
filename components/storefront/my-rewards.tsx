@@ -1,7 +1,7 @@
 import { fill, plural, t } from "@/lib/i18n";
 import type { MyHistoryRow, MyLoyalty } from "@/lib/loyalty/my";
 import { rewardTitle } from "@/lib/loyalty/reward";
-import { money, programText, rewardText } from "@/lib/loyalty/rules";
+import { loyaltyDate, money, programText, rewardText } from "@/lib/loyalty/rules";
 
 /**
  * My orders → Rewards (Step 10b++ Part 2, D6·1 stamp card / D6·2 points): the card or the points,
@@ -9,8 +9,7 @@ import { money, programText, rewardText } from "@/lib/loyalty/rules";
  * and the history. Only for the phone opened from the My orders link (the page checks).
  */
 const R = t.loyalty.my;
-const day = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", timeZone: "Asia/Beirut" });
-const fmt = (iso: string) => day.format(Date.parse(iso));
+const fmt = (iso: string) => loyaltyDate(iso);
 
 function historyText(h: MyHistoryRow, stampMin: number): string {
   const x = R.rows;
@@ -79,7 +78,7 @@ export function MyRewards({ data }: { data: MyLoyalty }) {
 
       <div className="flex flex-col gap-2">
         <h3 className="font-semibold">{R.ready}</h3>
-        {data.ready.length === 0 ? (
+        {data.ready.length === 0 && data.held.length === 0 ? (
           <p className="text-sm text-sf-muted">{R.readyEmpty}</p>
         ) : (
           <>
@@ -88,6 +87,13 @@ export function MyRewards({ data }: { data: MyLoyalty }) {
                 <li key={r.key} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-sf-accent bg-sf-surface p-4">
                   <span className="font-semibold">🎁 {rewardTitle(r)}</span>
                   {r.expiresAt && <span className="text-sm text-sf-muted">{fill(R.until, { date: fmt(r.expiresAt) })}</span>}
+                </li>
+              ))}
+              {/* Held on an order on its way: used when it arrives, back here if it doesn't. */}
+              {data.held.map((r) => (
+                <li key={r.key} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sf-border bg-sf-surface p-4">
+                  <span className="font-semibold">🎁 {rewardTitle(r)}</span>
+                  {r.order && <span className="text-sm font-semibold text-sf-accent-text">{fill(R.onOrder, { n: r.order })}</span>}
                 </li>
               ))}
             </ul>

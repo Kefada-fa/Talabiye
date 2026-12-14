@@ -6,13 +6,13 @@ import { tableRewardAction } from "@/app/[slug]/table/actions";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { blockText, rewardTitle, type RewardOption } from "@/lib/loyalty/reward";
+import { loyaltyDate } from "@/lib/loyalty/rules";
 
 /**
  * "Use a reward on this bill" (Step 10b++ Part 2): the phone's rewards (My orders link) for the
  * table bill. One reward per bill; it's spread over the rounds and used when the bill closes.
  */
 const L = t.loyalty.table;
-const day = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", timeZone: "Asia/Beirut" });
 
 export function TableRewards({ slug, points, options, chosen }: {
   slug: string;
@@ -61,7 +61,7 @@ export function TableRewards({ slug, points, options, chosen }: {
                 <span className="min-w-0">
                   <span className="block font-semibold">{rewardTitle(o)}</span>
                   <span className="text-sm text-sf-muted">
-                    {o.cost !== null ? fill(t.loyalty.checkout.cost, { n: o.cost }) : o.expiresAt ? fill(t.loyalty.checkout.until, { date: day.format(Date.parse(o.expiresAt)) }) : null}
+                    {o.cost !== null ? fill(t.loyalty.checkout.cost, { n: o.cost }) : o.expiresAt ? fill(t.loyalty.checkout.until, { date: loyaltyDate(o.expiresAt) }) : null}
                   </span>
                   {block && <span className="block text-sm text-sf-muted">{blockText(block, o, "dine_in")}</span>}
                 </span>

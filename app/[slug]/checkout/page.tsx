@@ -27,13 +27,14 @@ import { TableRoundForm } from "@/components/storefront/table/table-round-form";
 import { loyaltyOn } from "@/lib/loyalty/my";
 import { getAccount, type AccountData } from "@/lib/account/data";
 import type { CheckoutLoyalty } from "@/components/storefront/checkout-rewards";
+import { PageLoading } from "@/components/storefront/page-loading";
 
 export const metadata: Metadata = { title: t.checkout.title };
 
 export default function CheckoutPage({ params }: PageProps<"/[slug]/checkout">) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
-      <Suspense fallback={<p className="py-10 text-center text-sf-muted">{t.common.loading}</p>}>
+      <Suspense fallback={<PageLoading />}>
         <CheckoutLoader params={params} />
       </Suspense>
     </div>
@@ -96,7 +97,7 @@ async function CheckoutLoader({ params }: { params: PageProps<"/[slug]/checkout"
   const account = await getAccount(shop.id, { products });
   const loyalty = await checkoutLoyalty(shop.id, account);
   const exemptIds = products.filter((p) => p.tvaExempt).map((p) => p.id);
-  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} loyalty={loyalty} account={account ? { email: account.email, addresses: account.addresses } : null}
+  return <>{title}<CheckoutForm shop={shop} areas={areas} formToken={formToken ?? ""} language={language} restaurant={restaurant} shopAreas={shopAreas} exemptIds={exemptIds} loyalty={loyalty} account={account ? { email: account.email, addresses: account.addresses, contact: account.contact } : null}
     rewardDishes={loyalty?.linked ? await rewardDishes(shop.id, loyalty, products) : null} /></>;
 }
 

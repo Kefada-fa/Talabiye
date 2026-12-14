@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { blockText, freeUnitIn, rewardAmount, rewardBlock, rewardTitle, type RewardOption } from "@/lib/loyalty/reward";
-import type { OrderType } from "@/lib/loyalty/rules";
+import { loyaltyDate, type OrderType } from "@/lib/loyalty/rules";
 import { shopHref } from "@/lib/storefront/shop-url";
 
 /**
@@ -18,7 +18,6 @@ export type CheckoutLoyalty =
   | { linked: true; useTypes: OrderType[]; points: number; ready: RewardOption[]; pointsRewards: RewardOption[] };
 
 const L = t.loyalty.checkout;
-const date = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", timeZone: "Asia/Beirut" });
 
 export function CheckoutRewards({ data, method, base, lines, value, onChange, shopBase, onAddItem, addable = [] }: {
   data: CheckoutLoyalty;
@@ -52,8 +51,12 @@ export function CheckoutRewards({ data, method, base, lines, value, onChange, sh
       </p>
     );
   }
-  // Nothing to show where rewards can't be used, or no rewards at all.
-  if (!data.useTypes.includes(method) || options.length === 0) return null;
+  // This order type can't use rewards: one line, only when the customer has something they could use.
+  if (!data.useTypes.includes(method)) {
+    const has = data.ready.length > 0 || data.pointsRewards.some((o) => o.cost !== null && o.cost <= data.points);
+    return has ? <p role="status" className="sf-notice rounded-xl p-3 text-sm">{fill(L.typeOff, { type: t.dish.types[method].toLowerCase() })}</p> : null;
+  }
+  if (options.length === 0) return null;
 
   return (
     <section aria-labelledby="co-rewards" className="flex flex-col gap-3">
@@ -89,7 +92,7 @@ export function CheckoutRewards({ data, method, base, lines, value, onChange, sh
                 <span className="text-sm text-sf-muted">
                   {o.cost !== null ? fill(L.cost, { n: o.cost }) : null}
                   {o.cost !== null && o.expiresAt ? " · " : null}
-                  {o.expiresAt ? fill(L.until, { date: date.format(Date.parse(o.expiresAt)) }) : null}
+                  {o.expiresAt ? fill(L.until, { date: loyaltyDate(o.expiresAt) }) : null}
                 </span>
                 {block && <span className="text-sm text-sf-muted">{blockText(block, o, method)}</span>}
                 {block === "not_in_cart" && o.productId && onAddItem && addable.includes(o.productId) && (

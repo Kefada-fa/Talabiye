@@ -4,7 +4,13 @@ import { shopUrl } from "@/lib/storefront/shop-url";
 import type { LoyaltyKind, LoyaltySettings, OrderType, PointsReward, RewardKind } from "./rules";
 import type { GameKind, PrizeKind } from "./game";
 
-export type LoyaltyProduct = { id: string; name: string; variants: { id: string; label: string }[] };
+export type LoyaltyProduct = {
+  id: string; name: string;
+  /** The option type name(s) ("Size", "Size / Color"); null = no options. */
+  optionName: string | null;
+  /** Each option with today's price (own price, else the sale price while it runs, else the price). */
+  variants: { id: string; label: string; price: number }[];
+};
 export type LoyaltyMonth = {
   rewardsUsed: number; rewardsValue: number; prizes: number; prizesValue: number; customers: number; cameBackPct: number | null;
 };
@@ -61,7 +67,7 @@ export async function getLoyaltyData(shopId: string, isOwner: boolean, shopInfo:
   const [s, rw, pr, r, m, gp] = await Promise.all([
     supabase.from("shop_loyalty_settings").select("*").eq("shop_id", shopId).maybeSingle(),
     supabase.from("loyalty_rewards").select("id, name, kind, value, product_id, variant_id, cost, min_order, active").eq("shop_id", shopId).order("position"),
-    supabase.from("products").select("id, name, kind, product_variants (id, label, sort_order)").eq("shop_id", shopId).order("name"),
+    supabase.from("products").select("id, name, kind, price, sale_price, sale_ends_at, product_variants (id, label, sort_order, price_override), product_option_types (name, position)").eq("shop_id", shopId).order("name"),
     rest,
     supabase.rpc("loyalty_month", { p_shop_id: shopId }),
     supabase.from("game_prizes").select("id, label, kind, value, product_id, variant_id, chance, month_max, active").eq("shop_id", shopId).order("position"),
@@ -83,13 +89,20 @@ export async function getLoyaltyData(shopId: string, isOwner: boolean, shopInfo:
     })),
     products: ((pr.data ?? []) as Row[])
       .filter((p) => p.kind !== "deal")
-      .map((p) => ({
-        id: p.id as string,
-        name: p.name as string,
-        variants: ((p.product_variants ?? []) as Row[])
-          .sort((a, b) => Number(a.sort_order) - Number(b.sort_order))
-          .map((v) => ({ id: v.id as string, label: v.label as string })),
-      })),
+      .map((p) => {
+        const onSale = p.sale_price !== null && Number(p.sale_price) > 0 && Number(p.sale_price) < Number(p.price)
+          && (!p.sale_ends_at || new Date(p.sale_ends_at as string).getTime() > Date.now());
+        const base = Number(onSale ? p.sale_price : p.price);
+        const types = ((p.product_option_types ?? []) as Row[]).sort((a, b) => Number(a.position) - Number(b.position));
+        return {
+          id: p.id as string,
+          name: p.name as string,
+          optionName: types.length ? types.map((x) => x.name as string).join(" / ") : null,
+          variants: ((p.product_variants ?? []) as Row[])
+            .sort((a, b) => Number(a.sort_order) - Number(b.sort_order))
+            .map((v) => ({ id: v.id as string, label: v.label as string, price: v.price_override === null ? base : Number(v.price_override) })),
+        };
+      }),
     dineIn: !!(r.data?.restaurant_on && r.data?.dine_in_on),
     month: month ? {
       rewardsUsed: Number(month.rewards_used ?? 0), rewardsValue: Number(month.rewards_value ?? 0),

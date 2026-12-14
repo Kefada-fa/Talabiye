@@ -30,6 +30,8 @@ export type RewardOption = {
   itemTypes: OrderType[];
   /** The item's own price (options as set), for the estimate. */
   basePrice: number | null;
+  /** Each option's own price today (variant id → price), to cap a reward for one option used on another. */
+  variantPrices?: Record<string, number>;
 };
 
 /** "Free Mixed grill plate (Large)" / "$5 off" / "10% off" — or the points reward's own name. */
@@ -51,11 +53,34 @@ export function rewardAmount(kind: RewardKind, value: number | null, base: numbe
 
 type CartLineLite = { productId: string; variantId: string | null; unitPrice: number; hasAddons: boolean };
 
-/** One unit of the most expensive matching cart line, add-ons INCLUDED (= private.free_unit); null = not in the cart. */
-export function freeUnitIn(o: Pick<RewardOption, "productId" | "variantId">, lines: CartLineLite[]): number | null {
-  const hits = lines.filter((l) => l.productId === o.productId && (!o.variantId || l.variantId === o.variantId));
-  if (hits.length === 0) return null;
-  return Math.max(...hits.map((l) => l.unitPrice));
+/**
+ * What a free item reward takes off (= private.reward_free_amount); null = the item isn't in the cart.
+ * The reward's own option (or "any option") = the whole piece, add-ons INCLUDED. Another option of the same item =
+ * up to the reward option's price + that piece's add-ons: the customer pays the difference. A line with the
+ * reward's own option is used first.
+ */
+export function freeUnitIn(
+  o: Pick<RewardOption, "productId" | "variantId" | "basePrice" | "variantPrices">, lines: CartLineLite[],
+): number | null {
+  return freeLineIn(o, lines)?.amount ?? null;
+}
+
+/** The cart line that gets the free piece (its index) and what comes off it; null = not in the cart. */
+export function freeLineIn(
+  o: Pick<RewardOption, "productId" | "variantId" | "basePrice" | "variantPrices">, lines: CartLineLite[],
+): { index: number; amount: number } | null {
+  let best: { index: number; amount: number; own: boolean } | null = null;
+  lines.forEach((l, index) => {
+    if (l.productId !== o.productId) return;
+    const own = !o.variantId || l.variantId === o.variantId;
+    let amount = l.unitPrice;
+    if (!own && o.basePrice !== null) {
+      const base = (l.variantId ? o.variantPrices?.[l.variantId] : undefined) ?? l.unitPrice;
+      amount = Math.min(l.unitPrice, Math.round((o.basePrice + Math.max(l.unitPrice - base, 0)) * 100) / 100);
+    }
+    if (!best || (own && !best.own) || (own === best.own && amount > best.amount)) best = { index, amount, own };
+  });
+  return best ? { index: (best as { index: number }).index, amount: (best as { amount: number }).amount } : null;
 }
 
 export type RewardBlock = "type" | "min" | "points" | "sold_out" | "not_for_type" | "gone" | "not_in_cart";

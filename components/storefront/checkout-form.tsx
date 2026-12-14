@@ -24,8 +24,9 @@ import { cartTva, OrderTotals } from "./cart-view";
 import { TypeNotice, useOrderTypeGuard } from "./order-type-guard";
 import { shopHref } from "@/lib/storefront/shop-url";
 import { Honeypot } from "./honeypot";
+import { PageLoading } from "@/components/storefront/page-loading";
 import { CheckoutRewards, type CheckoutLoyalty } from "./checkout-rewards";
-import { allocateDiscount, freeUnitIn, rewardAmount, rewardBlock, rewardTitle } from "@/lib/loyalty/reward";
+import { allocateDiscount, freeLineIn, rewardAmount, rewardBlock, rewardTitle } from "@/lib/loyalty/reward";
 import type { MyAddress } from "@/lib/storefront/my-orders";
 import { addressLines } from "@/lib/orders/address";
 import { SignOutButton } from "./my-bits";
@@ -76,7 +77,7 @@ export function CheckoutForm({
   /** Loyalty (Step 10b++): this phone's rewards (My orders link) or the "open your link" box. */
   loyalty?: CheckoutLoyalty | null;
   /** Signed in to My account on this device: its email (sent with the order) + saved addresses. */
-  account?: { email: string; addresses: MyAddress[] } | null;
+  account?: { email: string; addresses: MyAddress[]; contact?: { name: string; phone: string } | null } | null;
   /** Free item rewards: the items (+ what their popup needs), so "Add free <item>" opens a popup here. */
   rewardDishes?: { products: StoreProduct[]; menu: StoreMenu } | null;
 }) {
@@ -85,8 +86,9 @@ export function CheckoutForm({
   const [state, formAction, pending] = useActionState(placeOrderAction, initialState);
 
   // Controlled fields, so nothing is lost if the server returns an error.
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  // Signed in: the name + phone of this email's latest order (still editable).
+  const [name, setName] = useState(account?.contact?.name ?? "");
+  const [phone, setPhone] = useState(account?.contact?.phone ?? "");
   const [email, setEmail] = useState("");
   // Restaurant: starts from the Delivery / Pickup / Dine-in switch on the menu (this browser).
   const [method, setMethodState] = useState<OrderType>(() =>
@@ -185,7 +187,7 @@ export function CheckoutForm({
   const slotsOfDay = restaurant?.slots.find((d) => d.day === slotDay)?.times ?? [];
 
   if (!hydrated) {
-    return <p className="py-10 text-center text-sf-muted">{t.common.loading}</p>;
+    return <PageLoading />;
   }
 
   if (items.length === 0) {
@@ -202,12 +204,13 @@ export function CheckoutForm({
   // The chosen reward (an estimate; place_order decides). The minimum stays BEFORE it; free delivery counts the items AFTER it (= place_order).
   const rewardLines = items.map((i) => ({ productId: i.productId, variantId: i.variantId, unitPrice: i.unitPrice, hasAddons: (i.choices?.addons?.length ?? 0) > 0 }));
   const chosen = loyalty?.linked ? [...loyalty.ready, ...loyalty.pointsRewards].find((o) => o.key === rewardKey) ?? null : null;
-  const chosenFree = chosen?.kind === "free_item" ? freeUnitIn(chosen, rewardLines) : null;
+  const chosenLine = chosen?.kind === "free_item" ? freeLineIn(chosen, rewardLines) : null;
+  const chosenFree = chosenLine?.amount ?? null;
   const usable = chosen && loyalty?.linked && !rewardBlock(chosen, { method, useTypes: loyalty.useTypes, base: subtotal, points: loyalty.points, freeUnit: chosenFree }) ? chosen : null;
   const rewardOff = usable ? rewardAmount(usable.kind, usable.value, subtotal, chosenFree) : 0;
   const reward = usable ? { label: rewardTitle(usable), amount: rewardOff } : null;
   // Each line after its share of the reward (TVA is worked out after it, like the database).
-  const freeIndex = usable?.kind === "free_item" ? items.findIndex((i) => i.productId === usable.productId && (!usable.variantId || i.variantId === usable.variantId) && i.unitPrice === chosenFree) : -1;
+  const freeIndex = usable?.kind === "free_item" && chosenLine ? chosenLine.index : -1;
   const shares = rewardOff > 0 ? allocateDiscount(items.map((i) => i.unitPrice * i.quantity), rewardOff, freeIndex >= 0 ? { index: freeIndex, share: rewardOff } : null) : null;
   const taxLines = shares ? items.map((i, n) => ({ ...i, unitPrice: i.unitPrice * i.quantity - shares[n], quantity: 1 })) : items;
   const afterReward = sumMoney([subtotal, -rewardOff]);
@@ -646,6 +649,9 @@ export function CheckoutForm({
                     <span className="block text-xs text-sf-muted">{i.choiceLines.join(" · ")}</span>
                   )}
                   {free > 0 && i.quantity > 1 && <span className="block text-xs font-semibold text-sf-accent-text">{t.loyalty.checkout.oneFree}</span>}
+                  {free > 0 && free < i.unitPrice && usable?.option && (
+                    <span className="block text-xs font-semibold text-sf-accent-text">{fill(t.loyalty.checkout.payDiff, { amount: formatPrice(free), option: usable.option })}</span>
+                  )}
                 </span>
                 {free > 0 ? (
                   <span className="shrink-0 text-end tabular-nums">

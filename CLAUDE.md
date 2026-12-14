@@ -1113,6 +1113,23 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   Delivery + Dine-in (Pickup off); glow-demo = Points (10 / $1, 3 rewards) + Scratch card, Delivery + Pickup. Demo
   customers (made-up @example.com emails) have stamps / points + ready rewards so "Customers with rewards" sorts
   visibly; one finished order per shop has a play waiting (rami@example.com on menu-demo, rana@example.com on glow-demo).
+- **Loyalty fix round LF-1 (migration 20270102100000):**
+  - **Free item rewards and options:** picking the item in Settings (card reward, points rewards, game prizes) selects its
+    CHEAPEST option (`cheapestVariant`); keeping "Any option" shows "Customers can pick any size, up to $25"
+    (`anyOptionWarning`, `lib/loyalty/rules.ts`). A reward for one option used on a bigger one covers the reward option's
+    price + that piece's add-ons; the customer pays the difference (`private.reward_free_amount` = `freeLineIn` /
+    `freeUnitIn` in `lib/loyalty/reward.ts`; a line with the reward's own option is used first; checkout notes "Your
+    reward covers $12 (Small) — you pay the difference"). Values: `private.free_item_value` (option price, any = the
+    dearest) for Customers with rewards + game budget; used rewards = the real used_amount.
+  - ONE date helper for every loyalty / game date: `loyaltyDate()` (year only when it isn't this year, Asia/Beirut).
+  - My account lists rewards HELD on an open order ("On your order MEND-0009": `account_loyalty.held`).
+  - Checkout: an order type that can't use rewards = one line "Rewards can't be used on pickup orders" (only when the
+    customer has something usable).
+  - Customers with rewards: "orders" + "Last order" skip cancelled / refused / returned orders.
+  - Checkout signed in: name + phone of the email's latest order pre-filled (`account_view.contact`, ONLY in the
+    checkout view p_orders = false; My account never returns the phone).
+  - Shop page fallbacks = `PageLoading` (three dots, aria-label only): no "Loading…" text left in a background tab.
+  - Seed: finished demo orders earn for real (`loyalty_settle` after the settings), then an "adjust" tops up to the demo number.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):

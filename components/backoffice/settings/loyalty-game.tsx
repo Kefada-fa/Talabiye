@@ -8,7 +8,7 @@ import {
   chanceText, chanceTotal, MAX_PRIZES, PRIZE_KINDS, starterPrizes, validateGame,
   type GameForm, type GameKind, type PrizeRow,
 } from "@/lib/loyalty/game";
-import { shopOrderTypes, type OrderType } from "@/lib/loyalty/rules";
+import { anyOptionWarning, cheapestVariant, shopOrderTypes, type OrderType } from "@/lib/loyalty/rules";
 import { Choice, inputClass, moneyText, Note, primaryButton, secondaryButton, SectionCard, TextField, useSection } from "./kit";
 
 const s = t.backoffice.settings;
@@ -177,7 +177,7 @@ function Prizes({ rows, data, errors, chances, onChange }: {
                   <>
                     <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold" htmlFor={`${id}-i${i}`}>
                       {L.item}
-                      <select id={`${id}-i${i}`} className={`${inputClass} font-normal`} value={r.productId} onChange={(ev) => patch(i, { productId: ev.target.value, variantId: "" })}>
+                      <select id={`${id}-i${i}`} className={`${inputClass} font-normal`} value={r.productId} onChange={(ev) => patch(i, { productId: ev.target.value, variantId: cheapestVariant(data.products.find((p) => p.id === ev.target.value)) })}>
                         <option value="">{L.itemPick}</option>
                         {data.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
@@ -191,6 +191,7 @@ function Prizes({ rows, data, errors, chances, onChange }: {
                         </select>
                       </label>
                     )}
+                    {anyOptionWarning(item, r.variantId) && <div className="sm:col-span-3"><Note tone="warning">{anyOptionWarning(item, r.variantId)}</Note></div>}
                   </>
                 )}
                 <TextField label={G.chance} value={r.chance} onChange={(x) => patch(i, { chance: x })} inputMode="decimal" prefix="%" />

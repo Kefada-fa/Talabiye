@@ -776,6 +776,7 @@ declare
   x       record;
   v_acc   uuid;
   v_unit  text;
+  v_have  integer;
 begin
   if v_menu is null or v_glow is null then return; end if;
   select id into v_kun from public.products where shop_id = v_menu and name = 'Kunafa Box';
@@ -814,6 +815,12 @@ begin
     (v_glow, 3, pg_temp.l('Free lipstick'), 'free_item', null, v_lip, 5, 5),
     (v_glow, 4, pg_temp.l('Next time'), 'nothing', null, null, 55, null);
 
+  -- The demo orders that are already finished earn now (they were finished before loyalty was on):
+  -- real "+1 stamp" / "+N points" history lines.
+  perform private.loyalty_settle(o) from public.orders o
+   where o.shop_id in (v_menu, v_glow) and o.account_id is not null and o.table_bill_id is null and private.loyalty_done(o)
+   order by o.created_at;
+
   -- email · shop · stamps or points · ready rewards ('card' = the full card's free Kunafa, 'game2' = $2 off,
   -- 'game3' = $3 off, 'lip' = a free lipstick from the game)
   for x in select * from (values
@@ -832,11 +839,18 @@ begin
     select id into v_acc from public.customer_accounts where shop_id = x.shop and email = x.email;
     continue when v_acc is null;
     v_unit := case when x.shop = v_menu then 'stamp' else 'point' end;
+    -- Top up to the demo number (an "adjust" line for what the real orders didn't earn).
+    v_have := coalesce((select case when v_unit = 'stamp' then a.stamps else a.points end
+                          from public.loyalty_accounts a where a.shop_id = x.shop and a.account_id = v_acc), 0);
     insert into public.loyalty_accounts (shop_id, account_id, stamps, points, cards_done, last_earn_at, expires_at)
     values (x.shop, v_acc, case when v_unit = 'stamp' then x.qty else 0 end, case when v_unit = 'point' then x.qty else 0 end,
-            case when 'card' = any (x.ready) then 1 else 0 end, now() - interval '2 days', now() + interval '12 months');
-    insert into public.loyalty_ledger (shop_id, account_id, unit, kind, qty, balance, reason, created_at)
-    values (x.shop, v_acc, v_unit, 'adjust', x.qty, x.qty, 'Demo data', now() - interval '2 days');
+            case when 'card' = any (x.ready) then 1 else 0 end, now() - interval '2 days', now() + interval '12 months')
+    on conflict (shop_id, account_id) do update
+      set stamps = excluded.stamps, points = excluded.points, cards_done = excluded.cards_done, expires_at = excluded.expires_at;
+    if x.qty > v_have then
+      insert into public.loyalty_ledger (shop_id, account_id, unit, kind, qty, balance, reason, created_at)
+      values (x.shop, v_acc, v_unit, 'adjust', x.qty - v_have, x.qty, 'Demo data', now() - interval '20 days');
+    end if;
     if 'card' = any (x.ready) then
       insert into public.customer_rewards (shop_id, account_id, source, kind, product_id, item_name, expires_at, created_at)
       values (x.shop, v_acc, 'card', 'free_item', v_kun, 'Kunafa Box', now() + interval '80 days', now() - interval '10 days');
