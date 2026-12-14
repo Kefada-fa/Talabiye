@@ -121,6 +121,24 @@ body {
   --sf-on-positive: #FFFFFF;
 }
 
+/* Storefront pieces reused in the back office (e.g. DishChoices on "+ New order"): the shop tokens take the
+   back office's colours inside .bo-sf, so one component keeps one set of rules. */
+.bo-sf {
+  --sf-bg: var(--color-bo-page);
+  --sf-surface: var(--color-bo-card);
+  --sf-text: var(--color-bo-ink);
+  --sf-muted: var(--color-bo-muted);
+  --sf-accent: var(--color-bo-accent);
+  --sf-on-accent: #FFFFFF;
+  --sf-accent-2: var(--color-bo-ink);
+  --sf-on-accent-2: #FFFFFF;
+  --sf-accent-text: var(--color-bo-accent);
+  --sf-accent-2-text: var(--color-bo-ink);
+  --sf-border: var(--color-bo-border);
+  --sf-positive: var(--color-bo-accent);
+  --sf-on-positive: #FFFFFF;
+}
+
 @keyframes sf-marquee {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }

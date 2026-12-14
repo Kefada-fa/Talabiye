@@ -1147,6 +1147,16 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     restaurant settings, restaurant on, method, at, language, items, max pieces)` = place_order's cart rules (options,
     sale, add-ons, leave-outs, deals, stock, "Available for", sold out, item hours, TVA per line, price changes).
     place_order calls them; every Step 12 function (new order, edit, exchange) MUST too — never copy the rules.
+  - **"+ New order" (Part 3, migration 20270103120000):** Live button + the phone top bar "+" → `/dashboard/live/new`
+    (`components/backoffice/new-order/`: Type → Customer → Items photo grid → Review, sticky totals bar; item sheet =
+    option chips + the storefront's `DishChoices` inside `.bo-sf` (shop tokens in back-office colours)). Math =
+    `lib/orders/new-order.ts` (unit-tested: lines, discount as new total or %, `deliveryQuote` from the ACTIVE list,
+    minimum = warning). `order_create(shop, order)` (members; give_discount / change_delivery_fee for those fields)
+    calls place_order in SHOP MODE (one-time key in `app.shop_order`): same address / coverage / stock / price /
+    "Available for" rules; skips spam limits, hours, paused / closed, policy, minimum, delivery day, gifts, slots,
+    pickup_on. Starts pending + stage confirmed, `orders.created_by`, `orders.shop_discount` (discount = all
+    discounts), no "new order" email. `customer_lookup(shop, phone)` (members, own shop): name, latest email,
+    delivery addresses (latest first, max 5), orders, refused elsewhere. After saving: `/dashboard/live?open=<id>`.
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).

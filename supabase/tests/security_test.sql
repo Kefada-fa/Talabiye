@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -7040,6 +7040,112 @@ insert into sec_results (who, test, result) values
     'error', 'whole number')),
 ('anon', 'price engine: can''t be called from the browser',
   pg_temp.sec_check('anon', null, $q$select private.cart_shape_check('[]'::jsonb)$q$, 'error', 'permission denied'));
+
+-- =====================================================================
+-- G23. Step 12 Part 3: "+ New order" (migration 20270103120000)
+-- =====================================================================
+-- A delivery order the shop types (WhatsApp, Rami 70 123 456, Beirut, 1 Building Blocks Set $25 + $3 delivery).
+create or replace function pg_temp.new_order(p_extra jsonb default '{}')
+returns jsonb language sql as $f$
+  select public.order_create(pg_temp.demo_id(), jsonb_build_object('method', 'delivery', 'source', 'whatsapp',
+    'name', 'Rami', 'phone', '70123456', 'governorate', 'Beirut', 'district', 'Beirut', 'city', 'Achrafieh',
+    'street', 'Street 1', 'items', pg_temp.blocks_n(1)) || p_extra)
+$f$;
+create or replace function pg_temp.no()
+returns public.orders language sql security definer as $f$ select * from public.orders where id = pg_temp.last_order_id() $f$;
+create or replace function pg_temp.blocks_stock()
+returns integer language sql security definer as $f$ select stock from public.products where id = pg_temp.demo_item('Building Blocks Set') $f$;
+insert into sec_results (who, test, result) values
+('staff', 'new order: staff save it, confirmed at once (pending + stage confirmed), source + who typed it kept',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'whatsapp' and (pg_temp.no()).status = 'pending'
+      and (pg_temp.no()).stage = 'confirmed' and (pg_temp.no()).created_by = '00000000-0000-4000-8000-000000000003'
+      and (pg_temp.no()).total = 28 and (pg_temp.no()).delivery_fee = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'new order: stock goes down (4 → 2 for 2 pieces)',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.blocks_stock() = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(jsonb_build_object('items', pg_temp.blocks_n(2)))$q$)),
+('staff', 'new order: the invoice number continues the shop''s numbering',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).order_number = (select max(order_number) from public.orders o
+      where o.shop_id = pg_temp.demo_id() and o.id <> pg_temp.last_order_id()) + 1 and (pg_temp.no()).display_number is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.pl_order(); select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'new order: a history line "Order created" by the shop',
+  pg_temp.sec_check(null, null, $q$select 1 from public.order_history h where h.order_id = pg_temp.last_order_id()
+      and h.text = 'Order created' and h.actor_label = 'Shop'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'new order: staff can''t give a discount',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"discount": 5}')$q$, 'error', 'right_missing: give_discount',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'new order: staff can''t type their own delivery fee',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"delivery_fee": 0}')$q$, 'error', 'right_missing: change_delivery_fee',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('owner', 'new order: an owner''s discount ($5): total = 25 − 5 + 3, kept as the shop''s discount',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).discount = 5 and (pg_temp.no()).shop_discount = 5 and (pg_temp.no()).total = 23$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order('{"discount": 5}')$q$)),
+('owner', 'new order: a discount can''t be more than the items',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"discount": 26}')$q$, 'error', 'more than the items',
+    p_setup => $q$select pg_temp.as_owner()$q$)),
+('owner', 'new order: an owner''s own delivery fee ($0)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).delivery_fee = 0 and (pg_temp.no()).total = 25$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order('{"delivery_fee": 0}')$q$)),
+('staff', 'new order: works while the shop is closed / paused and below the minimum order (website-only rules)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'whatsapp'$q$, 'rows',
+    p_setup => $q$update public.shops set accepting_orders = false, min_order_amount = 100 where id = pg_temp.demo_id();
+      select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'new order: delivery coverage still checked (no delivery to Akkar)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"governorate": "Akkar", "district": "Akkar"}')$q$, 'error', 'does not deliver',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'new order: "Available for" still checked',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"method": "pickup"}')$q$, 'error', 'item_not_for_type',
+    p_setup => $q$update public.products set order_types = array['delivery'] where id = pg_temp.demo_item('Building Blocks Set');
+      select pg_temp.as_staff()$q$)),
+('staff', 'new order: pickup works even when the website has pickup off',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).method = 'pickup' and (pg_temp.no()).delivery_fee = 0$q$, 'rows',
+    p_setup => $q$update public.shops set pickup_on = false where id = pg_temp.demo_id(); select pg_temp.as_staff(); select pg_temp.new_order('{"method": "pickup"}')$q$)),
+('staff', 'new order: more than in stock = nothing saved, the stock problem comes back',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.new_order(jsonb_build_object('items', pg_temp.blocks_n(9))) ->> 'error' = 'stock'
+      and pg_temp.blocks_stock() = 4$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'new order: source must be WhatsApp / Instagram / Phone / Other',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"source": "website"}')$q$, 'error', 'where the order came from',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'new order: no dine-in (delivery or pickup only)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"method": "dine_in"}')$q$, 'error', 'pickup or delivery',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('staff', 'new order: Whish only when the shop has Whish on',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"payment": "whish"}')$q$, 'error', 'whish_off',
+    p_setup => $q$update public.shops set whish_on = false where id = pg_temp.demo_id(); select pg_temp.as_staff()$q$)),
+('staff', 'new order: the email is saved (My account) but the order never earns',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).customer_email = 'rami@example.test' and (pg_temp.no()).account_id is not null
+      and not exists (select 1 from public.loyalty_ledger l where l.order_id = pg_temp.last_order_id())$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.as_staff(); select pg_temp.new_order('{"email": "Rami@Example.test"}');
+      select public.mark_paid(pg_temp.last_order_id())$q$)),
+('staff', 'new order: no "new order" email for an order the shop typed',
+  pg_temp.sec_check(null, null, $q$select 1 from public.notification_outbox where order_id = pg_temp.last_order_id()$q$, 'empty',
+    p_setup => $q$update public.shop_notification_settings set email_enabled = true, order_emails = array['shop@example.test'] where shop_id = pg_temp.demo_id();
+      select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('server', 'new order: the "shop order" key can''t be faked (place_order without it = a normal website order)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'website' and (pg_temp.no()).status = 'unconfirmed'$q$, 'rows',
+    p_setup => $q$select public.place_order('kefada-demo', 'Test', '70123456', 'delivery', 'Beirut', 'Beirut', 'Achrafieh', null, 'Street 1', null, null,
+      pg_temp.blocks_n(1), true, '{"shop_order": "x", "source": "phone"}')$q$)),
+('anon', 'new order: a visitor can''t call it',
+  pg_temp.sec_check('anon', null, $q$select public.order_create(gen_random_uuid(), '{}')$q$, 'error', 'permission denied')),
+('other', 'new order: someone from another shop can''t create one here',
+  pg_temp.sec_check(null, null, $q$select pg_temp.new_order()$q$, 'error', 'right_missing',
+    p_setup => $q$select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
+('staff', 'phone lookup: a known phone gives the name, email and its delivery addresses',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_lookup(pg_temp.demo_id(), '03 123 456') r where (r ->> 'known')::boolean
+      and r ->> 'name' = 'Rami' and r ->> 'email' = 'rami@example.test' and jsonb_array_length(r -> 'addresses') = 2
+      and r -> 'addresses' -> 0 ->> 'street' = 'New street'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order('{"phone": "03123456", "email": "rami@example.test"}');
+      select pg_temp.new_order('{"phone": "03123456"}');
+      select pg_temp.new_order('{"phone": "03123456", "street": "New street"}');
+      update public.orders set created_at = now() + interval '2 minutes' where shop_id = pg_temp.demo_id() and street = 'New street'$q$)),
+('staff', 'phone lookup: an unknown phone = empty',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_lookup(pg_temp.demo_id(), '81999888') r where not (r ->> 'known')::boolean and r ->> 'name' is null$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
+('other', 'phone lookup: someone from another shop gets nothing',
+  pg_temp.sec_check(null, null, $q$select public.customer_lookup(pg_temp.demo_id(), '70123456')$q$, 'error', 'Shop not found',
+    p_setup => $q$select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$));
 
 -- =====================================================================
 -- RESULTS

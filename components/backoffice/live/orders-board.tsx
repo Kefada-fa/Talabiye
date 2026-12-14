@@ -33,6 +33,8 @@ const btnMain = "inline-flex min-h-11 items-center justify-center rounded-xl bg-
 
 export type BoardSetup = {
   by: DeliveryBy;
+  /** An order whose panel opens at once (?open=<id>). */
+  openId?: string;
   kitchenOn: boolean;
   /** Kitchen screen off: open the kitchen ticket(s) when restaurant orders are confirmed. */
   printOnConfirm: boolean;
@@ -90,7 +92,8 @@ export function OrdersBoard({ initial, setup, active = true }: { initial: LiveBo
   const [now, setNow] = useState(() => Date.parse(initial.at));
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  // ?open=<id> (e.g. right after "+ New order"): that order's panel opens.
+  const [open, setOpen] = useState<string | null>(setup.openId ?? null);
   const [picked, setPicked] = useState<{ col: ColumnId; ids: Set<string> } | null>(null);
   const [pending, startTransition] = useTransition();
   const [panelVersion, setPanelVersion] = useState(0);

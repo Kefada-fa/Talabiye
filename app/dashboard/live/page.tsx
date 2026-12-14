@@ -27,7 +27,10 @@ export default function LivePage({ searchParams }: PageProps<"/dashboard/live">)
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <PageTitle title={L.title} subtitle={L.intro} />
-        <div className="flex flex-wrap gap-x-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link href="/dashboard/live/new" className="inline-flex min-h-11 items-center rounded-xl bg-bo-accent px-5 text-base font-semibold text-white hover:bg-bo-accent-hover">
+            {t.backoffice.newOrder.button}
+          </Link>
           <Suspense fallback={null}>
             <BalancesLink />
           </Suspense>
@@ -58,7 +61,9 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
   const ctx = await getDashboardContext();
   if (!ctx.current) return null;
   const shopId = ctx.current.id;
-  const wanted = (await searchParams).tab;
+  const sp = await searchParams;
+  const wanted = sp.tab;
+  const openId = typeof sp.open === "string" && /^[0-9a-f-]{36}$/i.test(sp.open) ? sp.open : undefined;
   const [{ settings }, setup, board, needs, partners, reach] = await Promise.all([
     getRestaurantSettings(shopId),
     getLiveSetup(shopId),
@@ -106,6 +111,7 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
           deposit: { type: setup.deposit.type, amount: setup.deposit.amount },
           partners,
           reach,
+          openId,
         },
       }}
       kitchen={kitchenOn ? { orders: kitchenOrders ?? [], soundOn: settings.kitchenSoundOn } : undefined}
