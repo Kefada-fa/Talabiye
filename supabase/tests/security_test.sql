@@ -6997,6 +6997,51 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.pl_order(); select pg_temp.shop_entered()$q$));
 
 -- =====================================================================
+-- G22. Step 12 Part 2: one price engine (migration 20270103110000)
+-- =====================================================================
+-- The shared engine on the test shop (delivery, now, English, the shop's max pieces).
+create or replace function pg_temp.price(p_items jsonb, p_method text default 'delivery')
+returns jsonb language sql security definer as $f$
+  select private.price_lines(s, r, coalesce(r.restaurant_on, false), p_method, now(), 'en', p_items, s.max_pieces)
+  from public.shops s left join public.shop_restaurant_settings r on r.shop_id = s.id
+  where s.id = pg_temp.demo_id()
+$f$;
+create or replace function pg_temp.blocks_n(p_qty integer, p_price numeric default null)
+returns jsonb language sql as $f$
+  select jsonb_build_array(jsonb_build_object('product_id', pg_temp.demo_item('Building Blocks Set'), 'variant_id', null, 'quantity', p_qty)
+         || case when p_price is null then '{}'::jsonb else jsonb_build_object('expected_price', p_price) end)
+$f$;
+insert into sec_results (who, test, result) values
+('server', 'price engine: 2 x Building Blocks Set ($25) = $50, one line with its snapshot',
+  pg_temp.sec_check(null, null, $q$select 1 from pg_temp.price(pg_temp.blocks_n(2)) r
+      where (r ->> 'subtotal')::numeric = 50 and jsonb_array_length(r -> 'lines') = 1
+        and (r -> 'lines' -> 0 ->> 'unit_price')::numeric = 25 and r -> 'lines' -> 0 ->> 'name' = 'Building Blocks Set'
+        and (r -> 'lines' -> 0 ->> 'tracked')::boolean and (r ->> 'pieces')::int = 2$q$, 'rows')),
+('server', 'price engine: = place_order for the same cart (same subtotal)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.price(pg_temp.blocks_n(1)) ->> 'subtotal')::numeric
+      = (select subtotal from public.orders where id = pg_temp.last_order_id())$q$, 'rows',
+    p_setup => $q$select pg_temp.pl_order()$q$)),
+('server', 'price engine: more than in stock = a stock problem (nothing raised)',
+  pg_temp.sec_check(null, null, $q$select 1 from pg_temp.price(pg_temp.blocks_n(9)) r
+      where jsonb_array_length(r -> 'problems') = 1 and (r -> 'problems' -> 0 ->> 'available')::int = 4$q$, 'rows')),
+('server', 'price engine: a price the customer didn''t see = a price change',
+  pg_temp.sec_check(null, null, $q$select 1 from pg_temp.price(pg_temp.blocks_n(1, 20)) r
+      where (r -> 'changes' -> 0 ->> 'old_price')::numeric = 20 and (r -> 'changes' -> 0 ->> 'new_price')::numeric = 25$q$, 'rows')),
+('server', 'price engine: an item not "Available for" the order type is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.price(pg_temp.blocks_n(1), 'pickup')$q$, 'error', 'item_not_for_type',
+    p_setup => $q$update public.products set order_types = array['delivery'] where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+('server', 'price engine: the max pieces limit applies',
+  pg_temp.sec_check(null, null, $q$select pg_temp.price(pg_temp.blocks_n(3))$q$, 'error', 'at most 2 pieces',
+    p_setup => $q$update public.shops set max_pieces = 2 where id = pg_temp.demo_id()$q$)),
+('server', 'cart shape: an empty cart is refused',
+  pg_temp.sec_check(null, null, $q$select private.cart_shape_check('[]'::jsonb)$q$, 'error', 'Your cart is empty')),
+('server', 'cart shape: a quantity of 0 is refused',
+  pg_temp.sec_check(null, null, $q$select private.cart_shape_check(jsonb_build_array(jsonb_build_object('product_id', gen_random_uuid(), 'quantity', 0)))$q$,
+    'error', 'whole number')),
+('anon', 'price engine: can''t be called from the browser',
+  pg_temp.sec_check('anon', null, $q$select private.cart_shape_check('[]'::jsonb)$q$, 'error', 'permission denied'));
+
+-- =====================================================================
 -- RESULTS
 -- =====================================================================
 insert into sec_results (who, test, result)

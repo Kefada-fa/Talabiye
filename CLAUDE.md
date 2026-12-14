@@ -1143,6 +1143,10 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - **Table bills earn only for customers who joined from their own signed-in phone** (`table_bill_accounts.added_by`
     null). `table_bill_add_email` is gone; staff still pick who earns among those who joined.
   - `shops.exchange_days` (default 3, null = no limit, 1–365; Settings → Orders comes with the Exchange part).
+  - **ONE price engine (Part 2, migration 20270103110000):** `private.cart_shape_check(items)` + `private.price_lines(shop,
+    restaurant settings, restaurant on, method, at, language, items, max pieces)` = place_order's cart rules (options,
+    sale, add-ons, leave-outs, deals, stock, "Available for", sold out, item hours, TVA per line, price changes).
+    place_order calls them; every Step 12 function (new order, edit, exchange) MUST too — never copy the rules.
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
