@@ -1306,7 +1306,7 @@ export const en = {
       bill: {
         title: "Loyalty",
         earns: "Who earns on this bill",
-        none: "No customer on this bill yet. Customers signed in to My account join it by themselves when they order from their phone.",
+        none: "No customer on this bill yet. Customers signed in to My account join it by themselves when they order.",
         fromLink: "signed in",
         reward: "Reward: {label}",
         notYet: "not on the bill yet",
