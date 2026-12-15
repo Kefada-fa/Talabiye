@@ -32,7 +32,7 @@ async function HomeContent() {
 
       {s.unconfirmedCount > 0 && (
         <Link
-          href="/dashboard/invoices?status=unconfirmed"
+          href="/dashboard/live"
           className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-bo-card border border-bo-attention/60 bg-bo-attention-bg px-5 py-4 text-bo-attention-text hover:border-bo-attention"
         >
           <span className="flex items-center gap-3 font-semibold">

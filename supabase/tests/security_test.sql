@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -7334,6 +7334,46 @@ insert into sec_results (who, test, result) values
       select public.whish_to_cash(pg_temp.last_order_id())$q$)),
 ('anon', 'edit: not from the browser without a login',
   pg_temp.sec_check('anon', null, $q$select public.order_edit(gen_random_uuid(), '{"items": []}')$q$, 'error', 'permission denied'));
+
+-- =====================================================================
+-- G26. Step 12 Part 6: the Invoices tab (migration 20270103150000)
+-- =====================================================================
+-- Is the newest order among invoices_find(...)'s rows?
+create or replace function pg_temp.inv(p_q text default null, p_state text default null, p_source text default null, p_from date default null, p_to date default null)
+returns boolean language sql as $f$
+  select exists (select 1 from jsonb_array_elements(public.invoices_find(pg_temp.demo_id(), p_q, p_state, p_source, p_from, p_to) -> 'rows') r
+                  where (r ->> 'id')::uuid = pg_temp.last_order_id())
+$f$;
+insert into sec_results (who, test, result) values
+('staff', 'invoices: a counter sale (paid + picked up) is listed, under Paid and Counter',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.inv() and pg_temp.inv(null, 'paid') and pg_temp.inv(null, null, 'counter')
+      and not pg_temp.inv(null, 'unpaid') and not pg_temp.inv(null, null, 'website')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.counter()$q$)),
+('staff', 'invoices: an open order is NOT an invoice (it is on Live)',
+  pg_temp.sec_check(null, null, $q$select 1 where not pg_temp.inv()$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'invoices: a cancelled order is listed under Cancelled',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.inv(null, 'cancelled') and not pg_temp.inv(null, 'paid')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(); select public.cancel_order(pg_temp.last_order_id(), 'Changed mind')$q$)),
+('staff', 'invoices: search by phone (any way it is typed), name and number',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.inv('70 123 456') and pg_temp.inv('+961 70123456') and pg_temp.inv('rami')
+      and pg_temp.inv((pg_temp.no()).display_number) and pg_temp.inv(right((pg_temp.no()).display_number, 4)) and not pg_temp.inv('Nobody here')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(); select public.cancel_order(pg_temp.last_order_id(), 'Changed mind')$q$)),
+('staff', 'invoices: days in Beirut time (today yes, up to yesterday no)',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.inv(null, null, null, (now() at time zone 'Asia/Beirut')::date, (now() at time zone 'Asia/Beirut')::date)
+      and not pg_temp.inv(null, null, null, null, (now() at time zone 'Asia/Beirut')::date - 1)$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.counter()$q$)),
+('staff', 'invoices: "%" in the search is a plain character, not "everything"',
+  pg_temp.sec_check(null, null, $q$select 1 where not pg_temp.inv('%')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.counter()$q$)),
+('staff', 'invoices: a table round is not an invoice',
+  pg_temp.sec_check(null, null, $q$select 1 where not pg_temp.inv()$q$, 'rows',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.as_staff()$q$)),
+('other shop', 'invoices: another shop''s member gets nothing',
+  pg_temp.sec_check(null, null, $q$select public.invoices_find(pg_temp.demo_id())$q$, 'error', 'Shop not found',
+    p_setup => $q$select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
+('anon', 'invoices: not from the browser without a login',
+  pg_temp.sec_check('anon', null, $q$select public.invoices_find(gen_random_uuid())$q$, 'error', 'permission denied'));
 
 -- =====================================================================
 -- RESULTS

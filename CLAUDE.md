@@ -1188,6 +1188,13 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     `refund_owed` ("Refund owed $X") — same maths `editMoney` (unit-tested). One history line "Order edited: …" (+ the
     optional note); restaurant orders in the kitchen get "Changed". The Live panel lists the order's history.
     Data for both screens: `loadNewOrderSetup` (`lib/orders/new-order-setup.ts`).
+  - **Invoices tab (Part 6, migration 20270103150000):** `/dashboard/invoices` = FINISHED orders only (delivered /
+    picked up / served / returned, or cancelled / refused; never table rounds; open orders stay on Live). Search name /
+    email / phone (any way typed) / number; filters Status (paid / unpaid / cancelled / refused / returned), Where from,
+    Date (Beirut days) — all in the address (GET form). `invoices_find` (members, security invoker) = `lib/orders/invoices.ts`
+    (`isFinished`, `invoiceState`, `dateRange`, `readFilters`, unit-tested); data `lib/orders/invoices-data.ts`. The invoice
+    page `/dashboard/invoices/<id>` (any order; open ones link to Live) reuses `getLiveDetail`: customer, address, items,
+    totals, payment, delivery, returns, history, Print receipt.
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).

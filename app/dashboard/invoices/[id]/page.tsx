@@ -1,20 +1,31 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
+import { formatPrice } from "@/lib/format";
+import { tvaLabel, tvaValue } from "@/lib/checkout/tva";
 import { switchShopAction } from "@/lib/backoffice/actions";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
-import { StatusChip, type OrderStatus } from "@/components/backoffice/status-chip";
+import { getLiveDetail } from "@/lib/orders/live";
+import { invoiceState, isFinished } from "@/lib/orders/invoices";
+import { isOrderSource, sourceLabel } from "@/lib/orders/sources";
 import { ReturnChips } from "@/components/backoffice/live/delivery-bits";
-import { isReturnReason } from "@/lib/orders/returns";
-import { Card, ComingSoonCard, TextLink } from "@/components/backoffice/ui";
+import { InvoiceChip } from "@/components/backoffice/invoices/invoice-chip";
+import { PrintButton } from "@/components/backoffice/print-sheet";
+import { StatusChip, type OrderStatus } from "@/components/backoffice/status-chip";
+import { Card, TextLink } from "@/components/backoffice/ui";
 
 export const metadata: Metadata = { title: t.backoffice.pages.invoices.title };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const p = t.backoffice.pages.invoice;
+const L = t.backoffice.live;
+const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Beirut", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const h3 = "text-xs font-bold uppercase text-bo-muted";
+const linkCls = "inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4";
 
-/** One invoice — number + status for now (full page in a later step). */
+/** One invoice: items, totals, customer, address, payment, delivery, history. */
 export default function InvoicePage({ params }: PageProps<"/dashboard/invoices/[id]">) {
   return (
     <Suspense fallback={<div className="h-24 animate-pulse rounded-bo-card bg-bo-card" />}>
@@ -28,13 +39,12 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
   const ctx = await getDashboardContext();
   if (!ctx.current) return null;
 
-  // The user's own session: Row Level Security only returns orders of
-  // shops they belong to.
+  // The user's own session: Row Level Security only returns orders of shops they belong to.
   const order = UUID_RE.test(id)
     ? (
         await (await createClient())
           .from("orders")
-          .select("id, shop_id, display_number, status, return_reason, refund_owed, deposit_kept")
+          .select("id, shop_id, display_number, status, stage, source, created_at, stage_at, cancel_reason, table_bill_id, customer_email")
           .eq("id", id)
           .maybeSingle()
       ).data
@@ -54,6 +64,9 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
 
   // Opened from an email of another shop this user belongs to.
   const otherShop = order.shop_id !== ctx.current.id ? ctx.shops.find((s) => s.id === order.shop_id) : null;
+  const d = otherShop ? null : await getLiveDetail(order.id);
+  const stage = (order.stage as string | null) ?? null;
+  const finished = isFinished({ stage, status: order.status, tableRound: order.table_bill_id != null });
 
   return (
     <div className="flex flex-col gap-4">
@@ -70,18 +83,106 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
           </form>
         </Card>
       )}
-      <Card className="flex flex-wrap items-center gap-3">
-        <h1 className="font-bo-heading text-2xl font-semibold">{fill(p.title, { number: order.display_number })}</h1>
-        <StatusChip status={order.status as OrderStatus} />
-        <ReturnChips
-          o={{
-            returned: isReturnReason(order.return_reason) ? { reason: order.return_reason } : null,
-            refundOwed: order.refund_owed === null ? null : Number(order.refund_owed),
-            depositKept: order.deposit_kept === null ? null : Number(order.deposit_kept),
-          }}
-        />
+
+      <Card className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="font-bo-heading text-2xl font-semibold">{fill(p.title, { number: order.display_number })}</h1>
+          {finished ? <InvoiceChip state={invoiceState({ stage, status: order.status })} /> : <StatusChip status={order.status as OrderStatus} />}
+          {d && (
+            <ReturnChips o={{ ...d, status: d.statusValue }} />
+          )}
+        </div>
+        <p className="text-sm text-bo-muted">
+          {fill(p.placed, { date: when.format(Date.parse(order.created_at)) })}
+          {finished && order.stage_at ? ` · ${fill(p.finished, { date: when.format(Date.parse(order.stage_at)) })}` : ""}
+          {isOrderSource(order.source) ? ` · ${fill(p.source, { source: sourceLabel(order.source) })}` : ""}
+        </p>
+        {order.cancel_reason && <p className="text-sm">{fill(p.cancelReason, { reason: order.cancel_reason })}</p>}
+        {!finished && !otherShop && (
+          <p className="flex flex-wrap items-center gap-x-3 rounded-lg bg-bo-attention-bg px-3 text-sm text-bo-attention-text">
+            {p.stillOpen}
+            <Link href={`/dashboard/live?open=${order.id}`} className={linkCls}>{p.openLive}</Link>
+          </p>
+        )}
       </Card>
-      <ComingSoonCard label={t.backoffice.pages.comingSoon} text={p.text} />
+
+      {d && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card className="flex flex-col gap-4">
+            <section className="flex flex-col gap-1">
+              <h2 className={h3}>{p.customer}</h2>
+              {d.customer ? <p className="font-semibold">{d.customer}</p> : <p className="text-bo-muted">{p.noCustomer}</p>}
+              {d.phone && <a href={`tel:${d.phone}`} className={linkCls}>{d.phone}</a>}
+              {order.customer_email && <p className="text-sm">{fill(p.email, { email: order.customer_email })}</p>}
+            </section>
+            <section className="flex flex-col gap-1">
+              <h2 className={h3}>{p.address}</h2>
+              {d.method === "delivery"
+                ? d.fullAddress.map((line, i) => <p key={i} className={i === 0 ? "font-semibold" : "text-sm"}>{line}</p>)
+                : <p>{d.method === "pickup" ? p.pickup : p.dineIn}</p>}
+              {d.partner && <p className="text-sm">{fill(p.delivery_by, { name: d.partner })}</p>}
+              {d.tracking && <p className="text-sm">{fill(p.tracking, { number: d.tracking })}</p>}
+              {d.returned && (
+                <p className="text-sm">
+                  {fill(p.returned, { reason: L.returns.reasons[d.returned.reason] })}{d.returned.note ? ` — ${d.returned.note}` : ""}
+                </p>
+              )}
+            </section>
+            {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(L.panel.notes, { text: d.notes })}</p>}
+          </Card>
+
+          <Card className="flex flex-col gap-2">
+            <h2 className={h3}>{p.items}</h2>
+            <ul className="flex flex-col gap-1.5">
+              {d.priced.map((l, i) => (
+                <li key={i} className="flex justify-between gap-3 text-sm">
+                  <span>
+                    <strong>{l.quantity} ×</strong> {l.name}{l.option ? ` · ${l.option}` : ""}
+                    {l.free && <span className="ms-1 rounded-full bg-status-paid-bg px-2 text-xs font-bold text-status-paid-fg">{t.loyalty.free}</span>}
+                    {l.extras.length > 0 && <span className="block text-xs text-bo-muted">{l.extras.join(" · ")}</span>}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatPrice(l.total)}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-1 flex flex-col gap-0.5 border-t border-bo-border pt-2 text-sm">
+              <div className="flex justify-between"><dt>{p.subtotal}</dt><dd className="tabular-nums">{formatPrice(d.subtotal)}</dd></div>
+              {d.shopDiscount > 0 && <div className="flex justify-between"><dt>{p.discount}</dt><dd className="tabular-nums">−{formatPrice(d.shopDiscount)}</dd></div>}
+              {d.reward && <div className="flex justify-between gap-3 font-semibold text-status-paid-fg"><dt>{fill(t.loyalty.checkout.line, { label: d.reward.label })}</dt><dd className="tabular-nums">−{formatPrice(d.reward.amount)}</dd></div>}
+              {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{p.delivery}</dt><dd className="tabular-nums">{formatPrice(d.deliveryFee)}</dd></div>}
+              {d.extraFees.map((x, i) => <div key={i} className="flex justify-between"><dt>{x.label}</dt><dd className="tabular-nums">{formatPrice(x.amount)}</dd></div>)}
+              {d.tva && d.tva.amount > 0 && (
+                <div className="flex justify-between text-bo-muted">
+                  <dt>{tvaLabel(d.tva.rate, d.tva.included)}</dt>
+                  <dd className="tabular-nums">{tvaValue(d.tva.amount, d.tva.included)}</dd>
+                </div>
+              )}
+              <div className="flex justify-between font-bold"><dt>{p.total}</dt><dd className="tabular-nums">{formatPrice(d.total)}</dd></div>
+            </dl>
+            <p className="text-sm">{fill(p.payment, { method: d.payment })}</p>
+            {d.cash && <p className="text-sm text-bo-muted">{fill(p.cash, { usd: formatPrice(d.cash.usd), change: formatPrice(d.cash.change) })}</p>}
+            <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className={linkCls} label={<>{p.printReceipt}</>} />
+          </Card>
+        </div>
+      )}
+
+      {d && (
+        <Card className="flex flex-col gap-2">
+          <h2 className={h3}>{p.history}</h2>
+          {d.history.length === 0 ? (
+            <p className="text-sm text-bo-muted">{p.noHistory}</p>
+          ) : (
+            <ol className="flex flex-col gap-2 text-sm">
+              {d.history.map((h, i) => (
+                <li key={i}>
+                  <span className="text-bo-muted">{when.format(Date.parse(h.at))} · {h.who}</span>
+                  <p>{h.text}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      )}
     </div>
   );
 }
