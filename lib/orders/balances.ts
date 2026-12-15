@@ -20,17 +20,19 @@ export type BalanceOrder = {
    */
   itemsOnlyWhish?: boolean;
   courierFee?: number | null;
+  /** Money already paid before an edit raised the total (orders.paid_amount): never collected again. */
+  paidBefore?: number | null;
 };
 export type BalanceLine = { kind: "delivered" | "returned"; collect: number; fee: number; due: number };
 
 const cents = (n: number) => Math.round(n * 100) / 100 || 0; // never -0
 
 /** Collect from the customer (0 when already paid; minus a paid deposit). */
-export function toCollectFromCustomer(o: Pick<BalanceOrder, "status" | "total" | "deposit" | "itemsOnlyWhish" | "courierFee">): number {
+export function toCollectFromCustomer(o: Pick<BalanceOrder, "status" | "total" | "deposit" | "itemsOnlyWhish" | "courierFee" | "paidBefore">): number {
   if (o.itemsOnlyWhish) return cents(Math.max(0, o.courierFee ?? 0));
   if (o.status === "paid") return 0;
   const dep = o.deposit.status === "paid" ? o.deposit.amount : 0;
-  return cents(Math.max(0, o.total - dep));
+  return cents(Math.max(0, o.total - dep - (o.paidBefore ?? 0)));
 }
 
 /**

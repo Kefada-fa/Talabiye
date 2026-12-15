@@ -36,7 +36,7 @@ export type CompanyBalance = {
 
 const OPEN_SELECT =
   "id, display_number, order_number, stage, stage_at, returned_at, status, total, deposit_status, deposit_amount, company_fee, " +
-  "payment_method, whish_items_only, courier_fee, " +
+  "payment_method, whish_items_only, courier_fee, paid_amount, " +
   "company_return_fee, company_fee_check, company_id, tracking_number, area_name, city, governorate, delivery_companies (name), customers (name)";
 
 function readRow(o: Record<string, unknown>): BalanceRow | null {
@@ -49,6 +49,7 @@ function readRow(o: Record<string, unknown>): BalanceRow | null {
     returnFee: o.company_return_fee == null ? null : Number(o.company_return_fee),
     itemsOnlyWhish: o.payment_method === "whish" && o.whish_items_only === true,
     courierFee: o.courier_fee == null ? null : Number(o.courier_fee),
+    paidBefore: o.paid_amount == null ? null : Number(o.paid_amount),
   });
   if (!line) return null;
   return {

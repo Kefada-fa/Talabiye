@@ -63,3 +63,13 @@ test("balances: undo only by an owner, the same Beirut day, not posted, not undo
   // 00:30 Beirut on the 8th = 22:30 UTC on the 7th → today
   assert.equal(canUndoCollection({ ...k, createdAt: "2026-12-07T22:30:00Z" }, true, now), true);
 });
+
+test("edited order: money paid before the edit is never collected again", () => {
+  // Whish-paid $25, edited up to $70, then the customer pays the rest in cash (items-only Whish → cod, $4 fee back in).
+  const cash = { stage: "delivered", status: "pending", total: 74, deposit: { status: "none", amount: 0 }, companyFee: 4, returnFee: null, paidBefore: 25 };
+  assert.deepEqual(balanceLine(cash), { kind: "delivered", collect: 49, fee: 4, due: 45 });
+  // Still waiting for the rest on Whish (items only): only the courier's fee is collected.
+  assert.equal(toCollectFromCustomer({ status: "pending", total: 70, deposit: { status: "none", amount: 0 }, itemsOnlyWhish: true, courierFee: 4, paidBefore: 25 }), 4);
+  // Paid in the end: nothing.
+  assert.equal(toCollectFromCustomer({ status: "paid", total: 74, deposit: { status: "none", amount: 0 }, paidBefore: 25 }), 0);
+});

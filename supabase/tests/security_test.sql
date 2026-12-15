@@ -7308,6 +7308,30 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$, 'error', 'Order not found',
     p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order();
       select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
+('staff', 'owed fix: a Whish-paid order edited up asks the rest on Whish again (waiting, new due time, old screenshots cleared)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).whish_status = 'waiting' and (pg_temp.no()).whish_due_at > now()
+      and (pg_temp.no()).whish_proofs = '{}' and (pg_temp.no()).whish_proof_path is null$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$)),
+('staff', 'owed fix: Whish received for the rest = paid, nothing owed, history says the rest',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'paid' and (pg_temp.no()).paid_amount is null and (pg_temp.no()).whish_status = 'received'
+      and private.cash_part(pg_temp.no()) = 0
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like 'Whish payment received (the rest after an edit: $25.00)%')$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2))); select public.whish_received(pg_temp.last_order_id())$q$)),
+('staff', 'owed fix: edited up then back down = Whish received again',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'paid' and (pg_temp.no()).whish_status = 'received'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)));
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1)))$q$)),
+('staff', 'owed fix: items-only Whish waiting for the rest collects only the courier fee; "pays cash instead" = the rest + the delivery fee',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).payment_method = 'cod' and (pg_temp.no()).total = 53 and private.cash_part(pg_temp.no()) = 28$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_on(); update public.shops set delivery_by = 'company', whish_items_only = true where slug = 'kefada-demo';
+      select pg_temp.pay_order('whish'); select pg_temp.as_staff(); select public.whish_received(pg_temp.last_order_id());
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)));
+      do $d$ begin
+        if (pg_temp.no()).courier_fee <> 3 or private.cash_part(pg_temp.no()) <> 0 or private.whish_cash(pg_temp.no()) <> 3 or (pg_temp.no()).whish_status <> 'waiting' then
+          raise exception 'items-only waiting state wrong';
+        end if;
+      end $d$;
+      select public.whish_to_cash(pg_temp.last_order_id())$q$)),
 ('anon', 'edit: not from the browser without a login',
   pg_temp.sec_check('anon', null, $q$select public.order_edit(gen_random_uuid(), '{"items": []}')$q$, 'error', 'permission denied'));
 

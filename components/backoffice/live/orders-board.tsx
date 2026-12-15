@@ -727,7 +727,7 @@ function MoneyBox({
       <h3 className="text-xs font-bold uppercase text-bo-muted">{M.title}</h3>
       {d.stage === "delivered" && d.statusValue === "pending" && (
         <>
-          <p className="text-sm font-semibold">{L.card.cashWithCompany}: {formatPrice(Math.max(0, d.total - (d.deposit.status === "paid" ? d.deposit.amount : 0)))}</p>
+          <p className="text-sm font-semibold">{L.card.cashWithCompany}: {formatPrice(Math.max(0, d.total - (d.deposit.status === "paid" ? d.deposit.amount : 0) - (d.paidBefore ?? 0)))}</p>
         </>
       )}
       {d.deposit.status === "paid" && (

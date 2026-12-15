@@ -65,12 +65,13 @@ export async function getDeliveryPartners(shopId: string): Promise<Partners> {
  */
 export function toCollect(o: {
   status?: unknown; total?: unknown; deposit_status?: unknown; deposit_amount?: unknown;
-  payment_method?: unknown; whish_items_only?: unknown; courier_fee?: unknown;
+  payment_method?: unknown; whish_items_only?: unknown; courier_fee?: unknown; paid_amount?: unknown;
 }): number {
   if (courierKeeps(o)) return Math.max(0, Math.round(Number(o.courier_fee ?? 0) * 100) / 100);
   if (o.status === "paid") return 0;
   const dep = o.deposit_status === "paid" ? Number(o.deposit_amount ?? 0) : 0;
-  return Math.max(0, Math.round((Number(o.total ?? 0) - dep) * 100) / 100);
+  const before = Number(o.paid_amount ?? 0); // paid before an edit raised the total
+  return Math.max(0, Math.round((Number(o.total ?? 0) - dep - before) * 100) / 100);
 }
 
 /** Items-only Whish order: the company collects the delivery fee for itself. */
@@ -147,7 +148,7 @@ export async function getHandoverSheet(id: string): Promise<HandoverSheet | null
     .from("orders")
     .select(
       "id, display_number, order_number, total, status, deposit_status, deposit_amount, tracking_number, lat, lng, company_fee, company_fee_check, " +
-        "payment_method, whish_items_only, courier_fee, " +
+        "payment_method, whish_items_only, courier_fee, paid_amount, " +
         "area_name, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, " +
         "customers (name, phone), order_items (quantity)",
     )

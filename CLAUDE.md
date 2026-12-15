@@ -1181,7 +1181,10 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     area / governorate = `private.delivery_quote` (ACTIVE list, `edit_not_covered`) unless an owner typed the fee;
     a held reward is re-checked (minimum, free item still there) or released; TVA + total again (`order_tva_recalc`).
     Money: a PAID order going up → pending + `orders.paid_amount` ("Customer owes $X" chip, `owedAfterEdit`; counted
-    in `private.cash_part`, `cashToCollect`, WhatsApp to-pay, Whish helper, tracking `to_pay`); going down → paid +
+    in `private.cash_part`, `cashToCollect`, WhatsApp to-pay, Whish helper, tracking `to_pay`); a WHISH-paid order edited up asks the rest on Whish AGAIN (migration 20270103141000:
+    whish_status waiting, new due time, old screenshots cleared) → Live panel "Whish received" (= paid) or "Customer
+    pays cash instead" (`whish_to_cash`: items-only puts the delivery fee back, so the pickup sheet / balances collect
+    the rest + the fee); sheets / balances / cash to collect subtract `paid_amount`; going down → paid +
     `refund_owed` ("Refund owed $X") — same maths `editMoney` (unit-tested). One history line "Order edited: …" (+ the
     optional note); restaurant orders in the kitchen get "Changed". The Live panel lists the order's history.
     Data for both screens: `loadNewOrderSetup` (`lib/orders/new-order-setup.ts`).

@@ -94,7 +94,9 @@ test("cash to collect: unpaid cash orders only, added to the cent", async () => 
     { total: 0.2, status: "pending", payment: "cod" },
     { total: 30, status: "paid", payment: "cod" }, // already paid
     { total: 18, status: "pending", payment: "whish" }, // paid by Whish
+    { total: 70, status: "pending", payment: "cod", paidBefore: 25 }, // edited up: only the rest
+    { total: 70, status: "pending", payment: "whish", paidBefore: 25 }, // the rest asked on Whish
   ]);
-  assert.deepEqual(r, { amount: 12.3, count: 2 });
+  assert.deepEqual(r, { amount: 57.3, count: 3 });
   assert.deepEqual(cashToCollect([]), { amount: 0, count: 0 });
 });

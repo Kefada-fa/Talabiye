@@ -226,7 +226,7 @@ const stepLabel = (k: StepKey) => T.steps[k];
 function trackWhish(o: TrackData) {
   const itemsOnly = o.whishAmount !== null && o.whishAmount < o.total;
   return whishDue({
-    payment: "whish", itemsOnly, shopTotal: itemsOnly ? (o.whishAmount as number) : o.toPay,
+    payment: "whish", itemsOnly, shopTotal: o.toPay, // what is still owed (after a paid deposit / money paid before an edit)
     courierFee: itemsOnly ? o.total - (o.whishAmount as number) : null, deliveryFee: o.deliveryFee,
   }) ?? { amount: o.toPay, cashFee: 0, full: false };
 }
