@@ -96,7 +96,7 @@ export type StockChange = {
   from: number | null;
   to: number | null;
   change: number | null;
-  reason: "edit" | "quick_stock" | "order_placed" | "order_cancelled" | "order_refused";
+  reason: "edit" | "quick_stock" | "order_placed" | "order_cancelled" | "order_refused" | "order_edit" | "order_returned" | "order_exchange";
   byMe: boolean;
   byCustomer: boolean;
 };

@@ -8,7 +8,7 @@ export const INVOICE_STATES = ["paid", "unpaid", "cancelled", "refused", "return
 export type InvoiceState = (typeof INVOICE_STATES)[number];
 
 /** "table" = closed table BILLS (one row per bill; single rounds are never invoices). */
-export const INVOICE_SOURCES = ["website", "table", "whatsapp", "instagram", "phone", "other", "counter"] as const satisfies readonly OrderSource[];
+export const INVOICE_SOURCES = ["website", "table", "whatsapp", "instagram", "phone", "other", "counter", "exchange"] as const satisfies readonly OrderSource[];
 export type InvoiceSource = (typeof INVOICE_SOURCES)[number];
 
 export const DATE_RANGES = ["all", "today", "7d", "month", "custom"] as const;

@@ -60,3 +60,11 @@ test("minimum order = a warning only; items sent with the price on screen + pick
   assert.deepEqual(items, [{ product_id: "p1", variant_id: "v1", quantity: 1, expected_price: 12.5,
     choices: { addons: [{ group_id: "g", option_id: "o" }], removals: [], note: "no ice", deal: [] } }]);
 });
+
+test("discount: a free order takes every item off (the screen also makes the delivery $0)", async () => {
+  const { discountFor } = await import("../lib/orders/new-order");
+  const r = discountFor(42.5, 0, { mode: "free", value: "" });
+  assert.equal(r.amount, 42.5);
+  assert.equal(r.total, 0);
+  assert.equal(r.problem, null);
+});

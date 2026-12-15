@@ -55,7 +55,7 @@ export function piecesOf(lines: NewLine[], productId: string, variantId: string 
 export const itemsTotal = (lines: NewLine[]) => sumMoney(lines.map((l) => l.unitPrice * l.quantity));
 
 /** Discount typed as a new total (items + delivery) or as a % of the items. */
-export type DiscountInput = { mode: "none" | "amount" | "total" | "percent"; value: string };
+export type DiscountInput = { mode: "none" | "amount" | "total" | "percent" | "free"; value: string };
 /** extra = a new total ABOVE the order (items + delivery): what the shop may add to the item prices ("above"). */
 export type DiscountResult = { amount: number; percent: number; total: number; extra: number; problem: "number" | "tooBig" | "above" | null };
 
@@ -67,6 +67,8 @@ export function discountFor(items: number, fee: number, d: DiscountInput): Disco
     extra,
     problem,
   });
+  // A free order (on the house): every item comes off (the screen also takes the delivery fee to $0).
+  if (d.mode === "free") return out(money(cents(items)));
   if (d.mode === "none" || d.value.trim() === "") return out(0);
   const v = Number(d.value.trim().replace(",", "."));
   if (!Number.isFinite(v) || v < 0) return out(0, "number");

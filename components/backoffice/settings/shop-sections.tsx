@@ -106,6 +106,7 @@ export function OrderingSection({ settings }: { settings: ShopSettings }) {
     closedMessage: settings.closedMessage ?? "",
     minOrder: moneyText(settings.minOrder),
     maxPieces: String(settings.maxPieces),
+    exchangeDays: settings.exchangeDays === null ? "" : String(settings.exchangeDays),
   });
   const v = sec.value;
   return (
@@ -134,6 +135,7 @@ export function OrderingSection({ settings }: { settings: ShopSettings }) {
       <div className="grid gap-5 md:grid-cols-2">
         <TextField label={o.minOrder} hint={o.minOrderHint} value={v.minOrder} onChange={(x) => sec.update("minOrder", x)} error={sec.errors.minOrder} inputMode="decimal" prefix="$" />
         <TextField label={o.maxPieces} hint={o.maxPiecesHint} value={v.maxPieces} onChange={(x) => sec.update("maxPieces", x)} error={sec.errors.maxPieces} inputMode="numeric" />
+        <TextField label={o.exchangeDays} hint={o.exchangeDaysHint} value={v.exchangeDays} onChange={(x) => sec.update("exchangeDays", x)} error={sec.errors.exchangeDays} inputMode="numeric" />
       </div>
     </SectionCard>
   );

@@ -13,9 +13,12 @@ export function canEditOrder(o: {
   tableRound: boolean;
   handedOver: boolean;
   balanceOpen: boolean;
+  /** An exchange order keeps its credit as it was made (Step 12 Part 7). */
+  exchange?: boolean;
 }): boolean {
   return (
     !o.tableRound &&
+    !o.exchange &&
     !o.handedOver &&
     !o.balanceOpen &&
     ["unconfirmed", "pending", "paid"].includes(o.status) &&

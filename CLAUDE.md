@@ -1198,6 +1198,16 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     Closed / cancelled TABLE BILLS are invoices too (migration 20270103151000: one row per bill, `kind` bill, source
     "table", total = live rounds + service (+ its TVA when added), never single rounds or merged / open bills; search
     table name, "#12", round customers) → `/dashboard/invoices/bill/<id>` (rounds, totals, paid with, bill history, Print check).
+  - **Exchange (Part 7, migration 20270103160000):** Invoices → a delivered / picked-up order → "Exchange"
+    (`/dashboard/invoices/<id>/exchange` = the New order screen in exchange mode: Gives back → Items → Review). NEVER in
+    Restaurant mode (restaurants give a FREE ORDER instead: "+ New order" → discount "Free order" = items + delivery $0, owners;
+    the cost counts as a loss in Step 15/16 profit reports). Within `shops.exchange_days` of `stage_at` (Settings → Taking
+    orders; empty = no limit). `order_exchange(order, data)` (members, right exchange): returned pieces (≤ line quantity −
+    `order_items.exchanged_qty`) back in stock unless damaged (reason `order_exchange`); credit per piece = unit price ×
+    (subtotal − discount + tva_added) / subtotal; new items through place_order shop mode → a NEW order, source `exchange`,
+    `exchange_of`, `exchange_credit`, same customer / address / method; credit off the items (discount), then off the
+    exchange delivery fee, the rest = `refund_owed`. Earns no loyalty; can't be edited. Rules `lib/orders/exchange.ts`
+    (unit-tested). Cancelling an exchange order does NOT undo the return yet.
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).

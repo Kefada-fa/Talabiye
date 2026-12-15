@@ -304,7 +304,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), customer_email, order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, paid_amount, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token, table_bill_id")
+      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), customer_email, order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, paid_amount, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token, table_bill_id, source")
       .eq("id", orderId)
       .maybeSingle(),
     getLoyaltyBrief(orderId),
@@ -349,7 +349,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     ...partnerOf(o),
     editable: canEditOrder({
       status: String(o.status), stage: isStage(o.stage) ? o.stage : null, tableRound: o.table_bill_id != null,
-      handedOver: hasRow(o.order_handovers), balanceOpen: o.balance_open === true,
+      handedOver: hasRow(o.order_handovers), balanceOpen: o.balance_open === true, exchange: o.source === "exchange",
     }),
     history: ((hist ?? []) as { at: string; text: string; actor_label: string }[]).map((h) => ({ at: h.at, text: h.text, who: h.actor_label })),
   };

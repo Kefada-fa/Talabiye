@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -7398,6 +7398,99 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
 ('anon', 'invoices: not from the browser without a login',
   pg_temp.sec_check('anon', null, $q$select public.invoices_find(gen_random_uuid())$q$, 'error', 'permission denied'));
+
+-- =====================================================================
+-- G27. Step 12 Part 7: Exchange (migration 20270103160000)
+-- =====================================================================
+-- A finished order: delivered + paid ($25 + $3 delivery), 1 piece unless asked.
+create or replace function pg_temp.done_order(p_qty integer default 1)
+returns void language sql as $f$
+  select pg_temp.as_staff();
+  select pg_temp.new_order(jsonb_build_object('items', pg_temp.blocks_n(p_qty)));
+  select public.mark_paid(pg_temp.last_order_id());
+$f$;
+-- Exchange the newest order: give back q pieces of its first line (damaged or not), take new items.
+create or replace function pg_temp.exch(p_qty integer, p_items jsonb, p_extra jsonb default '{}', p_damaged boolean default false)
+returns jsonb language plpgsql as $f$
+declare v_orig uuid := pg_temp.last_order_id(); v_line uuid;
+begin
+  perform set_config('test.orig', v_orig::text, false);
+  select i.id into v_line from public.order_items i where i.order_id = v_orig order by i.created_at, i.id limit 1;
+  return public.order_exchange(v_orig, jsonb_build_object('returns', jsonb_build_array(jsonb_build_object('line_id', v_line, 'quantity', p_qty, 'damaged', p_damaged)),
+    'items', p_items) || p_extra);
+end $f$;
+create or replace function pg_temp.orig()
+returns public.orders language sql security definer as $f$ select * from public.orders where id = current_setting('test.orig')::uuid $f$;
+insert into sec_results (who, test, result) values
+('staff', 'exchange: same item back + taken again = a NEW linked order (source exchange), $0 to pay, stock the same',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'exchange' and (pg_temp.no()).exchange_of = (pg_temp.orig()).id
+      and (pg_temp.no()).exchange_credit = 25 and (pg_temp.no()).discount = 25 and (pg_temp.no()).total = 0 and (pg_temp.no()).refund_owed is null
+      and (pg_temp.no()).status = 'pending' and (pg_temp.no()).stage = 'confirmed' and (pg_temp.no()).customer_id = (pg_temp.orig()).customer_id
+      and (pg_temp.no()).notes like 'Exchange of %' and pg_temp.blocks_stock() = 3
+      and (select exchanged_qty from public.order_items where order_id = (pg_temp.orig()).id limit 1) = 1
+      and exists (select 1 from public.stock_changes c where c.order_id = (pg_temp.orig()).id and c.reason = 'order_exchange')
+      and exists (select 1 from public.order_history h where h.order_id = (pg_temp.orig()).id and h.text like 'Exchange → %back in stock%credit $25.00%')
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like 'Exchange of %customer pays $0.00%')
+      and (pg_temp.orig()).status = 'paid' and not private.online_order(pg_temp.no())$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1))$q$)),
+('staff', 'exchange: an exchange delivery fee = what the customer pays',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).delivery_fee = 4 and (pg_temp.no()).total = 4$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1), '{"delivery_fee": 4}')$q$)),
+('staff', 'exchange: a damaged piece does NOT go back in stock',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.blocks_stock() = 2
+      and exists (select 1 from public.order_history h where h.order_id = (pg_temp.orig()).id and h.text like '%damaged%')$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1), '{}', true)$q$)),
+('staff', 'exchange: more new items = the customer pays the difference (2 × $25 − $25 credit)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).subtotal = 50 and (pg_temp.no()).discount = 25 and (pg_temp.no()).total = 25$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(2))$q$)),
+('staff', 'exchange: fewer new items = "Refund owed" (2 back, 1 new: $25), the exchange fee comes off first',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).total = 0 and (pg_temp.no()).delivery_fee = 0 and (pg_temp.no()).refund_owed = 21
+      and (pg_temp.no()).exchange_credit = 50$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}')$q$)),
+('staff', 'exchange: the credit = what was really paid (a $5 discount: 2 pieces paid $45 → $22.50 each)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).exchange_credit = 22.5 and (pg_temp.no()).total = 2.5$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order(jsonb_build_object('items', pg_temp.blocks_n(2), 'discount', 5));
+      select public.mark_paid(pg_temp.last_order_id()); select pg_temp.as_staff(); select pg_temp.exch(1, pg_temp.blocks_n(1))$q$)),
+('staff', 'exchange: never more pieces than are left on the line (twice the same piece = refused)',
+  pg_temp.sec_check(null, null, $q$select public.order_exchange((pg_temp.orig()).id, jsonb_build_object('returns', jsonb_build_array(jsonb_build_object(
+      'line_id', (select id from public.order_items where order_id = (pg_temp.orig()).id limit 1), 'quantity', 1)), 'items', pg_temp.blocks_n(1)))$q$,
+    'error', 'exchange_too_many',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1))$q$)),
+('staff', 'exchange: not enough stock for the new items = refused and NOTHING changes',
+  pg_temp.sec_check(null, null, $q$select pg_temp.exch(1, pg_temp.blocks_n(9))$q$, 'error', 'exchange_problems',
+    p_setup => $q$select pg_temp.done_order()$q$)),
+('staff', 'exchange: only within the shop''s exchange days',
+  pg_temp.sec_check(null, null, $q$select pg_temp.exch(1, pg_temp.blocks_n(1))$q$, 'error', 'exchange_too_late',
+    p_setup => $q$select pg_temp.done_order(); update public.shops set exchange_days = 1 where id = pg_temp.demo_id();
+      update public.orders set stage_at = now() - interval '2 days' where id = pg_temp.last_order_id()$q$)),
+('staff', 'exchange: no limit when exchange days is empty',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'exchange'$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(); update public.shops set exchange_days = null where id = pg_temp.demo_id();
+      update public.orders set stage_at = now() - interval '200 days' where id = pg_temp.last_order_id(); select pg_temp.exch(1, pg_temp.blocks_n(1))$q$)),
+('staff', 'exchange: only a delivered / picked-up order (not one still open)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.exch(1, pg_temp.blocks_n(1))$q$, 'error', 'exchange_locked',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'exchange: never in Restaurant mode (food is not exchanged)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.exch(1, pg_temp.blocks_n(1))$q$, 'error', 'exchange_restaurant',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.rest_on()$q$)),
+('staff', 'exchange: a counter sale (no customer) can be exchanged too',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'exchange' and (pg_temp.no()).customer_id is null and (pg_temp.no()).method = 'pickup'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.counter(); select pg_temp.exch(1, pg_temp.blocks_n(1))$q$)),
+('staff', 'exchange: the exchange order can''t be edited (its credit stays as made)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$, 'error', 'edit_locked',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1))$q$)),
+('staff', 'exchange: settings — staff can''t change the exchange days',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$update public.shops set exchange_days = 9 where id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('other shop', 'exchange: another shop''s member can''t',
+  pg_temp.sec_check(null, null, $q$select pg_temp.exch(1, pg_temp.blocks_n(1))$q$, 'error', 'Order not found',
+    p_setup => $q$select pg_temp.done_order(); select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
+('owner', 'free order (on the house): every item off + delivery $0 = total $0, items still taken from stock',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).total = 0 and (pg_temp.no()).discount = 25 and (pg_temp.no()).delivery_fee = 0
+      and pg_temp.blocks_stock() = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order('{"discount": 25, "delivery_fee": 0}')$q$)),
+('anon', 'exchange: not from the browser without a login',
+  pg_temp.sec_check('anon', null, $q$select public.order_exchange(gen_random_uuid(), '{}')$q$, 'error', 'permission denied'));
 
 -- =====================================================================
 -- RESULTS

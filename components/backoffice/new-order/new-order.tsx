@@ -25,6 +25,8 @@ import type { DeliveryArea, StoreProduct } from "@/lib/storefront/types";
 import { soldOutNow } from "@/lib/restaurant/menu";
 import { editOrderAction } from "@/app/dashboard/live/edit/actions";
 import { editMoney } from "@/lib/orders/edit";
+import { exchangeMoney, lineCredit } from "@/lib/orders/exchange";
+import { exchangeOrderAction } from "@/app/dashboard/invoices/exchange-actions";
 import { createOrderAction, lookupPhoneAction, tableRoundAction, type CreateResult, type Lookup, type LookupAddress } from "@/app/dashboard/live/new/actions";
 import { FocusedPhoto } from "@/components/photo/focused-photo";
 import { ItemSheet } from "./item-sheet";
@@ -34,7 +36,7 @@ import { PrintButton, printSilently } from "@/components/backoffice/print-sheet"
 const N = t.backoffice.newOrder;
 const E = N.errors;
 type Method = "delivery" | "pickup" | "dine_in";
-type Step = "type" | "customer" | "items" | "review";
+type Step = "type" | "customer" | "items" | "review" | "returns";
 const STEPS: Step[] = ["type", "customer", "items", "review"];
 
 export type NewOrderSetup = {
@@ -79,6 +81,18 @@ export type EditData = {
   addr: Address;
 };
 
+/** Invoices → "Exchange": the finished order's lines that can still come back (order_exchange decides again). */
+export type ExchangeData = {
+  id: string;
+  number: string;
+  method: "delivery" | "pickup";
+  customer: string;
+  address: string;
+  /** What the customer really paid per $1 of item price (creditFactor). */
+  factor: number;
+  lines: { lineId: string; name: string; option: string | null; unitPrice: number; left: number }[];
+};
+
 /** A box that is missing / wrong: its id ("phone", "street"…) + the message under it. */
 type Problem = { field: string; text: string };
 
@@ -102,21 +116,26 @@ const chip = (on: boolean) =>
  * Phone = the key: a number that ordered here before fills in the name, email and its addresses (latest first).
  * order_create decides everything again (stock, prices, coverage, rights).
  */
-export function NewOrder({ setup, edit }: { setup: NewOrderSetup; edit?: EditData }) {
+export function NewOrder({ setup, edit, exchange }: { setup: NewOrderSetup; edit?: EditData; exchange?: ExchangeData }) {
   // A fresh form after each saved order (the page itself may be kept by the router).
   const [round, setRound] = useState({ n: 0, counter: false });
   if (edit) return <NewOrderForm key={edit.id} setup={setup} startCounter={false} onSaved={() => {}} edit={edit} />;
+  if (exchange) return <NewOrderForm key={exchange.id} setup={setup} startCounter={false} onSaved={() => {}} exchange={exchange} />;
   return <NewOrderForm key={round.n} setup={setup} startCounter={round.counter} onSaved={(counter) => setRound((r) => ({ n: r.n + 1, counter }))} />;
 }
 
-function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderSetup; startCounter: boolean; onSaved: (counter: boolean) => void; edit?: EditData }) {
+function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup: NewOrderSetup; startCounter: boolean; onSaved: (counter: boolean) => void; edit?: EditData; exchange?: ExchangeData }) {
   const router = useRouter();
   const reader: Reader = { lang: setup.lang, def: setup.lang };
   const [now] = useState(() => Date.now());
   // Editing: no Type step (the type stays); Customer = the address (delivery).
-  const steps: Step[] = edit ? ["customer", "items", "review"] : STEPS;
-  const [step, setStep] = useState<Step>(edit ? (edit.method === "delivery" ? "customer" : "items") : startCounter ? "items" : "type");
-  const [method, setMethod] = useState<Method>(edit ? edit.method : startCounter || !setup.deliveryOn ? "pickup" : "delivery");
+  // Exchange: what comes back → the new items → review (customer, address and type stay the order's).
+  const steps: Step[] = exchange ? ["returns", "items", "review"] : edit ? ["customer", "items", "review"] : STEPS;
+  const [step, setStep] = useState<Step>(exchange ? "returns" : edit ? (edit.method === "delivery" ? "customer" : "items") : startCounter ? "items" : "type");
+  const [method, setMethod] = useState<Method>(exchange ? exchange.method : edit ? edit.method : startCounter || !setup.deliveryOn ? "pickup" : "delivery");
+  // Exchange: pieces given back per line (+ damaged), the optional exchange delivery fee.
+  const [back, setBack] = useState<Record<string, { qty: number; damaged: boolean }>>({});
+  const [exFee, setExFee] = useState("");
   const [note, setNote] = useState("");
   // Counter sale: pickup, "Customer is here — pay now".
   const [counter, setCounter] = useState(startCounter);
@@ -166,8 +185,10 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
   const canFee = can(setup.role, "change_delivery_fee");
   const feeTyped = method === "delivery" && canFee && ownFee !== null && ownFee.trim() !== "" ? Number(ownFee.replace(",", ".")) : null;
   const feeBad = feeTyped !== null && (!Number.isFinite(feeTyped) || feeTyped < 0 || feeTyped > 1000);
-  const fee = method === "delivery" ? (feeTyped !== null && !feeBad ? Math.round(feeTyped * 100) / 100 : quote.fee) : 0;
   const canDiscount = can(setup.role, "give_discount");
+  // "Free order" (owners): the items AND the delivery fee are free.
+  const freeOrder = !edit && method !== "dine_in" && canDiscount && canFee && discount.mode === "free";
+  const fee = method === "delivery" ? (freeOrder ? 0 : feeTyped !== null && !feeBad ? Math.round(feeTyped * 100) / 100 : quote.fee) : 0;
   // Dine-in: no discount / fee here (the bill has its own).
   // Staff editing an order keep the owner's discount as it is.
   const kept: DiscountInput = edit && edit.shopDiscount > 0 ? { mode: "amount", value: String(edit.shopDiscount) } : { mode: "none", value: "" };
@@ -176,10 +197,14 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
   const canRaise = can(setup.role, "change_price") && !edit;
   const [raiseOk, setRaiseOk] = useState<number | null>(null);
   const raise = disc.problem === "above" && canRaise && raiseOk === disc.extra ? disc.extra : 0;
-  const total = sumMoney([items, -disc.amount, fee ?? 0, raise]);
+  const exFeeNum = exFee.trim() === "" ? 0 : Number(exFee.trim().replace(",", "."));
+  const exFeeBad = !!exchange && exchange.method === "delivery" && exFee.trim() !== "" && (!Number.isFinite(exFeeNum) || exFeeNum < 0 || exFeeNum > 1000);
+  const credit = exchange ? sumMoney(exchange.lines.map((l) => lineCredit(l.unitPrice, back[l.lineId]?.qty ?? 0, exchange.factor))) : 0;
+  const exMoney = exchange ? exchangeMoney(credit, items, exchange.method === "delivery" && !exFeeBad ? Math.round(exFeeNum * 100) / 100 : 0) : null;
+  const total = exMoney ? exMoney.pays : sumMoney([items, -disc.amount, fee ?? 0, raise]);
   const cash = cashChange(total, recUsd, recLbp, setup.lbpRate);
   const listFeeText = quote.fee === null ? "" : String(quote.fee);
-  const feeChanged = feeTyped !== null && !feeBad && fee !== quote.fee;
+  const feeChanged = freeOrder ? method === "delivery" && quote.fee !== 0 : feeTyped !== null && !feeBad && fee !== quote.fee;
   // Not covered: which of the shop's other companies would deliver there.
   const placeName = areasMode ? null : addr.governorate;
   const othersThere = quote.covered === false
@@ -249,7 +274,12 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
         if (quote.covered === false) add("covered", E.covered);
       }
     }
+    if (s === "returns" && !Object.values(back).some((b) => b.qty > 0)) add("returns", N.exchange.pickOne);
     if (s === "items" && lines.length === 0) add("items", E.items);
+    if (s === "review" && exchange) {
+      if (exFeeBad) add("exfee", N.exchange.badFee);
+      return out;
+    }
     if (s === "review") {
       if (disc.problem === "above" && !raise) add("discount", fill(N.discount.above, { total: formatPrice(disc.total), order: formatPrice(sumMoney([items, fee ?? 0])) }));
       else if (disc.problem && disc.problem !== "above") add("discount", disc.problem === "tooBig" ? N.discount.tooBig : N.discount.number);
@@ -297,6 +327,21 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
     }
     setResult(null);
     startSave(async () => {
+      if (exchange) {
+        const r = await exchangeOrderAction({
+          orderId: exchange.id,
+          returns: exchange.lines.filter((l) => (back[l.lineId]?.qty ?? 0) > 0).map((l) => ({ lineId: l.lineId, quantity: back[l.lineId].qty, damaged: back[l.lineId].damaged })),
+          items: JSON.stringify(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.choices ? { choices: l.choices } : {}) }))),
+          deliveryFee: exchange.method === "delivery" && exFee.trim() !== "" ? Math.round(exFeeNum * 100) / 100 : null,
+          note,
+        });
+        if (!r.ok) {
+          setResult(r);
+          return;
+        }
+        router.push(`/dashboard/live?open=${r.orderId}`);
+        return;
+      }
       if (edit) {
         const r = await editOrderAction({
           orderId: edit.id,
@@ -364,12 +409,12 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-bo-heading text-2xl font-semibold">{edit ? fill(N.edit.title, { number: edit.number }) : N.title}</h1>
-        <Link href={edit ? `/dashboard/live?open=${edit.id}` : "/dashboard/live"} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{N.back}</Link>
+        <h1 className="font-bo-heading text-2xl font-semibold">{exchange ? fill(N.exchange.title, { number: exchange.number }) : edit ? fill(N.edit.title, { number: edit.number }) : N.title}</h1>
+        <Link href={exchange ? `/dashboard/invoices/${exchange.id}` : edit ? `/dashboard/live?open=${edit.id}` : "/dashboard/live"} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{N.back}</Link>
       </div>
 
       <nav aria-label={N.stepsLabel}>
-        <ol className={`grid gap-2 ${edit ? "grid-cols-3" : "grid-cols-4"}`}>
+        <ol className={`grid gap-2 ${edit || exchange ? "grid-cols-3" : "grid-cols-4"}`}>
           {steps.map((s, i) => (
             <li key={s}>
               <button
@@ -600,6 +645,45 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
         </section>
       )}
 
+      {/* ---------- Exchange: what comes back ---------- */}
+      {step === "returns" && exchange && (
+        <section className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
+            <h2 className="font-semibold">{N.exchange.backTitle}</h2>
+            <p className="text-bo-muted">{N.exchange.backHint}</p>
+          </div>
+          {err("returns") && <p role="alert" tabIndex={-1} data-invalid="true" className="rounded-xl bg-status-cancelled-bg p-3 text-sm font-semibold text-status-cancelled-fg outline-none">{err("returns")}</p>}
+          <ul className="flex flex-col gap-2">
+            {exchange.lines.map((l) => {
+              const b = back[l.lineId] ?? { qty: 0, damaged: false };
+              const set = (x: Partial<typeof b>) => setBack((all) => ({ ...all, [l.lineId]: { ...b, ...x } }));
+              return (
+                <li key={l.lineId} className={`flex flex-col gap-2 rounded-bo-card border bg-bo-card p-3 text-sm ${b.qty > 0 ? "border-bo-accent ring-2 ring-bo-accent" : "border-bo-border"}`}>
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{l.name}{l.option ? ` · ${l.option}` : ""}</p>
+                      <p className="text-bo-muted">{formatPrice(l.unitPrice)} · {l.left > 0 ? fill(N.exchange.left, { n: l.left }) : N.exchange.none}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button type="button" aria-label={`${N.items.less}: ${l.name}`} disabled={b.qty <= 0} onClick={() => set({ qty: b.qty - 1 })} className="h-11 w-11 rounded-xl border border-bo-border font-bold disabled:opacity-40">−</button>
+                      <span className="w-7 text-center font-semibold">{b.qty}</span>
+                      <button type="button" aria-label={`${N.items.more}: ${l.name}`} disabled={b.qty >= l.left} onClick={() => set({ qty: b.qty + 1 })} className="h-11 w-11 rounded-xl border border-bo-border font-bold disabled:opacity-40">+</button>
+                    </div>
+                  </div>
+                  {b.qty > 0 && (
+                    <label className="flex min-h-11 items-center gap-2">
+                      <input type="checkbox" className="h-5 w-5" checked={b.damaged} onChange={(e) => set({ damaged: e.target.checked })} />
+                      {N.exchange.damaged}
+                    </label>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {credit > 0 && <p className="font-semibold">{fill(N.exchange.credit, { amount: formatPrice(credit) })}</p>}
+        </section>
+      )}
+
       {/* ---------- 3. Items (photo grid) ---------- */}
       {step === "items" && (
         <section className="flex flex-col gap-3">
@@ -678,10 +762,15 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
           <div className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">{N.review.customer}</h2>
-              <button type="button" className="min-h-11 px-2 font-semibold text-bo-accent underline" onClick={() => go("customer")}>{N.review.edit}</button>
+              {!exchange && <button type="button" className="min-h-11 px-2 font-semibold text-bo-accent underline" onClick={() => go("customer")}>{N.review.edit}</button>}
             </div>
             {edit && <p><strong>{edit.customer || "—"}</strong></p>}
-            {method === "dine_in" ? (
+            {exchange ? (
+              <>
+                <p><strong>{exchange.customer || N.exchange.noCustomer}</strong></p>
+                <p className="text-bo-muted">{exchange.method === "pickup" ? N.review.noAddress : exchange.address}</p>
+              </>
+            ) : method === "dine_in" ? (
               <>
                 <p className="text-base font-semibold">{fill(N.table.review, { name: table?.name ?? "" })}</p>
                 <p className="text-bo-muted">{N.table.pay}</p>
@@ -708,7 +797,42 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
             <LineList lines={lines} onQty={(k, q) => setLines(setQuantity(lines, k, q))} />
           </div>
 
-          {method !== "dine_in" && (
+          {exchange && exMoney && (
+            <div className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold">{N.exchange.creditLine}</h2>
+                <button type="button" className="min-h-11 px-2 font-semibold text-bo-accent underline" onClick={() => go("returns")}>{N.review.edit}</button>
+              </div>
+              <ul className="flex flex-col gap-1">
+                {exchange.lines.filter((l) => (back[l.lineId]?.qty ?? 0) > 0).map((l) => (
+                  <li key={l.lineId}>{back[l.lineId].qty} × {l.name}{l.option ? ` · ${l.option}` : ""}{back[l.lineId].damaged ? ` — ${N.exchange.damaged}` : ""}</li>
+                ))}
+              </ul>
+              <p className="font-semibold">{fill(N.exchange.credit, { amount: formatPrice(credit) })}</p>
+              {exchange.method === "delivery" && (
+                <label className={label}>
+                  {N.exchange.fee}
+                  <input aria-invalid={!!err("exfee")} data-invalid={!!err("exfee")} className={`${field}${err("exfee") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} inputMode="decimal" dir="ltr" maxLength={8} value={exFee} onChange={(e) => setExFee(e.target.value)} />
+                  <span className="font-normal text-bo-muted">{N.exchange.feeHint}</span>
+                  <FieldError text={err("exfee")} />
+                </label>
+              )}
+              {exMoney.refund > 0 ? (
+                <p role="status" className="rounded-xl bg-bo-attention-bg p-3 font-semibold text-bo-attention-text">{fill(N.exchange.refund, { amount: formatPrice(exMoney.refund) })}</p>
+              ) : exMoney.pays > 0 ? (
+                <p role="status" className="rounded-xl bg-status-refused-bg p-3 font-semibold text-status-refused-fg">{fill(N.exchange.pays, { amount: formatPrice(exMoney.pays) })}</p>
+              ) : (
+                <p className="font-semibold">{N.exchange.even}</p>
+              )}
+              <p className="text-bo-muted">{fill(N.exchange.source, { number: exchange.number })}</p>
+              <label className={label}>
+                {N.exchange.note}
+                <input className={field} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+              </label>
+            </div>
+          )}
+
+          {method !== "dine_in" && !exchange && (
           <div className="grid gap-4 sm:grid-cols-2">
             {method === "delivery" && (
               <div className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
@@ -744,14 +868,15 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
               <h2 className="font-semibold">{N.discount.title}</h2>
               {canDiscount ? (
                 <>
-                  <div className="flex gap-2">
-                    {(edit ? (["none", "amount", "total", "percent"] as const) : (["none", "total", "percent"] as const)).map((m) => (
+                  <div className="flex flex-wrap gap-2">
+                    {(edit ? (["none", "amount", "total", "percent"] as const) : canFee ? (["none", "total", "percent", "free"] as const) : (["none", "total", "percent"] as const)).map((m) => (
                       <button key={m} type="button" aria-pressed={discount.mode === m} onClick={() => setDiscount({ mode: m, value: "" })} className={chip(discount.mode === m)}>
                         {N.discount[m]}
                       </button>
                     ))}
                   </div>
-                  {discount.mode !== "none" && (
+                  {discount.mode === "free" && <p className="rounded-xl bg-bo-attention-bg p-3 text-bo-attention-text">{N.discount.freeNote}</p>}
+                  {discount.mode !== "none" && discount.mode !== "free" && (
                     <label className={label}>
                       {discount.mode === "total" ? N.discount.totalLabel : discount.mode === "amount" ? N.discount.amountLabel : N.discount.percentLabel}
                       <input aria-invalid={!!err("discount")} data-invalid={!!err("discount")} className={`${field}${err("discount") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} inputMode="decimal" dir="ltr" maxLength={10} value={discount.value} onChange={(e) => setDiscount({ ...discount, value: e.target.value })} />
@@ -784,7 +909,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
                 <p className="text-bo-muted">{edit && edit.shopDiscount > 0 ? fill(N.discount.ownersOnlyKept, { amount: formatPrice(edit.shopDiscount) }) : N.discount.ownersOnly}</p>
               )}
             </div>
-            {!edit && (
+            {!edit && !exchange && (
             <fieldset className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
               <legend className="sr-only">{N.payment.title}</legend>
               <p className="font-semibold" aria-hidden>{N.payment.title}</p>
@@ -853,7 +978,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
             </div>
           )}
 
-          {!edit && method !== "dine_in" && belowMinimum(setup.minOrder, items) && (
+          {!edit && !exchange && method !== "dine_in" && belowMinimum(setup.minOrder, items) && (
             <p role="status" className="rounded-xl bg-bo-attention-bg p-3 text-sm text-bo-attention-text">{fill(N.minimum, { min: formatPrice(setup.minOrder ?? 0) })}</p>
           )}
           {result && (
@@ -870,9 +995,10 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
       <div className="sticky bottom-16 z-30 -mx-4 mt-2 border-t border-bo-border bg-bo-card px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] md:bottom-0 md:mx-0 md:rounded-t-2xl">
         <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
           <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.items}</dt><dd className="font-semibold">{formatPrice(items)}</dd></div>
-          {disc.amount > 0 && <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.discount}</dt><dd className="font-semibold">−{formatPrice(disc.amount)}</dd></div>}
+          {exMoney && credit > 0 && <div className="flex gap-1"><dt className="text-bo-muted">{N.exchange.creditLine}</dt><dd className="font-semibold">−{formatPrice(credit)}</dd></div>}
+          {!exchange && disc.amount > 0 && <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.discount}</dt><dd className="font-semibold">−{formatPrice(disc.amount)}</dd></div>}
           {raise > 0 && <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.added}</dt><dd className="font-semibold">+{formatPrice(raise)}</dd></div>}
-          {method === "delivery" && (
+          {method === "delivery" && !exchange && (
             <div className="flex gap-1"><dt className="text-bo-muted">{N.bar.delivery}</dt><dd className="font-semibold">{fee === null ? N.bar.choosePlace : fee === 0 ? N.bar.free : formatPrice(fee)}</dd></div>
           )}
           <div className="ms-auto flex gap-1 text-base"><dt className="font-semibold">{N.bar.total}</dt><dd className="font-bold">{formatPrice(total)}</dd></div>
@@ -883,7 +1009,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderS
           )}
           {step === "review" ? (
             <button type="button" onClick={save} disabled={saving} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white disabled:opacity-50">
-              {saving ? N.review.saving : edit ? N.edit.save : method === "dine_in" ? N.table.save : counter ? N.counter.save : N.review.save}
+              {saving ? N.review.saving : exchange ? N.exchange.save : edit ? N.edit.save : method === "dine_in" ? N.table.save : counter ? N.counter.save : N.review.save}
             </button>
           ) : (
             <button type="button" onClick={() => go(steps[stepIndex + 1])} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white">{N.next}</button>

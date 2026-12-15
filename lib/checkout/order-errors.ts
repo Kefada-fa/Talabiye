@@ -21,6 +21,8 @@ const CODES = [
   "cash_short",
   // Editing an order (Step 12 Part 5)
   "edit_locked", "edit_empty", "edit_not_covered",
+  // Exchange (Step 12 Part 7)
+  "exchange_restaurant", "exchange_locked", "exchange_too_late", "exchange_no_returns", "exchange_no_items", "exchange_too_many",
 ] as const;
 export type OrderErrorCode = (typeof CODES)[number];
 
@@ -57,6 +59,7 @@ export function orderErrorText(code: string | undefined, details: string | null 
     default:
       return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now" | "item_not_for_type" | "reward_min" | "cash_short">], {
         item: s("item"), group: s("group"), max: s("max"), option: s("option"), step: s("step"), choice: s("choice"), place: s("place"),
+        days: s("days"), name: s("name"), left: s("left"),
       });
   }
 }

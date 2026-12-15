@@ -62,7 +62,7 @@ async function EditOrderLoader({ params }: { params: Promise<{ id: string }> }) 
   const order = o as Row;
   if (!canEditOrder({
     status: str(order.status), stage: isStage(order.stage) ? order.stage : null, tableRound: order.table_bill_id != null,
-    handedOver: order.handover_id != null, balanceOpen: order.balance_open === true,
+    handedOver: order.handover_id != null, balanceOpen: order.balance_open === true, exchange: order.source === "exchange",
   })) {
     return (
       <Card>

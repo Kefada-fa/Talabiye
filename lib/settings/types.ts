@@ -57,6 +57,8 @@ export type ShopSettings = {
   closedMessage: string | null;
   minOrder: number | null;
   maxPieces: number;
+  /** Step 12: days after delivery / pickup an order can still be exchanged (null = no limit). */
+  exchangeDays: number | null;
   // delivery + pickup
   deliveryOn: boolean;
   /** Every price list of the shop (Step 11: the company's fee IS the customer's delivery fee). */

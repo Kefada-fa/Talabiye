@@ -130,15 +130,17 @@ export function validateLinkPreview(input: { description?: string }): Result<{ d
   return { value: { description }, errors };
 }
 
-export type OrderingInput = { acceptingOrders: boolean; closedMessage: string; minOrder: string; maxPieces: string };
+export type OrderingInput = { acceptingOrders: boolean; closedMessage: string; minOrder: string; maxPieces: string; exchangeDays?: string };
 export function validateOrdering(input: Partial<OrderingInput>) {
   const errors: FieldErrors = {};
   const closed = optText(input.closedMessage);
   maxLen(errors, "closedMessage", closed, 200);
   const min = money(errors, "minOrder", input.minOrder, { min: 0.01, max: 100000, required: false });
   const maxPieces = wholeNumber(errors, "maxPieces", input.maxPieces, 1, 50);
+  // Exchange days: empty = no limit (left out = unchanged).
+  const ex = input.exchangeDays === undefined ? undefined : str(input.exchangeDays).trim() === "" ? null : wholeNumber(errors, "exchangeDays", input.exchangeDays, 1, 365);
   return {
-    value: { accepting_orders: bool(input.acceptingOrders), closed_message: closed, min_order_amount: min, max_pieces: maxPieces },
+    value: { accepting_orders: bool(input.acceptingOrders), closed_message: closed, min_order_amount: min, max_pieces: maxPieces, ...(ex === undefined ? {} : { exchange_days: ex }) },
     errors,
   };
 }

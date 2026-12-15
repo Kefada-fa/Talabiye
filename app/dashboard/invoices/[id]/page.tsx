@@ -10,6 +10,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getLiveDetail } from "@/lib/orders/live";
 import { invoiceState, isFinished } from "@/lib/orders/invoices";
 import { isOrderSource, sourceLabel } from "@/lib/orders/sources";
+import { exchangeBlock, exchangeUntil } from "@/lib/orders/exchange";
+import { can } from "@/lib/backoffice/rights";
 import { ReturnChips } from "@/components/backoffice/live/delivery-bits";
 import { InvoiceChip } from "@/components/backoffice/invoices/invoice-chip";
 import { PrintButton } from "@/components/backoffice/print-sheet";
@@ -44,7 +46,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
     ? (
         await (await createClient())
           .from("orders")
-          .select("id, shop_id, display_number, status, stage, source, created_at, stage_at, cancel_reason, table_bill_id, customer_email")
+          .select("id, shop_id, display_number, status, stage, source, method, created_at, stage_at, cancel_reason, table_bill_id, customer_email, exchange_of, exchange_credit, parent:exchange_of (display_number)")
           .eq("id", id)
           .maybeSingle()
       ).data
@@ -67,6 +69,8 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
   const d = otherShop ? null : await getLiveDetail(order.id);
   const stage = (order.stage as string | null) ?? null;
   const finished = isFinished({ stage, status: order.status, tableRound: order.table_bill_id != null });
+  // Exchange (Step 12 Part 7): the button, this order's exchanges, or the order it replaced.
+  const ex = d ? await exchangeInfo(ctx.current.id, order) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -91,6 +95,9 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
           {d && (
             <ReturnChips o={{ ...d, status: d.statusValue }} />
           )}
+          {d && d.total === 0 && d.subtotal > 0 && order.source !== "exchange" && (
+            <span className="rounded-full bg-bo-attention-bg px-2.5 py-1 text-xs font-semibold text-bo-attention-text">{p.freeOrder}</span>
+          )}
         </div>
         <p className="text-sm text-bo-muted">
           {fill(p.placed, { date: when.format(Date.parse(order.created_at)) })}
@@ -98,6 +105,28 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
           {isOrderSource(order.source) ? ` · ${fill(p.source, { source: sourceLabel(order.source) })}` : ""}
         </p>
         {order.cancel_reason && <p className="text-sm">{fill(p.cancelReason, { reason: order.cancel_reason })}</p>}
+        {ex?.parent && (
+          <p className="text-sm">
+            {p.exchangeOf} <Link href={`/dashboard/invoices/${order.exchange_of}`} className={linkCls}>{ex.parent}</Link>
+            {order.exchange_credit != null ? ` · ${fill(p.exchangeCredit, { amount: formatPrice(Number(order.exchange_credit)) })}` : ""}
+          </p>
+        )}
+        {ex && ex.children.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-2 text-sm">
+            {p.exchanges}
+            {ex.children.map((c) => <Link key={c.id} href={`/dashboard/invoices/${c.id}`} className={linkCls}>{c.number}</Link>)}
+          </p>
+        )}
+        {ex && can(ctx.current.role, "exchange") && (
+          ex.block === null ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href={`/dashboard/invoices/${order.id}/exchange`} className="inline-flex min-h-11 items-center rounded-xl bg-bo-accent px-4 font-semibold text-white hover:bg-bo-accent-hover">{t.backoffice.newOrder.exchange.button}</Link>
+              <span className="text-sm text-bo-muted">{ex.until ? fill(t.backoffice.newOrder.exchange.until, { date: when.format(ex.until) }) : t.backoffice.newOrder.exchange.noLimit}</span>
+            </div>
+          ) : ex.block === "late" ? (
+            <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.late, { days: ex.days ?? 0 })}</p>
+          ) : null
+        )}
         {!finished && !otherShop && (
           <p className="flex flex-wrap items-center gap-x-3 rounded-lg bg-bo-attention-bg px-3 text-sm text-bo-attention-text">
             {p.stillOpen}
@@ -185,4 +214,30 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
       )}
     </div>
   );
+}
+
+/** The order it replaced (an exchange order), the exchanges made from it, and whether "Exchange" can be offered. */
+async function exchangeInfo(
+  shopId: string,
+  order: { id: string; method: string; status: string; stage: string | null; stage_at: string | null; table_bill_id: string | null; parent?: unknown },
+) {
+  const supabase = await createClient();
+  const [{ data: kids }, { data: shop }, { data: rest }] = await Promise.all([
+    supabase.from("orders").select("id, display_number").eq("exchange_of", order.id).order("created_at"),
+    supabase.from("shops").select("exchange_days").eq("id", shopId).maybeSingle(),
+    supabase.from("shop_restaurant_settings").select("restaurant_on").eq("shop_id", shopId).maybeSingle(),
+  ]);
+  const days = shop?.exchange_days == null ? null : Number(shop.exchange_days);
+  const parent = order.parent as { display_number?: string } | { display_number?: string }[] | null | undefined;
+  const p0 = Array.isArray(parent) ? parent[0] : parent;
+  return {
+    parent: p0?.display_number ?? null,
+    children: ((kids ?? []) as { id: string; display_number: string }[]).map((k) => ({ id: k.id, number: k.display_number })),
+    days,
+    until: exchangeUntil(order.stage_at, days),
+    block: exchangeBlock({
+      restaurant: rest?.restaurant_on === true, method: order.method, stage: order.stage, status: order.status,
+      tableRound: order.table_bill_id != null, finishedAt: order.stage_at, days,
+    }),
+  };
 }

@@ -1,0 +1,31 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { creditFactor, exchangeBlock, exchangeMoney, exchangeUntil, lineCredit } from "../lib/orders/exchange";
+
+const done = { restaurant: false, method: "delivery", stage: "delivered", status: "paid", tableRound: false, finishedAt: "2026-12-10T10:00:00Z", days: 3 };
+
+test("exchange: who can be exchanged (same rules as order_exchange)", () => {
+  assert.equal(exchangeBlock(done, new Date("2026-12-12T10:00:00Z")), null);
+  assert.equal(exchangeBlock(done, new Date("2026-12-13T10:00:01Z")), "late");
+  assert.equal(exchangeBlock({ ...done, days: null }, new Date("2027-12-01T00:00:00Z")), null); // no limit
+  assert.equal(exchangeBlock({ ...done, restaurant: true }), "restaurant");
+  assert.equal(exchangeBlock({ ...done, stage: "in_transit" }), "locked");
+  assert.equal(exchangeBlock({ ...done, stage: "returned" }), "locked");
+  assert.equal(exchangeBlock({ ...done, status: "cancelled" }), "locked");
+  assert.equal(exchangeBlock({ ...done, stage: "picked_up", method: "pickup", status: "pending" }, new Date("2026-12-11T00:00:00Z")), null);
+  assert.equal(exchangeUntil(null, 3), null);
+});
+
+test("exchange: credit = what was really paid", () => {
+  const f = creditFactor({ subtotal: 50, discount: 5, tvaAdded: 0 });
+  assert.equal(lineCredit(25, 1, f), 22.5);
+  assert.equal(lineCredit(25, 1, creditFactor({ subtotal: 25, discount: 0, tvaAdded: 2.75 })), 27.75);
+  assert.equal(creditFactor({ subtotal: 0, discount: 0, tvaAdded: 0 }), 0);
+});
+
+test("exchange: money — pays the difference, or a refund (the fee comes off first)", () => {
+  assert.deepEqual(exchangeMoney(25, 25, 0), { discount: 25, fee: 0, pays: 0, refund: 0 });
+  assert.deepEqual(exchangeMoney(25, 50, 4), { discount: 25, fee: 4, pays: 29, refund: 0 });
+  assert.deepEqual(exchangeMoney(50, 25, 4), { discount: 25, fee: 0, pays: 0, refund: 21 });
+  assert.deepEqual(exchangeMoney(27, 25, 4), { discount: 25, fee: 2, pays: 2, refund: 0 });
+});
