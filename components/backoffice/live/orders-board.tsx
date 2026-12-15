@@ -570,6 +570,7 @@ function OrderPanel({
                 <div className="flex justify-between font-bold"><dt>{L.panel.total}</dt><dd className="tabular-nums">{formatPrice(d.total)}</dd></div>
               </dl>
               <p className="text-sm"><span className="text-bo-muted">{L.panel.payment}:</span> {d.payment}</p>
+              {d.cash && <p className="text-sm text-bo-muted">{fill(t.backoffice.pages.invoice.cash, { usd: formatPrice(d.cash.usd), change: d.cash.changeText })}</p>}
               {d.exchangeKept !== null && d.exchangeKept > 0 && <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.kept, { amount: formatPrice(d.exchangeKept) })}</p>}
               <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} onSent={() => onRun(() => getLiveBoardAction())} />
               {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(L.panel.notes, { text: d.notes })}</p>}

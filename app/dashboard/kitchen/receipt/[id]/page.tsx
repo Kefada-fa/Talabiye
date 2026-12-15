@@ -96,7 +96,7 @@ async function Receipt({ params }: { params: PageProps<"/dashboard/kitchen/recei
         {o.cash && (
           <>
             <Row label={r.cash} value={[o.cash.usd > 0 ? formatPrice(o.cash.usd) : null, o.cash.lbp > 0 ? formatLbp(o.cash.lbp) : null].filter(Boolean).join(" + ")} />
-            <Row label={r.change} value={formatPrice(o.cash.change)} />
+            <Row label={r.change} value={o.cash.changeText} />
           </>
         )}
         {o.tva?.number && <p className="text-center">{fill(r.tvaNumber, { number: o.tva.number })}</p>}

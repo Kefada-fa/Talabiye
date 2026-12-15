@@ -197,7 +197,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
             <p className="text-sm">{fill(p.payment, { method: d.payment })}</p>
             {d.exchangeKept !== null && d.exchangeKept > 0 && <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.kept, { amount: formatPrice(d.exchangeKept) })}</p>}
             <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} allowed={can(ctx.current.role, "refund")} />
-            {d.cash && <p className="text-sm text-bo-muted">{fill(p.cash, { usd: formatPrice(d.cash.usd), change: formatPrice(d.cash.change) })}</p>}
+            {d.cash && <p className="text-sm text-bo-muted">{fill(p.cash, { usd: formatPrice(d.cash.usd), change: d.cash.changeText })}</p>}
             <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className={linkCls} label={<>{p.printReceipt}</>} />
           </Card>
         </div>

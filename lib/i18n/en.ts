@@ -1795,7 +1795,8 @@ export const en = {
         receivedLbp: "Cash received (LBP)",
         exact: "Leave empty when the customer pays the exact amount.",
         change: "Change: {usd}",
-        changeLbp: "{usd} · {lbp}",
+        changeLbp: "{usd} or {lbp}",
+        walkIn: "Walk-in customer",
         missing: "Still to pay: {amount}",
         noRate: "Set your LBP rate in Settings → Shop info to take LBP.",
         number: "Type the amount as a number.",
@@ -2583,7 +2584,7 @@ export const en = {
         delivery: "Delivery",
         total: "Total",
         payment: "Payment: {method}",
-        cash: "Cash received {usd} · change {change}",
+        cash: "Cash received {usd} · Change: {change}",
         delivery_by: "Delivered by {name}",
         tracking: "Tracking {number}",
         returned: "Came back: {reason}",
@@ -3972,6 +3973,9 @@ export const en = {
     delivery: { cod: "Cash on delivery", whish: "Whish" },
     pickup: { cod: "Cash on pickup", whish: "Whish" },
     dine_in: { cod: "Pay at your table when you ask for the bill", whish: "Pay at your table when you ask for the bill (Whish or cash)" },
+    /** Counter sales (paid on the spot) and free orders: the back office + receipt words. */
+    counter: { cod: "Paid in cash at the counter", whish: "Paid by Whish" },
+    nothing: "Nothing to pay",
     hints: {
       delivery: "Pay in cash when you receive your order.",
       pickup: "Pay in cash when you pick up your order.",

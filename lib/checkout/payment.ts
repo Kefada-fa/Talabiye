@@ -24,6 +24,24 @@ export function paymentText(method: string, payment: PaymentMethod = "cod"): str
   return t.payment[asMethod(method)][isPaymentMethod(payment) ? payment : "cod"];
 }
 
+/**
+ * The payment words for the BACK OFFICE + receipt (S12-1): a counter sale was paid on the spot ("Paid in cash at the
+ * counter" / "Paid by Whish"), never "Cash on pickup".
+ */
+export function shopPaymentText(o: { method: string; payment: PaymentMethod | string; source: string | null }): string {
+  const pay = isPaymentMethod(o.payment) ? o.payment : "cod";
+  if (o.source === "counter") return t.payment.counter[pay];
+  return paymentText(o.method, pay);
+}
+
+/** "Change: $2.17 or 194,000 LBP" (LBP rounded to the nearest 1,000, at the rate of the sale). */
+export function changeText(change: number, rate: number | null): string {
+  const usd = `$${change.toFixed(2)}`;
+  if (!rate || rate <= 0) return usd;
+  const lbp = Math.round((change * rate) / 1000) * 1000;
+  return `${usd} or ${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(lbp)} LBP`;
+}
+
 /** The short line under it at checkout ("Pay in cash when you pick it up."). */
 export function paymentHint(method: string): string {
   return t.payment.hints[asMethod(method)];

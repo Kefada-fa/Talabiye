@@ -10,3 +10,12 @@ test("S12-1: the kitchen 'Changed' line keeps items only (old notes cleaned too)
   assert.equal(kitchenChangeText("Changed: 2 × Halloumi Manakeesh @ $4.00 · Moved to table T2"), "Changed: 2 × Halloumi Manakeesh · Moved to table T2");
   assert.equal(kitchenChangeText("Changed: Discount $0.00 → $2.00"), "");
 });
+
+test("S12-1: counter sales say how they were paid; change in $ and LBP", async () => {
+  const { shopPaymentText, changeText } = await import("../lib/checkout/payment");
+  assert.equal(shopPaymentText({ method: "pickup", payment: "cod", source: "counter" }), "Paid in cash at the counter");
+  assert.equal(shopPaymentText({ method: "pickup", payment: "whish", source: "counter" }), "Paid by Whish");
+  assert.equal(shopPaymentText({ method: "pickup", payment: "cod", source: "whatsapp" }), "Cash on pickup");
+  assert.equal(changeText(2.17, 89500), "$2.17 or 194,000 LBP");
+  assert.equal(changeText(2, null), "$2.00");
+});

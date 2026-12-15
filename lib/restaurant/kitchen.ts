@@ -3,7 +3,7 @@ import { kitchenChangeText } from "./kitchen-text";
 import { uniqueParts } from "@/lib/orders/address";
 import { createClient } from "@/lib/supabase/server";
 import { fill, t } from "@/lib/i18n";
-import { paymentText } from "@/lib/checkout/payment";
+import { changeText, shopPaymentText } from "@/lib/checkout/payment";
 
 /**
  * The kitchen screen's orders (Restaurant mode): to cook (new / preparing) / ready,
@@ -43,7 +43,8 @@ export type KitchenOrder = {
   address: string | null; // "Hamra · Bliss St, Rose Bldg, floor 4" (delivery)
   extraMinutes: number | null; // the delivery area's extra minutes
   pin: { lat: number; lng: number } | null; // optional map pin
-  payment: string; // "Cash on delivery" / "Cash on pickup" / "Pay at your table…"
+  payment: string; // "Cash on delivery" / "Cash on pickup" / "Pay at your table…" / "Paid in cash at the counter"
+  source: string | null;
   lines: KitchenLine[];
 };
 
@@ -97,14 +98,15 @@ export function readKitchenOrder(o: Record<string, unknown>): KitchenOrder {
           })()
         : null,
     extraMinutes: typeof o.area_extra_minutes === "number" && o.area_extra_minutes > 0 ? o.area_extra_minutes : null,
-    payment: paymentText(String(o.method ?? "delivery"), o.payment_method === "whish" ? "whish" : "cod"),
+    payment: shopPaymentText({ method: String(o.method ?? "delivery"), payment: o.payment_method === "whish" ? "whish" : "cod", source: typeof o.source === "string" ? o.source : null }),
+    source: typeof o.source === "string" ? o.source : null,
     pin: o.lat != null && o.lng != null ? { lat: Number(o.lat), lng: Number(o.lng) } : null,
     lines: ((o.order_items ?? []) as Record<string, unknown>[]).map(readLine),
   };
 }
 
 export const KITCHEN_SELECT =
-  "id, display_number, kitchen_state, status, method, table_number, round_no, guest_name, kitchen_changed_at, kitchen_change_note, fulfil_date, fulfil_time, created_at, ready_at, prep_minutes, notes, " +
+  "id, display_number, kitchen_state, status, method, source, table_number, round_no, guest_name, kitchen_changed_at, kitchen_change_note, fulfil_date, fulfil_time, created_at, ready_at, prep_minutes, notes, " +
   "payment_method, area_name, area_extra_minutes, city, street, building, floor, apartment, lat, lng, " +
   "customers (name), order_items (name, option_label, quantity, addons, removals, kitchen_note, deal_choices, reward_free, created_at)";
 
@@ -170,7 +172,7 @@ export type ReceiptOrder = KitchenOrder & {
   refundOwed: number | null;
   refunded: number;
   /** Counter sale paid in cash: what was handed over and the change. */
-  cash: { usd: number; lbp: number; change: number } | null;
+  cash: { usd: number; lbp: number; change: number; changeText: string } | null;
 };
 
 export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | null> {
@@ -178,7 +180,7 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
   const { data } = await supabase
     .from("orders")
     .select(
-      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, exchange_credit, exchange_fee, exchange_kept, refund_owed, refunded, exchange_parent:exchange_of (display_number), ` +
+      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, cash_rate, exchange_credit, exchange_fee, exchange_kept, refund_owed, refunded, exchange_parent:exchange_of (display_number), ` +
         "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, reward_free, created_at), " +
         "shops (name, address_text, call_number, whatsapp_number, lbp_on, lbp_rate, default_language)",
     )
@@ -191,6 +193,8 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
   const lines = ((o.receipt_lines ?? []) as Record<string, unknown>[]).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   return {
     ...readKitchenOrder(o),
+    // A counter sale without a name = "Walk-in customer".
+    customer: readKitchenOrder(o).customer || (o.source === "counter" ? t.backoffice.newOrder.counter.walkIn : null),
     shop: {
       name: String(shop.name ?? ""),
       address: address ? (address[String(shop.default_language ?? "en")] || address.en || null) : null,
@@ -231,7 +235,8 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
     refundOwed: o.refund_owed == null ? null : Number(o.refund_owed),
     refunded: Number(o.refunded ?? 0),
     cash: o.cash_change != null
-      ? { usd: Number(o.cash_received ?? 0), lbp: Number(o.cash_received_lbp ?? 0), change: Number(o.cash_change) }
+      ? { usd: Number(o.cash_received ?? 0), lbp: Number(o.cash_received_lbp ?? 0), change: Number(o.cash_change),
+          changeText: changeText(Number(o.cash_change), o.cash_rate != null ? Number(o.cash_rate) : shop.lbp_on && shop.lbp_rate ? Number(shop.lbp_rate) : null) }
       : null,
   };
 }

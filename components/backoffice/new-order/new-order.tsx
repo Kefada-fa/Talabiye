@@ -790,7 +790,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
               </>
             ) : (
             <>
-            {!edit && <p><strong>{name}</strong> · <span dir="ltr">{phone}</span>{email ? ` · ${email}` : ""}{source ? ` · ${sourceLabel(source)}` : ""}</p>}
+            {!edit && <p><strong>{name.trim() || (counter ? N.counter.walkIn : "")}</strong>{phone.trim() ? <> · <span dir="ltr">{phone}</span></> : null}{email ? ` · ${email}` : ""}{source ? ` · ${sourceLabel(source)}` : ""}</p>}
             <p className="text-bo-muted">
               {method === "pickup"
                 ? N.review.noAddress
