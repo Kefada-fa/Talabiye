@@ -125,6 +125,8 @@ async function EditOrderLoader({ params }: { params: Promise<{ id: string }> }) 
     customer: [customer?.name ?? str(order.guest_name), customer?.phone ?? "", str(order.customer_email)].filter(Boolean).join(" · "),
     shopDiscount: num(order.shop_discount),
     fee: order.courier_fee != null ? num(order.courier_fee) : num(order.delivery_fee),
+    // Items-only Whish: the fee is paid in cash to the company's driver — never part of what the shop asks on Whish.
+    courier: order.courier_fee != null,
     notes: str(order.notes),
     reward: typeof order.reward_label === "string" ? order.reward_label : null,
     lines: kept,

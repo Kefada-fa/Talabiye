@@ -1,3 +1,5 @@
+import { whishDue } from "./whish-split";
+
 /**
  * Step 12 Part 5: editing an open order (Live → order → "Edit order"). The SAME rules as public.order_edit
  * (migration 20270103140000); the database decides, this only shows them on screen.
@@ -45,6 +47,25 @@ export function editMoney(
   if (received === null) return null;
   const diff = cents(newTotal) - received;
   return diff > 0 ? { owes: diff / 100, refund: 0 } : { owes: 0, refund: diff === 0 ? 0 : -diff / 100 };
+}
+
+/**
+ * Edit Review (S12-2): the SHOP's new total and what the customer owes, with the SAME Whish helper as the order panel.
+ * Items-only Whish: the delivery fee is the driver's (cash), so it is neither in the shop total nor in the Whish amount.
+ */
+export function editReview(
+  o: { status: string; total: number; refundOwed: number | null; paidBefore: number | null; depositPaid: number; courier: boolean },
+  screenTotal: number,
+  fee: number,
+): { shopTotal: number; owes: number; refund: number; whish: number; cashFee: number } | null {
+  const shopTotal = o.courier ? Math.round((screenTotal - fee) * 100) / 100 : screenTotal;
+  const m = editMoney(o, shopTotal);
+  if (!m) return null;
+  const due = m.owes > 0
+    ? whishDue({ payment: "whish", itemsOnly: o.courier, shopTotal, courierFee: o.courier ? fee : null, deliveryFee: fee,
+        depositPaid: Math.round((shopTotal - m.owes) * 100) / 100 })
+    : null;
+  return { shopTotal, owes: m.owes, refund: m.refund, whish: due ? due.amount : 0, cashFee: due ? due.cashFee : 0 };
 }
 
 /** "Customer owes $X" on an order that went back to pending after an edit (null = nothing owed that way). */

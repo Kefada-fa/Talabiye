@@ -24,7 +24,7 @@ import { productText, type Reader } from "@/lib/storefront/view";
 import type { DeliveryArea, StoreProduct } from "@/lib/storefront/types";
 import { soldOutNow } from "@/lib/restaurant/menu";
 import { editOrderAction } from "@/app/dashboard/live/edit/actions";
-import { editMoney } from "@/lib/orders/edit";
+import { editReview } from "@/lib/orders/edit";
 import { exchangeMoney, lineCredit } from "@/lib/orders/exchange";
 import { exchangeOrderAction } from "@/app/dashboard/invoices/exchange-actions";
 import { createOrderAction, lookupPhoneAction, tableRoundAction, type CreateResult, type Lookup, type LookupAddress } from "@/app/dashboard/live/new/actions";
@@ -75,6 +75,8 @@ export type EditData = {
   customer: string;
   shopDiscount: number;
   fee: number;
+  /** Items-only Whish: the delivery fee goes to the driver in cash (not in the shop's total / Whish amount). */
+  courier: boolean;
   notes: string;
   reward: string | null;
   lines: NewLine[];
@@ -420,7 +422,11 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
   const counts = countByProduct(lines);
 
   const stepIndex = steps.indexOf(step);
-  const money = edit ? editMoney(edit, total) : null;
+  // The SHOP's total (what Whish / the panel count): items-only Whish orders leave the delivery fee to the driver.
+  const review = edit ? editReview(edit, total, fee ?? 0) : null;
+  const shopTotal = review ? review.shopTotal : total;
+  const money = review;
+  const whishOwed = review && review.owes > 0 ? { amount: review.whish, cashFee: review.cashFee } : null;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -982,10 +988,11 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
 
           {edit && (
             <div className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
-              <p className="text-bo-muted">{fill(N.edit.before, { total: formatPrice(edit.total) })} → <strong className="text-bo-ink">{formatPrice(total)}</strong></p>
+              <p className="text-bo-muted">{fill(N.edit.before, { total: formatPrice(edit.total) })} → <strong className="text-bo-ink">{formatPrice(shopTotal)}</strong></p>
               {money && money.owes > 0 && (
                 <p role="status" className="rounded-xl bg-status-refused-bg p-3 font-semibold text-status-refused-fg">
-                  {fill(N.edit.owes, { amount: formatPrice(money.owes), paid: formatPrice(sumMoney([total, -money.owes])) })}
+                  {fill(N.edit.owes, { amount: formatPrice(whishOwed ? whishOwed.amount : money.owes), paid: formatPrice(sumMoney([shopTotal, -money.owes])) })}
+                  {whishOwed && whishOwed.cashFee > 0 && <span className="block font-normal">{fill(t.backoffice.live.money.whishCashFee, { fee: formatPrice(whishOwed.cashFee) })}</span>}
                 </p>
               )}
               {money && money.refund > 0 && (

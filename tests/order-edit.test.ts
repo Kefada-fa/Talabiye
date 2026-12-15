@@ -38,3 +38,13 @@ test("discount as an amount ($ off) — used when editing", () => {
   assert.equal(discountFor(50, 3, { mode: "amount", value: "51" }).problem, "tooBig");
   assert.equal(discountFor(50, 3, { mode: "amount", value: "x" }).problem, "number");
 });
+
+test("S12-2: edit Review = the panel's Whish amount (items-only Whish: the $4 fee stays the driver's)", async () => {
+  const { editReview } = await import("../lib/orders/edit");
+  // Paid $14 on Whish for the items; edited up to $32 of items; the screen total includes the $4 delivery fee.
+  const r = editReview({ status: "paid", total: 14, refundOwed: null, paidBefore: null, depositPaid: 0, courier: true }, 36, 4);
+  assert.deepEqual(r, { shopTotal: 32, owes: 18, refund: 0, whish: 18, cashFee: 4 });
+  // A normal order: the fee is part of the shop's total.
+  const n = editReview({ status: "paid", total: 18, refundOwed: null, paidBefore: null, depositPaid: 0, courier: false }, 22, 4);
+  assert.equal(n?.owes, 4);
+});
