@@ -7292,7 +7292,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'pending' and (pg_temp.no()).paid_amount = 25 and (pg_temp.no()).total = 50
       and private.cash_part(pg_temp.no()) = 25 and (private.track_view(pg_temp.no()) ->> 'to_pay')::numeric = 25
       and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like '%Customer owes $25.00%')
-      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Reopened for editing')$q$, 'rows',
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Waiting for the extra $25.00')$q$, 'rows',
     p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$)),
 ('staff', 'edit: a PAID order that goes down stays paid with "Refund owed $25"',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'paid' and (pg_temp.no()).refund_owed = 25 and (pg_temp.no()).total = 25$q$, 'rows',
