@@ -530,7 +530,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
                 </span>
               )}
               {!looking && lookup && lookup.refused > 0 && (
-                <span className="rounded-full bg-status-cancelled-bg px-3 py-1 font-semibold text-status-cancelled-fg">{plural(lookup.refused, N.customer.refused)}</span>
+                <span className="rounded-full bg-status-refused-bg px-3 py-1 font-semibold text-status-refused-fg">{plural(lookup.refused, N.customer.refused)}</span>
               )}
             </div>
             <label className={label}>
