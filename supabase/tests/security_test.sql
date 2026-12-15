@@ -7297,6 +7297,27 @@ insert into sec_results (who, test, result) values
 ('staff', 'edit: a PAID order that goes down stays paid with "Refund owed $25"',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'paid' and (pg_temp.no()).refund_owed = 25 and (pg_temp.no()).total = 25$q$, 'rows',
     p_setup => $q$select pg_temp.whish_paid(2); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1)))$q$)),
+('staff', 'S12-2: paid on Whish, edited up, then CANCELLED = "Refund owed $25" (what was received) + history line',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'cancelled' and (pg_temp.no()).refund_owed = 25 and (pg_temp.no()).paid_amount is null
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Refund owed $25.00 (money already received)')$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)));
+      select public.cancel_order(pg_temp.last_order_id(), 'Customer changed mind')$q$)),
+('staff', 'S12-2: then "Refund sent by Whish" clears it',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed is null and (pg_temp.no()).refunded = 25$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)));
+      select public.cancel_order(pg_temp.last_order_id(), 'x'); select public.refund_sent(pg_temp.last_order_id())$q$)),
+('staff', 'S12-2: a paid deposit + the shop cancels = the deposit is owed back',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed = 5 and (pg_temp.no()).deposit_kept is null$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(); select public.request_deposit(pg_temp.last_order_id(), 5);
+      select public.deposit_paid(pg_temp.last_order_id()); select public.cancel_order(pg_temp.last_order_id(), 'Out of stock')$q$)),
+('staff', 'S12-2: a paid deposit + the customer REFUSED = the deposit stays with the shop (nothing owed)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed is null and (pg_temp.no()).deposit_kept = 5$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(); select public.request_deposit(pg_temp.last_order_id(), 5);
+      select public.deposit_paid(pg_temp.last_order_id()); select public.mark_refused(pg_temp.last_order_id())$q$)),
+('staff', 'S12-2: a cash order cancelled = nothing owed, no refund line',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed is null
+      and not exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like 'Refund owed%')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(); select public.cancel_order(pg_temp.last_order_id(), 'x')$q$)),
 ('staff', 'edit: up then back down = paid again, nothing owed',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'paid' and (pg_temp.no()).paid_amount is null and (pg_temp.no()).refund_owed is null$q$, 'rows',
     p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)));
