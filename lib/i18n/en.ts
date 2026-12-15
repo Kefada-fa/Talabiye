@@ -1747,7 +1747,7 @@ export const en = {
         credit: "Credit for what comes back: {amount}",
         creditLine: "Given back",
         fee: "Exchange delivery fee (optional)",
-        feeHint: "Empty = free. The credit covers it first.",
+        feeHint: "Filled with your usual delivery fee for this place. Change it, or empty = free. The credit covers it first.",
         pays: "Customer pays {amount}",
         refund: "Refund owed {amount}",
         noRefund: "No refund allowed",

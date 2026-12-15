@@ -46,7 +46,7 @@ async function ExchangeLoader({ params }: { params: PageProps<"/dashboard/invoic
   const [{ data: o }, { data: lines }, { data: sh }] = await Promise.all([
     supabase
       .from("orders")
-      .select("id, display_number, status, stage, stage_at, method, subtotal, discount, tva_added, table_bill_id, area_name, governorate, district, city, neighbourhood, street, building, floor, apartment, details, customers (name, phone)")
+      .select("id, display_number, status, stage, stage_at, method, subtotal, discount, tva_added, table_bill_id, area_id, area_name, governorate, district, city, neighbourhood, street, building, floor, apartment, details, customers (name, phone)")
       .eq("id", id)
       .eq("shop_id", ctx.current.id)
       .maybeSingle(),
@@ -76,6 +76,7 @@ async function ExchangeLoader({ params }: { params: PageProps<"/dashboard/invoic
     method: order.method === "delivery" ? "delivery" : "pickup",
     customer: [customer?.name ?? "", customer?.phone ?? ""].filter(Boolean).join(" · "),
     address: addressLine(order, t.backoffice.restaurant.kitchen.floor),
+    place: { areaId: (order.area_id as string | null) ?? null, governorate: (order.governorate as string | null) ?? null },
     factor: creditFactor({ subtotal: num(order.subtotal), discount: num(order.discount), tvaAdded: num(order.tva_added) }),
     lines: ((lines ?? []) as Row[]).map((l) => ({
       lineId: str(l.id),

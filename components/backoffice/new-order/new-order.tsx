@@ -88,6 +88,8 @@ export type ExchangeData = {
   method: "delivery" | "pickup";
   customer: string;
   address: string;
+  /** Where it goes: the exchange delivery fee starts at the shop's normal fee for this place. */
+  place: { areaId: string | null; governorate: string | null };
   /** What the customer really paid per $1 of item price (creditFactor). */
   factor: number;
   lines: { lineId: string; name: string; option: string | null; unitPrice: number; left: number }[];
@@ -135,7 +137,12 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
   const [method, setMethod] = useState<Method>(exchange ? exchange.method : edit ? edit.method : startCounter || !setup.deliveryOn ? "pickup" : "delivery");
   // Exchange: pieces given back per line (+ damaged), the optional exchange delivery fee.
   const [back, setBack] = useState<Record<string, { qty: number; damaged: boolean }>>({});
-  const [exFee, setExFee] = useState("");
+  // Starts at the shop's delivery fee for this place (active price list; no free-delivery threshold for an exchange).
+  const [exFee, setExFee] = useState(() => {
+    if (!exchange || exchange.method !== "delivery") return "";
+    const q = deliveryQuote(setup.prices, exchange.place, 0);
+    return q.fee === null ? "" : String(q.fee);
+  });
   const [noRefund, setNoRefund] = useState(false);
   const [note, setNote] = useState("");
   // Counter sale: pickup, "Customer is here — pay now".
