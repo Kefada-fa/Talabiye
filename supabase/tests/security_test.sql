@@ -7155,6 +7155,12 @@ insert into sec_results (who, test, result) values
 ('owner', 'new order: a discount and a higher total can''t go together',
   pg_temp.sec_check(null, null, $q$select pg_temp.new_order('{"markup": 7, "discount": 2}')$q$, 'error', 'can''t go together',
     p_setup => $q$select pg_temp.as_owner()$q$)),
+('staff', 'phone lookup: a newer PICKUP order doesn''t hide the address (auto-fill = the latest order with an address)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.customer_lookup(pg_temp.demo_id(), '03 123 457') r
+      where jsonb_array_length(r -> 'addresses') = 1 and r -> 'addresses' -> 0 ->> 'street' = 'Old street'$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order('{"phone": "03123457", "street": "Old street"}');
+      select pg_temp.new_order('{"phone": "03123457", "method": "pickup", "street": null, "city": null, "governorate": null, "district": null}');
+      update public.orders set created_at = now() + interval '2 minutes' where id = pg_temp.last_order_id()$q$)),
 ('staff', 'phone lookup: an unknown phone = empty',
   pg_temp.sec_check(null, null, $q$select 1 from public.customer_lookup(pg_temp.demo_id(), '81999888') r where not (r ->> 'known')::boolean and r ->> 'name' is null$q$, 'rows',
     p_setup => $q$select pg_temp.as_staff()$q$)),

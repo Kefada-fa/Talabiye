@@ -571,6 +571,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
                       )}
                     </div>
                   ))}
+                  <button type="button" className="min-h-11 self-start rounded-xl border border-dashed border-bo-border px-3 font-semibold" onClick={() => setAddr(NO_ADDRESS)}>+ {N.customer.newAddress}</button>
                 </div>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
