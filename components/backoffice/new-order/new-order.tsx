@@ -190,8 +190,11 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
   const items = itemsTotal(lines);
   // Editing: the order's own fee while the place (area / governorate) stays the same.
   const placeChanged = !!edit && (addr.areaId !== edit.addr.areaId || addr.governorate !== edit.addr.governorate);
+  // No place chosen yet = no fee shown ("choose the place"), even with one fixed fee (S12-1).
+  const placeChosen = areasMode ? !!addr.areaId : addr.governorate.trim() !== "";
   const quote = method !== "delivery" ? { fee: 0, covered: true, free: false }
     : edit && !placeChanged ? { fee: edit.fee, covered: true, free: edit.fee === 0 }
+    : !placeChosen ? { fee: null, covered: null, free: false }
     : deliveryQuote(setup.prices, { areaId: addr.areaId, governorate: addr.governorate || null }, items);
   const canFee = can(setup.role, "change_delivery_fee");
   const feeTyped = method === "delivery" && canFee && ownFee !== null && ownFee.trim() !== "" ? Number(ownFee.replace(",", ".")) : null;
