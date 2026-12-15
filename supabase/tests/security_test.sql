@@ -7274,6 +7274,10 @@ insert into sec_results (who, test, result) values
       and (pg_temp.no()).total = 17$q$, 'rows',
     p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order('{"discount": 5}');
       select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1), 'discount', 8, 'delivery_fee', 0))$q$)),
+('owner', 'edit: "Free order" while editing (S12-1: same choices as New order) = items + delivery off, total $0',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).discount = 25 and (pg_temp.no()).delivery_fee = 0 and (pg_temp.no()).total = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order();
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1), 'discount', 25, 'delivery_fee', 0))$q$)),
 ('staff', 'edit: the address changes (same governorate = same fee) with a history line',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).street = 'Street 9' and (pg_temp.no()).delivery_fee = 3
       and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like '%Address: Achrafieh, Street 9%')$q$, 'rows',

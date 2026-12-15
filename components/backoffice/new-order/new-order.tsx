@@ -108,6 +108,9 @@ export type Address = {
 };
 const NO_ADDRESS: Address = { areaId: null, governorate: "", district: "", city: "", neighbourhood: "", street: "", building: "", floor: "", apartment: "", details: "" };
 
+// The same discount choices on "+ New order" and "Edit order" (Free order = owners: it also sets the delivery fee to $0).
+const DISCOUNT_MODES = ["none", "amount", "total", "percent", "free"] as const;
+
 const field = "min-h-11 w-full rounded-xl border border-bo-border bg-bo-card px-3 text-base";
 const label = "flex flex-col gap-1 text-sm font-semibold";
 const chip = (on: boolean) =>
@@ -195,7 +198,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
   const feeBad = feeTyped !== null && (!Number.isFinite(feeTyped) || feeTyped < 0 || feeTyped > 1000);
   const canDiscount = can(setup.role, "give_discount");
   // "Free order" (owners): the items AND the delivery fee are free.
-  const freeOrder = !edit && method !== "dine_in" && canDiscount && canFee && discount.mode === "free";
+  const freeOrder = method !== "dine_in" && canDiscount && canFee && discount.mode === "free";
   const fee = method === "delivery" ? (freeOrder ? 0 : feeTyped !== null && !feeBad ? Math.round(feeTyped * 100) / 100 : quote.fee) : 0;
   // Dine-in: no discount / fee here (the bill has its own).
   // Staff editing an order keep the owner's discount as it is.
@@ -885,7 +888,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
               {canDiscount ? (
                 <>
                   <div className="flex flex-wrap gap-2">
-                    {(edit ? (["none", "amount", "total", "percent"] as const) : canFee ? (["none", "total", "percent", "free"] as const) : (["none", "total", "percent"] as const)).map((m) => (
+                    {(canFee ? DISCOUNT_MODES : DISCOUNT_MODES.filter((m) => m !== "free")).map((m) => (
                       <button key={m} type="button" aria-pressed={discount.mode === m} onClick={() => setDiscount({ mode: m, value: "" })} className={chip(discount.mode === m)}>
                         {N.discount[m]}
                       </button>
