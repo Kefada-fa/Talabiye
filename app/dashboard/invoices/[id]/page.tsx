@@ -206,6 +206,8 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
             <div className="flex flex-wrap gap-x-4">
               {ex && !ex.restaurant && <PrintButton href={`/dashboard/invoices/${d.id}/print`} className={linkCls} label={<>{t.backoffice.invoiceSheet.invoice}</>} />}
               {ex && !ex.restaurant && d.gift && <PrintButton href={`/dashboard/invoices/${d.id}/gift`} className={linkCls} label={<>{t.backoffice.invoiceSheet.giftSlip}</>} />}
+              {can(ctx.current.role, "invoice_download") && <a href={`/dashboard/invoices/${d.id}/pdf`} download className={linkCls}>{t.backoffice.invoiceSheet.pdf}</a>}
+              {ex && !ex.restaurant && d.gift && can(ctx.current.role, "invoice_download") && <a href={`/dashboard/invoices/${d.id}/pdf?kind=gift`} download className={linkCls}>{t.backoffice.invoiceSheet.pdfGift}</a>}
               <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className={linkCls} label={<>{p.printReceipt}</>} />
             </div>
           </Card>

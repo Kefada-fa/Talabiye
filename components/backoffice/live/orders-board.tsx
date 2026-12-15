@@ -42,6 +42,8 @@ export type BoardSetup = {
   kitchenOn: boolean;
   /** Kitchen screen off: open the kitchen ticket(s) when restaurant orders are confirmed. */
   printOnConfirm: boolean;
+  /** Rights (lib/backoffice/rights.ts), worked out on the server. */
+  canDownload: boolean;
   restaurant: boolean;
   defaultPrep: number;
   /** WhatsApp texts, shop name, Whish details, deposit "how to pay" (Step 11 A2). */
@@ -636,6 +638,9 @@ function OrderPanel({
               )}
               {!setup.restaurant && d.gift && (
                 <PrintButton href={`/dashboard/invoices/${d.id}/gift`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{t.backoffice.invoiceSheet.giftSlip}</>} />
+              )}
+              {setup.canDownload && (
+                <a href={`/dashboard/invoices/${d.id}/pdf`} download className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{t.backoffice.invoiceSheet.pdf}</a>
               )}
               <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{L.panel.printReceipt}</>} />
               <Link href={`/dashboard/invoices/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{L.panel.fullInvoice}</Link>

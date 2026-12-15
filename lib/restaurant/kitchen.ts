@@ -179,8 +179,9 @@ export type ReceiptOrder = KitchenOrder & {
   cash: { usd: number; lbp: number; change: number; changeText: string } | null;
 };
 
-export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | null> {
-  const supabase = await createClient();
+/** client: the member's session by default (RLS); the PDF render page passes the admin client after checking its signed token. */
+export async function getReceiptOrder(orderId: string, client?: Awaited<ReturnType<typeof createClient>>): Promise<ReceiptOrder | null> {
+  const supabase = client ?? (await createClient());
   const { data } = await supabase
     .from("orders")
     .select(

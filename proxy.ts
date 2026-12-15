@@ -18,7 +18,7 @@ import { isMainHost, rootDomain, SHOP_HEADER, shopFromHost } from "@/lib/storefr
  */
 
 /** Top-level pages of the PLATFORM (never a shop). */
-const PLATFORM = ["dashboard", "login", "logout", "forgot-password", "reset-password", "auth", "api", "health", "admin", "settings", "signup", "dev"];
+const PLATFORM = ["dashboard", "login", "logout", "forgot-password", "reset-password", "auth", "api", "health", "admin", "settings", "signup", "dev", "render"];
 const AUTH_PATHS = /^\/(dashboard|login|forgot-password|reset-password|auth)(\/|$)/;
 
 /**

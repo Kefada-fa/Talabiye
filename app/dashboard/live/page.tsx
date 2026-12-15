@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
+import { can } from "@/lib/backoffice/rights";
 import { getRestaurantSettings } from "@/lib/restaurant/data";
 import { getKitchenOrders } from "@/lib/restaurant/kitchen";
 import { getShopBySlug } from "@/lib/storefront/data";
@@ -105,6 +106,7 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
           by: setup.by,
           kitchenOn,
           printOnConfirm: settings.restaurantOn && settings.kitchenPrintOnConfirm,
+          canDownload: can(ctx.current.role, "invoice_download"),
           restaurant: settings.restaurantOn,
           defaultPrep: settings.prepMax ?? settings.prepMin ?? 20,
           msg: { shopName: setup.shopName, shopBase: shopUrl(ctx.current!.slug), templates: setup.templates, whish: setup.whish, deposit: { instructions: setup.deposit.instructions } },

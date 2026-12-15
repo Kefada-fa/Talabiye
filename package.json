@@ -11,11 +11,13 @@
     "demo:photos": "node scripts/demo-photos.mjs"
   },
   "dependencies": {
+    "@sparticuz/chromium": "^158.0.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "@types/qrcode": "^1.5.5",
     "leaflet": "^1.9.4",
     "next": "16.4.6",
+    "puppeteer-core": "^26.2.0",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",

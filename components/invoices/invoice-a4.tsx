@@ -138,7 +138,7 @@ export function InvoiceA4(props: Props) {
           <thead>
             <tr style={{ borderBlockEnd: `2px solid ${c.rule}` }}>
               <th className="pb-[2.5mm] text-start"><Label color={c.muted}>{W.item}</Label></th>
-              <th className="w-[22mm] pb-[2.5mm] text-start"><Label color={c.muted}>{view.optionHeader}</Label></th>
+              {view.optionHeader && <th className="w-[22mm] pb-[2.5mm] text-start"><Label color={c.muted}>{view.optionHeader}</Label></th>}
               <th className="w-[14mm] pb-[2.5mm] text-start"><Label color={c.muted}>{W.qty}</Label></th>
               <th className="w-[22mm] pb-[2.5mm] text-end"><Label color={c.muted}>{W.price}</Label></th>
               <th className="w-[24mm] pb-[2.5mm] text-end"><Label color={c.muted}>{W.amount}</Label></th>
@@ -151,7 +151,7 @@ export function InvoiceA4(props: Props) {
                   <p className="font-semibold">{l.name}</p>
                   {l.code && <p className="text-[3.4mm]" style={{ color: c.muted }}>{fill(W.code, { code: l.code })}</p>}
                 </td>
-                <td className={`${cell} pe-2`}>{l.options}</td>
+                {view.optionHeader && <td className={`${cell} pe-2`}>{l.options}</td>}
                 <td className={cell}>{l.qty}</td>
                 <td className={`${cell} text-end tabular-nums`}>{l.free ? W.free : formatPrice(l.price)}</td>
                 <td className={`${cell} text-end font-bold tabular-nums`}>{l.free ? W.free : formatPrice(l.amount)}</td>
@@ -226,7 +226,7 @@ export function GiftSlip(props: Props) {
           <thead>
             <tr style={{ borderBlockEnd: `2px solid ${c.rule}` }}>
               <th className="pb-[2.5mm] text-start"><Label color={c.muted}>{W.item}</Label></th>
-              <th className="w-[40mm] pb-[2.5mm] text-start"><Label color={c.muted}>{view.optionHeader}</Label></th>
+              {view.optionHeader && <th className="w-[40mm] pb-[2.5mm] text-start"><Label color={c.muted}>{view.optionHeader}</Label></th>}
               <th className="w-[14mm] pb-[2.5mm] text-end"><Label color={c.muted}>{W.qty}</Label></th>
             </tr>
           </thead>
@@ -234,7 +234,7 @@ export function GiftSlip(props: Props) {
             {view.lines.map((l, i) => (
               <tr key={i} style={{ borderBlockEnd: "1px solid #E7E2E0" }}>
                 <td className="py-[3.2mm] pe-3 font-semibold">{l.name}</td>
-                <td className="py-[3.2mm] pe-2">{l.options}</td>
+                {view.optionHeader && <td className="py-[3.2mm] pe-2">{l.options}</td>}
                 <td className="py-[3.2mm] text-end">{l.qty}</td>
               </tr>
             ))}

@@ -95,7 +95,8 @@ export type InvoiceView = {
   shop: { name: string; tagline: string | null; logoUrl: string | null; initials: string; whatsapp: string | null; instagram: string | null };
   billedTo: { name: string; phone: string | null; address: string[] | null };
   payment: string;
-  optionHeader: string;
+  /** null = no item has options (the column is left out). */
+  optionHeader: string | null;
   lines: InvoiceLine[];
   totals: TotalLine[];
   total: number;
@@ -128,7 +129,9 @@ function optionPairs(label: string | null): [string, string][] {
  * The options column (product-neutral): when every line with options uses ONE option named the same (e.g. "Size"),
  * the header is that name and the cells only the values (Kefada's "SIZE 8"); otherwise "Options" + full labels.
  */
-export function optionColumn(items: { option_label: string | null }[], fallback: string): { header: string; cells: string[] } {
+export function optionColumn(items: { option_label: string | null }[], fallback: string): { header: string | null; cells: string[] } {
+  // No item has options: no column at all.
+  if (items.every((i) => !(i.option_label ?? "").trim())) return { header: null, cells: items.map(() => "") };
   const pairs = items.map((i) => optionPairs(i.option_label));
   const names = new Set(pairs.filter((p) => p.length > 0).map((p) => (p.length === 1 ? p[0][0] : "\u0000")));
   if (names.size === 1) {

@@ -1249,6 +1249,13 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     (`sampleInvoice`). Rights: every invoice action has its OWN name in `private.can` / `can()`: invoice_settings_view,
     invoice_settings_edit (owners for now, like Settings), invoice_share, invoice_print, invoice_download, email_resend
     (members). Any new action later = its own name, no new owner/staff decision.
+  - **13.2 PDFs:** `/dashboard/invoices/<id>/pdf` (?kind=gift; restaurants = the 80 mm receipt `ReceiptSheet`, `components/invoices/receipt-80.tsx`),
+    right invoice_download. `lib/invoices/pdf.ts`: headless Chrome (`puppeteer-core`; Vercel/AWS = `@sparticuz/chromium`, this computer =
+    `PDF_CHROME_PATH` or the installed Chrome / Edge) opens `/render/invoice/<id>?k=<signed 2-min token>` (`render-token.ts`; the page
+    loads with the admin client `render-data.ts`; refused = 404, and the maker prints only a page with `[data-pdf]`). Cache = PRIVATE
+    bucket `invoices` (no policies, server only) `<shop>/<order>/<kind>-<fingerprint>.pdf`; fingerprint = sha256 of EVERYTHING drawn
+    (`pdf-key.ts`, unit-tested: any change = a new PDF; bump `PDF_LAYOUT_VERSION` when the drawing changes); older files deleted.
+    Reserved: render, invoice, invoices.
 
 ## Notifications
 

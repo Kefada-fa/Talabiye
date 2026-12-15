@@ -7004,6 +7004,16 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$update public.shops set invoice_policy = '{"en": "<script>x</script>"}' where id = pg_temp.demo_id()$q$, 'error', 'shops_invoice_policy_ok')),
 ('database', 'invoice settings: codes shown by default, no policy (= built from the exchange days)',
   pg_temp.sec_check(null, null, $q$select 1 from public.shops where id = pg_temp.demo_id() and invoice_show_codes and invoice_policy is null$q$, 'rows')),
+('config', 'invoice PDFs: the bucket is private, PDF only, max 5 MB',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from storage.buckets where id = 'invoices'
+         and not public and file_size_limit = 5242880 and allowed_mime_types::text[] = array['application/pdf']$q$, 'rows')),
+('config', 'invoice PDFs: no storage policy mentions the invoices bucket (only the server reads / writes it)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+         and (coalesce(qual, '') ilike '%''invoices''%' or coalesce(with_check, '') ilike '%''invoices''%')$q$, 'empty')),
+('database', 'reserved shop addresses: render, invoice, invoices',
+  pg_temp.sec_check(null, null, $q$insert into public.shops (name, slug) values ('X', 'invoices')$q$, 'error', 'shops_slug_not_reserved_step13')),
 ('database', 'exchange days: 3 by default, empty = no limit, 1–365',
   pg_temp.sec_check(null, null, $q$update public.shops set exchange_days = 0 where id = pg_temp.demo_id()$q$, 'error', 'exchange_days',
     p_setup => $q$select 1 where (select exchange_days from public.shops where id = pg_temp.demo_id()) = 3$q$)),

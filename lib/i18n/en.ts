@@ -1106,6 +1106,9 @@ export const en = {
       back: "Back to the invoice",
       invoice: "Invoice",
       giftSlip: "Gift slip",
+      pdf: "PDF",
+      pdfGift: "Gift slip PDF",
+      pdfFailed: "We couldn't make the PDF just now. Please try again in a minute.",
     },
     // Settings → Loyalty (Step 10b++, lib/loyalty/rules.ts)
     loyalty: {

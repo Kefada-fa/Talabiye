@@ -80,6 +80,7 @@ test("invoice: options column — one shared option name becomes the header (pro
   assert.deepEqual(optionColumn([{ option_label: "Size: 8" }, { option_label: "Size: 6" }, { option_label: null }], "Options"), { header: "Size", cells: ["8", "6", ""] });
   assert.deepEqual(optionColumn([{ option_label: "Shade: Rosewood" }, { option_label: "Size: 50ml" }], "Options").header, "Options");
   assert.deepEqual(optionColumn([{ option_label: "Size: M / Color: Red" }], "Options"), { header: "Options", cells: ["Size: M / Color: Red"] });
+  assert.equal(optionColumn([{ option_label: null }, { option_label: " " }], "Options").header, null); // no options = no column
 });
 
 test("invoice: policy = the owner's text, else built from the exchange days; restaurants: none; codes on / off", () => {
