@@ -10,7 +10,7 @@ const L = t.backoffice.settings.invoices.look;
 
 export function sampleInvoice(shop: {
   name: string; tagline: string | null; logoUrl: string | null; whatsapp: string | null; instagram: string | null;
-  prefix: string; exchangeDays: number | null; policy: Localized | null; showCodes: boolean; restaurant: boolean;
+  prefix: string; exchangeDays: number | null; policy: Localized | null; policyText: string | null; showCodes: boolean; restaurant: boolean;
 }): InvoiceRaw {
   return {
     order: {
@@ -29,7 +29,7 @@ export function sampleInvoice(shop: {
     ],
     shop: {
       name: shop.name, tagline: shop.tagline, logo_url: shop.logoUrl, whatsapp: shop.whatsapp, instagram: shop.instagram,
-      lbp_rate: null, default_language: "en", exchange_days: shop.exchangeDays, invoice_policy: shop.policy,
+      lbp_rate: null, default_language: "en", exchange_days: shop.exchangeDays, invoice_policy: shop.policy, policy_text: shop.policyText,
       invoice_show_codes: shop.showCodes, restaurant: shop.restaurant,
     },
   };

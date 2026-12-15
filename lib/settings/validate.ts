@@ -385,7 +385,7 @@ export function validateInvoiceLook(input: { tagline?: string; policy?: Localize
   for (const k of ["en", "ar", "fr"] as const) {
     const v = raw && typeof raw[k] === "string" ? raw[k]!.trim() : "";
     if (!v) continue;
-    if (v.length > 600 || hasHtmlTag(v)) errors.policy = L.policy;
+    if (v.length > 1200 || hasHtmlTag(v)) errors.policy = L.policy;
     policy[k] = v;
   }
   return {

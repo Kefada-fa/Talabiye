@@ -1245,7 +1245,7 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     print page `invoicepage` A4 margin 0). Data for members `getInvoiceData` (`lib/invoices/data.ts`); sheets
     `/dashboard/invoices/<id>/print|gift` (`lib/invoices/sheet.tsx`; restaurants → their 80 mm receipt = the invoice, no policy).
     Words `invoiceWords(lang)` (`lib/invoices/words.ts`; Arabic in 13.6). Settings → Invoices → "Your invoice": tagline
-    (= shops.tagline), `shops.invoice_policy` {en,ar,fr} (null = built from exchange_days), `invoice_show_codes`, live preview
+    (= shops.tagline), `shops.invoice_policy` {en,ar,fr} ≤ 1200 (null = `builtPolicy()`: the shop's `policy_text` — even with the checkout tick box off — + "Exchanges within N days of delivery."; shown in the box, editable; "Use my policy text again" = null), `invoice_show_codes`, live preview
     (`sampleInvoice`). Rights: every invoice action has its OWN name in `private.can` / `can()`: invoice_settings_view,
     invoice_settings_edit (owners for now, like Settings), invoice_share, invoice_print, invoice_download, email_resend
     (members). Any new action later = its own name, no new owner/staff decision.

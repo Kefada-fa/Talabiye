@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildInvoice, invoiceColors, linesSum, optionColumn, shopInitials, type InvoiceRaw } from "../lib/invoices/invoice";
+import { buildInvoice, builtPolicy, invoiceColors, linesSum, optionColumn, shopInitials, type InvoiceRaw } from "../lib/invoices/invoice";
 import { THEME_LIST } from "../lib/storefront/themes";
 import { resolveTokens, minContrast } from "../lib/storefront/palette";
 
@@ -17,7 +17,7 @@ const base = (over: Partial<InvoiceRaw["order"]> = {}, shop: Partial<InvoiceRaw[
   items: items ?? [{ name: "Serum", code: "S1", option_label: null, quantity: 2, unit_price: 19 }],
   shop: {
     name: "Glow Beauty", tagline: "Beauty · Lebanon", logo_url: null, whatsapp: "+96170000000", instagram: "glow", lbp_rate: null,
-    default_language: "en", exchange_days: 3, invoice_policy: null, invoice_show_codes: true, restaurant: false, ...shop,
+    default_language: "en", exchange_days: 3, invoice_policy: null, policy_text: null, invoice_show_codes: true, restaurant: false, ...shop,
   },
 });
 
@@ -109,4 +109,15 @@ test("invoice: every theme palette gives readable invoice text (4.5:1)", () => {
 test("invoice: the data never carries a cost or profit field", () => {
   const v = JSON.stringify(buildInvoice(base()));
   assert.ok(!/cost|profit|margin/i.test(v));
+});
+
+test("invoice policy: built from the shop's own policy text (tick box on or off) + the exchange days; the owner's invoice text wins", () => {
+  const W = { policyDays: "D{days}", policyAny: "ANY", policyDaysLine: "Exchanges within {days} days of delivery." };
+  assert.equal(builtPolicy("  No refunds, exchanges only.  ", 3, W), "No refunds, exchanges only.\nExchanges within 3 days of delivery.");
+  assert.equal(builtPolicy("No refunds.", null, W), "No refunds.");
+  assert.equal(builtPolicy("", 5, W), "D5");
+  assert.equal(builtPolicy(null, null, W), "ANY");
+  assert.equal(buildInvoice(base({}, { policy_text: "Exchanges only." })).policy, "Exchanges only.\nExchanges within 3 days of delivery.");
+  assert.equal(buildInvoice(base({}, { policy_text: "Exchanges only.", invoice_policy: { en: "Mine." } })).policy, "Mine.");
+  assert.equal(buildInvoice(base({}, { policy_text: "Exchanges only.", restaurant: true })).policy, null);
 });

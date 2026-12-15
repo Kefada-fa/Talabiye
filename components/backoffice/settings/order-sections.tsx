@@ -18,7 +18,7 @@ import { renderTemplate, TEMPLATE_PLACEHOLDERS, templateText, unknownPlaceholder
 import { MSG_WORDS, WITH_TRACKING } from "@/lib/whatsapp-messages";
 import type { ShopSettings } from "@/lib/settings/types";
 import { withText, ownerText } from "@/lib/i18n/owner-text";
-import { buildInvoice } from "@/lib/invoices/invoice";
+import { buildInvoice, builtPolicy } from "@/lib/invoices/invoice";
 import { sampleInvoice } from "@/lib/invoices/sample";
 import { InvoiceA4 } from "@/components/invoices/invoice-a4";
 import { resolveShopPalette } from "@/lib/storefront/theme-settings";
@@ -351,11 +351,15 @@ export function InvoicesSection({ settings }: { settings: ShopSettings }) {
 function InvoiceLookCard({ settings }: { settings: ShopSettings }) {
   const L = s.invoices.look;
   const sec = useSection({ tagline: settings.tagline ?? "", policy: settings.invoicePolicy, showCodes: settings.invoiceShowCodes });
-  const policyEn = ownerText(sec.value.policy, "en");
-  const example = settings.exchangeDays === null ? t.invoiceDoc.policyAny : fill(t.invoiceDoc.policyDays, { days: settings.exchangeDays });
+  // Not changed for invoices = the text built from the shop's policy + exchange days, shown in the box (editable).
+  const built = builtPolicy(settings.policyText, settings.exchangeDays, t.invoiceDoc);
+  const own = ownerText(sec.value.policy, "en");
+  const edited = own.trim() !== "" && own.trim() !== built.trim();
+  const setPolicy = (x: string) =>
+    sec.update("policy", x.trim() === "" || x.trim() === built.trim() ? null : withText(sec.value.policy, "en", x));
   const view = buildInvoice(sampleInvoice({
     name: settings.name, tagline: sec.value.tagline.trim() || null, logoUrl: settings.logoUrl, whatsapp: settings.whatsapp,
-    instagram: settings.instagram, prefix: settings.invoicePrefix, exchangeDays: settings.exchangeDays, policy: sec.value.policy,
+    instagram: settings.instagram, prefix: settings.invoicePrefix, exchangeDays: settings.exchangeDays, policy: sec.value.policy, policyText: settings.policyText,
     showCodes: sec.value.showCodes, restaurant: settings.restaurantOn,
   }));
   const palette = resolveShopPalette(settings.theme, settings.themeSettings).palette;
@@ -375,14 +379,20 @@ function InvoiceLookCard({ settings }: { settings: ShopSettings }) {
       {!settings.restaurantOn && (
         <TextField
           label={L.policy}
-          hint={fill(L.policyHint, { example })}
-          value={policyEn}
-          max={600}
+          hint={settings.exchangeDays === null ? L.policyHintAny : fill(L.policyHint, { days: fill(L.policyDays, { days: settings.exchangeDays }) })}
+          value={own || built}
+          max={1200}
           multiline
-          rows={3}
-          onChange={(x) => sec.update("policy", withText(sec.value.policy, "en", x))}
+          rows={5}
+          onChange={setPolicy}
           error={sec.errors.policy}
         />
+      )}
+      {!settings.restaurantOn && edited && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Note>{L.policyEdited}</Note>
+          <button type="button" className={secondaryButton} onClick={() => sec.update("policy", null)}>{L.rebuild}</button>
+        </div>
       )}
       <Toggle label={L.codes} hint={L.codesHint} checked={sec.value.showCodes} onChange={(x) => sec.update("showCodes", x)} />
       {!settings.restaurantOn && (

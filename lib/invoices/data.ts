@@ -21,7 +21,7 @@ export const INVOICE_ORDER_COLUMNS =
   "order_items (name, code, option_label, quantity, unit_price, addons, removals, deal_choices, reward_free, created_at)";
 
 export const INVOICE_SHOP_COLUMNS =
-  "name, tagline, logo_path, whatsapp_number, instagram, lbp_on, lbp_rate, default_language, exchange_days, invoice_policy, " +
+  "name, tagline, logo_path, whatsapp_number, instagram, lbp_on, lbp_rate, default_language, exchange_days, invoice_policy, policy_text, " +
   "invoice_show_codes, theme, theme_settings, shop_restaurant_settings (restaurant_on)";
 
 type Row = Record<string, unknown>;
@@ -100,6 +100,7 @@ export function toInvoiceRaw(o: Row, s: Row): InvoiceData {
       default_language: (s.default_language as string | null) ?? null,
       exchange_days: s.exchange_days == null ? null : Number(s.exchange_days),
       invoice_policy: (s.invoice_policy as Localized | null) ?? null,
+      policy_text: (s.policy_text as string | null) ?? null,
       invoice_show_codes: s.invoice_show_codes !== false,
       restaurant,
     },

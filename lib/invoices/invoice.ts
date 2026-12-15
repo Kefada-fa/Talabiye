@@ -76,6 +76,8 @@ export type InvoiceRaw = {
     default_language: string | null;
     exchange_days: number | null;
     invoice_policy: Localized | null;
+    /** The shop's "Return and exchange policy" text (Settings, the checkout tick box) — used even when the tick box is off. */
+    policy_text: string | null;
     invoice_show_codes: boolean;
     restaurant: boolean;
   };
@@ -168,6 +170,20 @@ export function invoiceColors(p: ResolvedPalette) {
 const dateFmt = (lang: Lang) =>
   new Intl.DateTimeFormat(lang === "ar" ? "ar-LB-u-nu-latn" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Beirut" });
 
+/**
+ * The invoice's policy box when the owner hasn't written one for the invoice: the shop's own return & exchange
+ * policy text (even if the checkout tick box is off) + the exchange days; no text = a default sentence.
+ */
+export function builtPolicy(
+  policyText: string | null | undefined,
+  days: number | null,
+  W: { policyDays: string; policyAny: string; policyDaysLine: string },
+): string {
+  const text = (policyText ?? "").trim();
+  if (!text) return days === null ? W.policyAny : fill(W.policyDays, { days });
+  return days === null ? text : `${text}\n${fill(W.policyDaysLine, { days })}`;
+}
+
 export function buildInvoice(raw: InvoiceRaw): InvoiceView {
   const o = raw.order;
   const lang: Lang = isLang(o.customer_language) ? o.customer_language : isLang(raw.shop.default_language) ? raw.shop.default_language : "en";
@@ -241,7 +257,7 @@ export function buildInvoice(raw: InvoiceRaw): InvoiceView {
   // ---- policy (restaurants: none)
   const days = raw.shop.exchange_days;
   const own = raw.shop.invoice_policy ? ownerText(raw.shop.invoice_policy, lang, "en") : "";
-  const policy = raw.shop.restaurant ? null : own || (days === null ? W.policyAny : fill(W.policyDays, { days }));
+  const policy = raw.shop.restaurant ? null : own || builtPolicy(raw.shop.policy_text, days, W);
 
   const address = o.method === "delivery" ? addressLines(o as never, W.floor) : null;
   return {
