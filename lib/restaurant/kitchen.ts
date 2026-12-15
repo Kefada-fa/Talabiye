@@ -159,6 +159,15 @@ export type ReceiptOrder = KitchenOrder & {
   shopDiscount: number;
   /** An exchange order: the order it replaced (its discount is the exchange credit). */
   exchangeOf: string | null;
+  /** Exchange orders: the FULL credit and the exchange delivery fee as typed (the database keeps the credit partly
+   *  inside the delivery fee: discount ≤ items). Shown as "Exchange credit −$19" + "Exchange delivery $3". */
+  exchangeCredit: number | null;
+  exchangeFee: number | null;
+  /** "No refund allowed": the difference the customer lost (kept by the shop). */
+  exchangeKept: number | null;
+  /** Money still owed back to the customer, and what was already refunded (on Whish). */
+  refundOwed: number | null;
+  refunded: number;
   /** Counter sale paid in cash: what was handed over and the change. */
   cash: { usd: number; lbp: number; change: number } | null;
 };
@@ -168,7 +177,7 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
   const { data } = await supabase
     .from("orders")
     .select(
-      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, exchange_parent:exchange_of (display_number), ` +
+      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, exchange_credit, exchange_fee, exchange_kept, refund_owed, refunded, exchange_parent:exchange_of (display_number), ` +
         "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, reward_free, created_at), " +
         "shops (name, address_text, call_number, whatsapp_number, lbp_on, lbp_rate, default_language)",
     )
@@ -215,6 +224,11 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
       const one = Array.isArray(p) ? p[0] : p;
       return one?.display_number ?? null;
     })(),
+    exchangeCredit: o.exchange_credit == null ? null : Number(o.exchange_credit),
+    exchangeFee: o.exchange_fee == null ? null : Number(o.exchange_fee),
+    exchangeKept: o.exchange_kept == null ? null : Number(o.exchange_kept),
+    refundOwed: o.refund_owed == null ? null : Number(o.refund_owed),
+    refunded: Number(o.refunded ?? 0),
     cash: o.cash_change != null
       ? { usd: Number(o.cash_received ?? 0), lbp: Number(o.cash_received_lbp ?? 0), change: Number(o.cash_change) }
       : null,

@@ -22,6 +22,8 @@ export type ExchangeInput = {
   items: string;
   /** Optional "Exchange delivery fee" (delivery orders). */
   deliveryFee: number | null;
+  /** "No refund allowed": a cheaper exchange = the customer loses the difference. */
+  noRefund?: boolean;
   note: string;
 };
 
@@ -48,6 +50,7 @@ export async function exchangeOrderAction(input: ExchangeInput): Promise<CreateR
       returns: returns.map((r) => ({ line_id: r.lineId, quantity: r.quantity, damaged: r.damaged === true })),
       items: cart.items,
       delivery_fee: fee === null ? null : Math.round(fee * 100) / 100,
+      no_refund: input.noRefund === true,
       note: typeof input.note === "string" ? input.note.trim().slice(0, 300) : "",
     },
   });

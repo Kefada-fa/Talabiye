@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { creditFactor, exchangeBlock, exchangeMoney, exchangeOpen, exchangeUntil, lineCredit } from "../lib/orders/exchange";
+import { creditFactor, exchangeBlock, exchangeMoney, exchangeOpen, exchangeUntil, lineCredit, totalsView } from "../lib/orders/exchange";
 
 const done = { restaurant: false, method: "delivery", stage: "delivered", status: "paid", tableRound: false, finishedAt: "2026-12-10T10:00:00Z", days: 3 };
 
@@ -38,4 +38,11 @@ test("exchange: money — pays the difference, or a refund (the fee comes off fi
   assert.deepEqual(exchangeMoney(25, 50, 4), { discount: 25, fee: 4, pays: 29, refund: 0 });
   assert.deepEqual(exchangeMoney(50, 25, 4), { discount: 25, fee: 0, pays: 0, refund: 21 });
   assert.deepEqual(exchangeMoney(27, 25, 4), { discount: 25, fee: 2, pays: 2, refund: 0 });
+});
+
+test("exchange: totals show the FULL credit and the typed fee (GLOD-0021: 18 − 19 + 3 = 2)", () => {
+  // Stored: discount 18 (≤ items), delivery 2 (the credit paid $1 of the $3 fee).
+  assert.deepEqual(totalsView({ exchangeOf: "GLOD-0020", exchangeCredit: 19, exchangeFee: 3, shopDiscount: 18, deliveryFee: 2 }), { credit: 19, discount: 0, fee: 3 });
+  // A normal order: its own discount + fee.
+  assert.deepEqual(totalsView({ exchangeOf: null, exchangeCredit: null, exchangeFee: null, shopDiscount: 2, deliveryFee: 4 }), { credit: 0, discount: 2, fee: 4 });
 });

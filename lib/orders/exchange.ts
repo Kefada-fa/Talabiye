@@ -34,6 +34,18 @@ export function exchangeOpen(e: { status: string; stage: string | null }): boole
   return !(e.status === "paid" && (e.stage === "delivered" || e.stage === "picked_up"));
 }
 
+/**
+ * The totals lines of an exchange order as the owner thinks of them: the FULL credit and the fee as typed.
+ * (The database stores discount = min(credit, items) and takes the rest off the delivery fee.)
+ * Normal orders: the shop's discount and the delivery fee as stored.
+ */
+export function totalsView(o: { exchangeOf: string | null; exchangeCredit: number | null; exchangeFee: number | null; shopDiscount: number; deliveryFee: number }) {
+  if (o.exchangeOf && o.exchangeCredit !== null) {
+    return { credit: o.exchangeCredit, discount: 0, fee: o.exchangeFee ?? o.deliveryFee };
+  }
+  return { credit: 0, discount: o.shopDiscount, fee: o.deliveryFee };
+}
+
 /** What the customer really paid per $1 of item price (discount off, TVA added on top in). */
 export function creditFactor(o: { subtotal: number; discount: number; tvaAdded: number }): number {
   return o.subtotal > 0 ? (o.subtotal - o.discount + o.tvaAdded) / o.subtotal : 0;

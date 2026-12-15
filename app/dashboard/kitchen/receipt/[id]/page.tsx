@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
+import { totalsView } from "@/lib/orders/exchange";
 import { formatPrice } from "@/lib/format";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { getReceiptOrder } from "@/lib/restaurant/kitchen";
@@ -47,6 +48,7 @@ async function Receipt({ params }: { params: PageProps<"/dashboard/kitchen/recei
   const o = await getReceiptOrder(id);
   if (!o) notFound();
   const type = o.method === "dine_in" && o.table ? fill(k.table, { table: o.table }) : k.types[o.method];
+  const tv = totalsView(o);
   const lbp = lbpAmount(o.total, o.shop.lbpRate);
   return (
     <div className="flex flex-col items-start gap-4">
@@ -78,12 +80,16 @@ async function Receipt({ params }: { params: PageProps<"/dashboard/kitchen/recei
         <hr className="my-2 border-dashed border-black" />
         <Row label={r.subtotal} value={formatPrice(o.subtotal)} />
         {o.reward && <Row label={fill(t.loyalty.checkout.line, { label: o.reward.label })} value={`−${formatPrice(o.reward.amount)}`} />}
-        {o.shopDiscount > 0 && <Row label={o.exchangeOf ? fill(r.exchangeCredit, { number: o.exchangeOf }) : r.discount} value={`−${formatPrice(o.shopDiscount)}`} />}
-        {o.method === "delivery" && !o.courier && <Row label={r.delivery} value={o.deliveryFee === 0 ? r.free : formatPrice(o.deliveryFee)} />}
+        {tv.credit > 0 && <Row label={fill(r.exchangeCredit, { number: o.exchangeOf ?? "" })} value={`−${formatPrice(tv.credit)}`} />}
+        {tv.discount > 0 && <Row label={r.discount} value={`−${formatPrice(tv.discount)}`} />}
+        {o.method === "delivery" && !o.courier && <Row label={o.exchangeOf ? r.exchangeFee : r.delivery} value={tv.fee === 0 ? r.free : formatPrice(tv.fee)} />}
         {o.extraFees.map((x, i) => <Row key={i} label={x.label} value={formatPrice(x.amount)} />)}
         {o.tva && o.tva.amount > 0 && <Row label={tvaLabel(o.tva.rate, o.tva.included)} value={tvaValue(o.tva.amount, o.tva.included)} />}
         <hr className="my-1 border-black" />
         <Row label={r.total} value={formatPrice(o.total)} bold />
+        {o.refundOwed !== null && o.refundOwed > 0 && <Row label={fill(t.backoffice.newOrder.refund.owed, { amount: "" }).replace(/\s*\.$/, "")} value={formatPrice(o.refundOwed)} />}
+        {o.refunded > 0 && <Row label={fill(t.backoffice.newOrder.refund.done, { amount: "" }).trim()} value={formatPrice(o.refunded)} />}
+        {o.exchangeKept !== null && o.exchangeKept > 0 && <Row label={r.kept} value={formatPrice(o.exchangeKept)} />}
         {lbp && <p className="text-end">{fill(r.lbp, { amount: lbp })}</p>}
         <hr className="my-2 border-dashed border-black" />
         <p className="text-center font-bold">{o.payment}</p>

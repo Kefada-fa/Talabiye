@@ -796,7 +796,7 @@ begin
   v_feeoff := least(v_spill, v_new.delivery_fee);
   update public.orders
      set source = 'exchange', exchange_of = v_orig.id, exchange_credit = v_credit, discount = v_disc, shop_discount = 0,
-         delivery_fee = v_new.delivery_fee - v_feeoff, refund_owed = nullif(round(v_spill - v_feeoff, 2), 0),
+         delivery_fee = v_new.delivery_fee - v_feeoff, exchange_fee = v_new.delivery_fee, refund_owed = nullif(round(v_spill - v_feeoff, 2), 0),
          created_at = now() - interval '3 hours'
    where id = v_id;
   perform private.order_tva_recalc(v_id);

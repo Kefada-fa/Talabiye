@@ -136,6 +136,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
   // Exchange: pieces given back per line (+ damaged), the optional exchange delivery fee.
   const [back, setBack] = useState<Record<string, { qty: number; damaged: boolean }>>({});
   const [exFee, setExFee] = useState("");
+  const [noRefund, setNoRefund] = useState(false);
   const [note, setNote] = useState("");
   // Counter sale: pickup, "Customer is here — pay now".
   const [counter, setCounter] = useState(startCounter);
@@ -333,6 +334,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
           returns: exchange.lines.filter((l) => (back[l.lineId]?.qty ?? 0) > 0).map((l) => ({ lineId: l.lineId, quantity: back[l.lineId].qty, damaged: back[l.lineId].damaged })),
           items: JSON.stringify(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.choices ? { choices: l.choices } : {}) }))),
           deliveryFee: exchange.method === "delivery" && exFee.trim() !== "" ? Math.round(exFeeNum * 100) / 100 : null,
+          noRefund,
           note,
         });
         if (!r.ok) {
@@ -817,7 +819,13 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
                   <FieldError text={err("exfee")} />
                 </label>
               )}
-              {exMoney.refund > 0 ? (
+              <label className="flex min-h-11 items-start gap-2 font-semibold">
+                <input type="checkbox" className="mt-1 size-5 accent-bo-accent" checked={noRefund} onChange={(e) => setNoRefund(e.target.checked)} />
+                <span>{N.exchange.noRefund}<span className="block font-normal text-bo-muted">{N.exchange.noRefundHint}</span></span>
+              </label>
+              {exMoney.refund > 0 && noRefund ? (
+                <p role="status" className="rounded-xl bg-bo-page p-3 font-semibold">{fill(N.exchange.kept, { amount: formatPrice(exMoney.refund) })}</p>
+              ) : exMoney.refund > 0 ? (
                 <p role="status" className="rounded-xl bg-bo-attention-bg p-3 font-semibold text-bo-attention-text">{fill(N.exchange.refund, { amount: formatPrice(exMoney.refund) })}</p>
               ) : exMoney.pays > 0 ? (
                 <p role="status" className="rounded-xl bg-status-refused-bg p-3 font-semibold text-status-refused-fg">{fill(N.exchange.pays, { amount: formatPrice(exMoney.pays) })}</p>

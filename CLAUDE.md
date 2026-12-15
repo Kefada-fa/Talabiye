@@ -1212,6 +1212,13 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     cancelled / refused / returned = undone (exchanged_qty back, out of stock again if restocked, history line); ONE open
     exchange per order (P0010 `exchange_open`, `exchangeOpen`). Its discount shows as "Exchange credit (KF-0012)" (Live panel,
     invoice, receipt: `ReceiptOrder.exchangeOf`).
+  - **Refunds + exchange display (migration 20270103180000):** screens show the FULL credit "Exchange credit (KF-0012)
+    −$19" + "Exchange delivery $3" (`orders.exchange_fee` = fee as typed; `totalsView` in `lib/orders/exchange.ts`) — the DB
+    keeps discount ≤ items and the rest off the fee. Exchange review tick box "No refund allowed" (`p_data.no_refund`): a
+    cheaper exchange = no refund_owed, the difference in `orders.exchange_kept` (**Step 15/16: income / profit**). Refunds are
+    WHISH ONLY: `refund_sent(order, note)` (members, right refund) → `order_refunds` row (amount, method whish, who), 
+    `orders.refunded` += amount, refund_owed cleared, history. `RefundBox` (`components/backoffice/refund-box.tsx`) on the Live
+    panel + invoice page; receipt lists refund owed / refunded / kept. **Step 15/16 read order_refunds as money going out.**
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).

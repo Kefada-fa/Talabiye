@@ -23,6 +23,8 @@ import type { Partner } from "@/lib/orders/delivery";
 import type { ReachList } from "@/lib/delivery/price-lists";
 import { BalanceBanner, DeliveryBox, HandoverDialog, ReturnChips, ReturnForm, type HandKind } from "./delivery-bits";
 import { canReturn } from "@/lib/orders/returns";
+import { totalsView } from "@/lib/orders/exchange";
+import { RefundBox } from "@/components/backoffice/refund-box";
 import { messageLink, messagesFor, type MsgOrder, type MsgSetup } from "@/lib/orders/messages";
 
 const L = t.backoffice.live;
@@ -472,6 +474,7 @@ function OrderPanel({
 
   const o = d && d.stage ? { stage: d.stage, method: d.method, kitchen: d.kitchen } : null;
   const moves = o ? movesFor(o, ctx) : [];
+  const tv = d ? totalsView(d) : { credit: 0, discount: 0, fee: 0 };
   const final = d ? d.statusValue === "cancelled" || d.statusValue === "refused" || (d.stage !== null && DONE_STAGES.includes(d.stage)) : true;
 
   return (
@@ -548,18 +551,26 @@ function OrderPanel({
               </ul>
               <dl className="mt-1 flex flex-col gap-0.5 border-t border-bo-border pt-2 text-sm">
                 <div className="flex justify-between"><dt>{L.panel.subtotal}</dt><dd className="tabular-nums">{formatPrice(d.subtotal)}</dd></div>
-                {d.shopDiscount > 0 && (
+                {tv.credit > 0 && (
                   <div className="flex justify-between gap-3">
-                    <dt>{d.exchangeOf ? fill(t.backoffice.restaurant.kitchen.receipt.exchangeCredit, { number: d.exchangeOf }) : t.backoffice.restaurant.kitchen.receipt.discount}</dt>
-                    <dd className="tabular-nums">−{formatPrice(d.shopDiscount)}</dd>
+                    <dt>{fill(t.backoffice.restaurant.kitchen.receipt.exchangeCredit, { number: d.exchangeOf ?? "" })}</dt>
+                    <dd className="tabular-nums">−{formatPrice(tv.credit)}</dd>
+                  </div>
+                )}
+                {tv.discount > 0 && (
+                  <div className="flex justify-between gap-3">
+                    <dt>{t.backoffice.restaurant.kitchen.receipt.discount}</dt>
+                    <dd className="tabular-nums">−{formatPrice(tv.discount)}</dd>
                   </div>
                 )}
                 {d.reward && <div className="flex justify-between gap-3 font-semibold text-status-paid-fg"><dt>{fill(t.loyalty.checkout.line, { label: d.reward.label })}</dt><dd className="tabular-nums">−{formatPrice(d.reward.amount)}</dd></div>}
-                {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{L.panel.delivery}</dt><dd className="tabular-nums">{formatPrice(d.deliveryFee)}</dd></div>}
+                {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{d.exchangeOf ? t.backoffice.restaurant.kitchen.receipt.exchangeFee : L.panel.delivery}</dt><dd className="tabular-nums">{formatPrice(tv.fee)}</dd></div>}
                 {d.extraFees.map((x, i) => <div key={i} className="flex justify-between"><dt>{x.label}</dt><dd className="tabular-nums">{formatPrice(x.amount)}</dd></div>)}
                 <div className="flex justify-between font-bold"><dt>{L.panel.total}</dt><dd className="tabular-nums">{formatPrice(d.total)}</dd></div>
               </dl>
               <p className="text-sm"><span className="text-bo-muted">{L.panel.payment}:</span> {d.payment}</p>
+              {d.exchangeKept !== null && d.exchangeKept > 0 && <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.kept, { amount: formatPrice(d.exchangeKept) })}</p>}
+              <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} onSent={() => onRun(() => getLiveBoardAction())} />
               {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(L.panel.notes, { text: d.notes })}</p>}
             </section>
 

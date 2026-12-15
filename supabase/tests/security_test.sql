@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -7509,6 +7509,33 @@ insert into sec_results (who, test, result) values
         'line_id', (select id from public.order_items where order_id = (pg_temp.orig()).id limit 1), 'quantity', 1)), 'items', pg_temp.blocks_n(1)))$q$)),
 ('staff', 'exchange: the exchange lines are readable by members only (anon none)',
   pg_temp.sec_check('anon', null, $q$select * from public.order_exchange_lines$q$, 'denied')),
+('staff', 'exchange: the typed exchange fee is kept (exchange_fee) even when the credit paid part of it',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).exchange_fee = 4 and (pg_temp.no()).delivery_fee = 0 and (pg_temp.no()).refund_owed = 21$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}')$q$)),
+('staff', 'exchange: "No refund" = the customer loses the difference (kept by the shop, nothing owed)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed is null and (pg_temp.no()).exchange_kept = 21 and (pg_temp.no()).total = 0
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like '%no refund: $21.00 kept by the shop%')$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4, "no_refund": true}')$q$)),
+('staff', 'refund: "Refund sent by Whish" records it (order_refunds), clears Refund owed, keeps the total refunded, history',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed is null and (pg_temp.no()).refunded = 21
+      and (select sum(amount) from public.order_refunds r where r.order_id = pg_temp.last_order_id() and r.method = 'whish') = 21
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Refund sent on Whish $21.00 — sent to 70 123 456')$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}');
+      select public.refund_sent(pg_temp.last_order_id(), 'sent to 70 123 456')$q$)),
+('staff', 'refund: an edited-down paid order can be refunded too',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed is null and (pg_temp.no()).refunded = 25 and (pg_temp.no()).status = 'paid'$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(2); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1))); select public.refund_sent(pg_temp.last_order_id())$q$)),
+('staff', 'refund: nothing owed = refused',
+  pg_temp.sec_check(null, null, $q$select public.refund_sent(pg_temp.last_order_id())$q$, 'error', 'refund_none',
+    p_setup => $q$select pg_temp.done_order()$q$)),
+('other shop', 'refund: another shop''s member can''t',
+  pg_temp.sec_check(null, null, $q$select public.refund_sent(pg_temp.last_order_id())$q$, 'error', 'Order not found',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1));
+      select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
+('anon', 'refund: not from the browser without a login (function + table)',
+  pg_temp.sec_check('anon', null, $q$select public.refund_sent(gen_random_uuid())$q$, 'error', 'permission denied')),
+('anon', 'refund: the refunds list is never public',
+  pg_temp.sec_check('anon', null, $q$select * from public.order_refunds$q$, 'denied')),
 ('owner', 'free order (on the house): every item off + delivery $0 = total $0, items still taken from stock',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).total = 0 and (pg_temp.no()).discount = 25 and (pg_temp.no()).delivery_fee = 0
       and pg_temp.blocks_stock() = 3$q$, 'rows',

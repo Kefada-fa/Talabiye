@@ -10,7 +10,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getLiveDetail } from "@/lib/orders/live";
 import { invoiceState, isFinished } from "@/lib/orders/invoices";
 import { isOrderSource, sourceLabel } from "@/lib/orders/sources";
-import { exchangeBlock, exchangeOpen, exchangeUntil } from "@/lib/orders/exchange";
+import { exchangeBlock, exchangeOpen, exchangeUntil, totalsView } from "@/lib/orders/exchange";
+import { RefundBox } from "@/components/backoffice/refund-box";
+const RC = t.backoffice.restaurant.kitchen.receipt;
 import { can } from "@/lib/backoffice/rights";
 import { ReturnChips } from "@/components/backoffice/live/delivery-bits";
 import { InvoiceChip } from "@/components/backoffice/invoices/invoice-chip";
@@ -71,6 +73,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
   const finished = isFinished({ stage, status: order.status, tableRound: order.table_bill_id != null });
   // Exchange (Step 12 Part 7): the button, this order's exchanges, or the order it replaced.
   const ex = d ? await exchangeInfo(ctx.current.id, order) : null;
+  const tv = d ? totalsView(d) : { credit: 0, discount: 0, fee: 0 };
 
   return (
     <div className="flex flex-col gap-4">
@@ -178,9 +181,10 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
             </ul>
             <dl className="mt-1 flex flex-col gap-0.5 border-t border-bo-border pt-2 text-sm">
               <div className="flex justify-between"><dt>{p.subtotal}</dt><dd className="tabular-nums">{formatPrice(d.subtotal)}</dd></div>
-              {d.shopDiscount > 0 && <div className="flex justify-between"><dt>{d.exchangeOf ? fill(t.backoffice.restaurant.kitchen.receipt.exchangeCredit, { number: d.exchangeOf }) : p.discount}</dt><dd className="tabular-nums">−{formatPrice(d.shopDiscount)}</dd></div>}
+              {tv.credit > 0 && <div className="flex justify-between"><dt>{fill(RC.exchangeCredit, { number: d.exchangeOf ?? "" })}</dt><dd className="tabular-nums">−{formatPrice(tv.credit)}</dd></div>}
+              {tv.discount > 0 && <div className="flex justify-between"><dt>{p.discount}</dt><dd className="tabular-nums">−{formatPrice(tv.discount)}</dd></div>}
               {d.reward && <div className="flex justify-between gap-3 font-semibold text-status-paid-fg"><dt>{fill(t.loyalty.checkout.line, { label: d.reward.label })}</dt><dd className="tabular-nums">−{formatPrice(d.reward.amount)}</dd></div>}
-              {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{p.delivery}</dt><dd className="tabular-nums">{formatPrice(d.deliveryFee)}</dd></div>}
+              {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{d.exchangeOf ? RC.exchangeFee : p.delivery}</dt><dd className="tabular-nums">{formatPrice(tv.fee)}</dd></div>}
               {d.extraFees.map((x, i) => <div key={i} className="flex justify-between"><dt>{x.label}</dt><dd className="tabular-nums">{formatPrice(x.amount)}</dd></div>)}
               {d.tva && d.tva.amount > 0 && (
                 <div className="flex justify-between text-bo-muted">
@@ -191,6 +195,8 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
               <div className="flex justify-between font-bold"><dt>{p.total}</dt><dd className="tabular-nums">{formatPrice(d.total)}</dd></div>
             </dl>
             <p className="text-sm">{fill(p.payment, { method: d.payment })}</p>
+            {d.exchangeKept !== null && d.exchangeKept > 0 && <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.kept, { amount: formatPrice(d.exchangeKept) })}</p>}
+            <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} allowed={can(ctx.current.role, "refund")} />
             {d.cash && <p className="text-sm text-bo-muted">{fill(p.cash, { usd: formatPrice(d.cash.usd), change: formatPrice(d.cash.change) })}</p>}
             <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className={linkCls} label={<>{p.printReceipt}</>} />
           </Card>

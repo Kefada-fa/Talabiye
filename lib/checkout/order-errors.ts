@@ -22,7 +22,7 @@ const CODES = [
   // Editing an order (Step 12 Part 5)
   "edit_locked", "edit_empty", "edit_not_covered",
   // Exchange (Step 12 Part 7)
-  "exchange_restaurant", "exchange_locked", "exchange_too_late", "exchange_no_returns", "exchange_no_items", "exchange_too_many", "exchange_open",
+  "exchange_restaurant", "exchange_locked", "exchange_too_late", "exchange_no_returns", "exchange_no_items", "exchange_too_many", "exchange_open", "refund_none",
 ] as const;
 export type OrderErrorCode = (typeof CODES)[number];
 
