@@ -516,7 +516,7 @@ function OrderPanel({
                 </div>
               )}
               {d.method !== "dine_in" && (
-                <EmailLine key={d.email.value ?? ""} email={d.email} busy={busy} onSave={(v) => onRun(() => setOrderEmailAction(d.id, v))} />
+                <EmailLine key={d.email.value ?? ""} email={d.email} source={d.source} busy={busy} onSave={(v) => onRun(() => setOrderEmailAction(d.id, v))} />
               )}
               {d.refused > 0 && (
                 <p role="note" className="rounded-xl bg-status-refused-bg p-2 text-sm font-semibold text-status-refused-fg">{plural(d.refused, L.panel.refusedWarn)}</p>

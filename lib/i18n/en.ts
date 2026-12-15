@@ -2038,6 +2038,7 @@ export const en = {
         refusedWarn: { one: "This phone refused {n} order at other shops. You could ask for a deposit before sending it.", other: "This phone refused {n} orders at other shops. You could ask for a deposit before sending it." },
         email: "Email: {email}",
         noEmail: "No email (no rewards for this order)",
+        fromShop: "From: {source} · entered by the shop · no rewards",
         emailFix: "Correct email",
         emailNew: "Customer's email",
         emailSave: "Save email",

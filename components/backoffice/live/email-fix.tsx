@@ -4,6 +4,7 @@ import { useState } from "react";
 import { fill, t } from "@/lib/i18n";
 import { cleanEmail } from "@/lib/account/email";
 import type { LiveDetail } from "@/lib/orders/live";
+import { isOnlineOrder, sourceLabel, type OrderSource } from "@/lib/orders/sources";
 
 /**
  * Live panel: the customer's email (rewards + My account). OWNERS can correct a wrong email until
@@ -12,7 +13,9 @@ import type { LiveDetail } from "@/lib/orders/live";
 const P = t.backoffice.live.panel;
 const btn = "inline-flex min-h-11 items-center justify-center rounded-xl border border-bo-border bg-bo-card px-3 text-sm font-semibold";
 
-export function EmailLine({ email, busy, onSave }: { email: LiveDetail["email"]; busy: boolean; onSave: (v: string) => Promise<boolean> }) {
+export function EmailLine({ email, source, busy, onSave }: { email: LiveDetail["email"]; source: string | null; busy: boolean; onSave: (v: string) => Promise<boolean> }) {
+  // Orders the SHOP entered never earn: say where it came from instead of "No email (no rewards…)" (S12-1).
+  const shopEntered = source !== null && !isOnlineOrder(source as OrderSource);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(email.value ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +24,8 @@ export function EmailLine({ email, busy, onSave }: { email: LiveDetail["email"];
   if (!editing) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="me-auto break-all" dir="ltr">{email.value ? fill(P.email, { email: email.value }) : P.noEmail}</span>
+        {shopEntered && <span className="w-full font-semibold">{fill(P.fromShop, { source: sourceLabel(source as OrderSource) })}</span>}
+        {(email.value || !shopEntered) && <span className="me-auto break-all" dir="ltr">{email.value ? fill(P.email, { email: email.value }) : P.noEmail}</span>}
         {canFix && <button type="button" className={btn} disabled={busy} onClick={() => { setValue(email.value ?? ""); setEditing(true); }}>{P.emailFix}</button>}
         {email.owner && email.why && email.why !== "table" && <span className="w-full text-xs text-bo-muted">{P.emailLocked[email.why]}</span>}
       </div>
