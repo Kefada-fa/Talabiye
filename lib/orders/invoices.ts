@@ -7,8 +7,8 @@ import type { OrderSource } from "./sources";
 export const INVOICE_STATES = ["paid", "unpaid", "cancelled", "refused", "returned"] as const;
 export type InvoiceState = (typeof INVOICE_STATES)[number];
 
-/** Table rounds are not invoices (their bill is): every other source. */
-export const INVOICE_SOURCES = ["website", "whatsapp", "instagram", "phone", "other", "counter"] as const satisfies readonly OrderSource[];
+/** "table" = closed table BILLS (one row per bill; single rounds are never invoices). */
+export const INVOICE_SOURCES = ["website", "table", "whatsapp", "instagram", "phone", "other", "counter"] as const satisfies readonly OrderSource[];
 export type InvoiceSource = (typeof INVOICE_SOURCES)[number];
 
 export const DATE_RANGES = ["all", "today", "7d", "month", "custom"] as const;

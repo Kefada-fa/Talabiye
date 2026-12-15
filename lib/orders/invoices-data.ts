@@ -5,6 +5,8 @@ import { dateRange, invoiceState, PAGE_SIZE, type InvoiceFilters, type InvoiceSt
 import { isReturnReason, type ReturnReason } from "./returns";
 
 export type InvoiceRow = {
+  /** A finished order, or a closed / cancelled table bill (one row per bill). */
+  kind: "order" | "bill";
   id: string;
   number: string;
   createdAt: string;
@@ -20,6 +22,10 @@ export type InvoiceRow = {
   returnReason: ReturnReason | null;
   name: string | null;
   phone: string | null;
+  /** Bills: the table, how many rounds, how it was paid. */
+  table: string | null;
+  rounds: number | null;
+  paidWith: "cash" | "card" | "whish" | null;
 };
 
 /** One page of finished orders (members, RLS; public.invoices_find). */
@@ -46,7 +52,9 @@ export async function findInvoices(shopId: string, f: InvoiceFilters, now = new 
     rows: (r.rows ?? []).map((o) => {
       const stage = (o.stage as string | null) ?? null;
       const status = String(o.status);
+      const pw = o.paid_with;
       return {
+        kind: o.kind === "bill" ? "bill" : "order",
         id: String(o.id),
         number: String(o.display_number ?? ""),
         createdAt: String(o.created_at),
@@ -62,6 +70,9 @@ export async function findInvoices(shopId: string, f: InvoiceFilters, now = new 
         returnReason: isReturnReason(o.return_reason) ? o.return_reason : null,
         name: (o.name as string | null) ?? null,
         phone: (o.phone as string | null) ?? null,
+        table: (o.table_name as string | null) ?? null,
+        rounds: o.rounds == null ? null : Number(o.rounds),
+        paidWith: pw === "cash" || pw === "card" || pw === "whish" ? pw : null,
       };
     }),
   };

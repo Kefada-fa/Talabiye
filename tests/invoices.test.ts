@@ -31,7 +31,7 @@ test("invoices: date choices are Beirut days", () => {
 });
 
 test("invoices: the address is read safely and written back", () => {
-  const f = readFilters({ q: "  rami ", state: "paid", source: "table", range: "custom", from: "2026-12-01", to: "x", page: "3" });
+  const f = readFilters({ q: "  rami ", state: "paid", source: "tiktok", range: "custom", from: "2026-12-01", to: "x", page: "3" });
   assert.deepEqual(f, { q: "rami", state: "paid", source: null, range: "custom", from: "2026-12-01", to: null, page: 3 });
   assert.equal(filtersHref(f, 2), "/dashboard/invoices?q=rami&state=paid&range=custom&from=2026-12-01&page=2");
   assert.equal(filtersHref(readFilters({})), "/dashboard/invoices");

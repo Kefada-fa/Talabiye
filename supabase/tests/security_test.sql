@@ -7344,6 +7344,12 @@ returns boolean language sql as $f$
   select exists (select 1 from jsonb_array_elements(public.invoices_find(pg_temp.demo_id(), p_q, p_state, p_source, p_from, p_to) -> 'rows') r
                   where (r ->> 'id')::uuid = pg_temp.last_order_id())
 $f$;
+-- The newest bill's row in invoices_find(...) (null = not listed).
+create or replace function pg_temp.invb(p_q text default null, p_state text default null, p_source text default null)
+returns jsonb language sql as $f$
+  select r from jsonb_array_elements(public.invoices_find(pg_temp.demo_id(), p_q, p_state, p_source) -> 'rows') r
+   where (r ->> 'id')::uuid = pg_temp.last_bill()
+$f$;
 insert into sec_results (who, test, result) values
 ('staff', 'invoices: a counter sale (paid + picked up) is listed, under Paid and Counter',
   pg_temp.sec_check(null, null, $q$select 1 where pg_temp.inv() and pg_temp.inv(null, 'paid') and pg_temp.inv(null, null, 'counter')
@@ -7369,6 +7375,24 @@ insert into sec_results (who, test, result) values
 ('staff', 'invoices: a table round is not an invoice',
   pg_temp.sec_check(null, null, $q$select 1 where not pg_temp.inv()$q$, 'rows',
     p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.as_staff()$q$)),
+('staff', 'invoices: a CLOSED table bill is ONE row (kind bill, Paid, Table, cash, its total), its rounds are not',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.invb()) ->> 'kind' = 'bill' and (pg_temp.invb()) ->> 'paid_with' = 'cash'
+      and (pg_temp.invb()) ->> 'table_name' = 'T5' and ((pg_temp.invb()) ->> 'rounds')::int >= 1
+      and ((pg_temp.invb()) ->> 'total')::numeric = (select sum(total) from public.orders where table_bill_id = pg_temp.last_bill() and status = 'paid')
+      and pg_temp.invb(null, 'paid') is not null and pg_temp.invb(null, null, 'table') is not null
+      and pg_temp.invb(null, 'unpaid') is null and pg_temp.invb(null, null, 'website') is null and not pg_temp.inv()$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5();
+      select pg_temp.round(pg_temp.dev('a'), pg_temp.last_bill()); select pg_temp.as_staff();
+      select public.table_close_bill(pg_temp.last_bill(), 'cash')$q$)),
+('staff', 'invoices: a bill is found by its table, its check number ("#N") and not by a random name',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.invb('t5') is not null
+      and pg_temp.invb('#' || (select check_number from public.table_bills where id = pg_temp.last_bill())) is not null
+      and pg_temp.invb('Nobody here') is null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5();
+      select pg_temp.as_staff(); select public.table_close_bill(pg_temp.last_bill(), 'card')$q$)),
+('staff', 'invoices: an OPEN bill is not an invoice yet',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.invb() is null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5(); select pg_temp.as_staff()$q$)),
 ('other shop', 'invoices: another shop''s member gets nothing',
   pg_temp.sec_check(null, null, $q$select public.invoices_find(pg_temp.demo_id())$q$, 'error', 'Shop not found',
     p_setup => $q$select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),

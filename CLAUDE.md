@@ -1195,6 +1195,9 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     (`isFinished`, `invoiceState`, `dateRange`, `readFilters`, unit-tested); data `lib/orders/invoices-data.ts`. The invoice
     page `/dashboard/invoices/<id>` (any order; open ones link to Live) reuses `getLiveDetail`: customer, address, items,
     totals, payment, delivery, returns, history, Print receipt.
+    Closed / cancelled TABLE BILLS are invoices too (migration 20270103151000: one row per bill, `kind` bill, source
+    "table", total = live rounds + service (+ its TVA when added), never single rounds or merged / open bills; search
+    table name, "#12", round customers) → `/dashboard/invoices/bill/<id>` (rounds, totals, paid with, bill history, Print check).
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).

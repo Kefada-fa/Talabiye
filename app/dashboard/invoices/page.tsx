@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { fill, t } from "@/lib/i18n";
+import { fill, plural, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { filtersHref, readFilters, type InvoiceFilters } from "@/lib/orders/invoices";
@@ -57,15 +57,15 @@ function Row({ r }: { r: InvoiceRow }) {
   return (
     <li>
       <Link
-        href={`/dashboard/invoices/${r.id}`}
+        href={r.kind === "bill" ? `/dashboard/invoices/bill/${r.id}` : `/dashboard/invoices/${r.id}`}
         className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-bo-card border border-bo-border bg-bo-card px-4 py-3 hover:border-bo-accent"
       >
         <span className="flex min-w-0 flex-col">
           <span className="font-semibold">
-            {r.number} · {r.name ?? T.walkIn}
+            {r.kind === "bill" ? `${r.number} · ${fill(T.billLine, { table: r.table ?? "", rounds: plural(r.rounds ?? 0, T.rounds) })}` : `${r.number} · ${r.name ?? T.walkIn}`}
           </span>
           <span className="text-sm text-bo-muted">
-            {when.format(Date.parse(r.createdAt))} · {sourceLabel(r.source)}{r.whish ? ` · ${T.whish}` : ""}{r.phone ? ` · ${r.phone}` : ""}
+            {when.format(Date.parse(r.createdAt))} · {sourceLabel(r.source)}{r.whish ? ` · ${T.whish}` : ""}{r.paidWith ? ` · ${t.backoffice.tables.paid[r.paidWith]}` : ""}{r.kind === "bill" && r.name ? ` · ${r.name}` : ""}{r.phone ? ` · ${r.phone}` : ""}
           </span>
         </span>
         <span className="flex flex-wrap items-center gap-2">
