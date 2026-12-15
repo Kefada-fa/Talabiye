@@ -1219,7 +1219,14 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     WHISH ONLY: `refund_sent(order, note)` (members, right refund) → `order_refunds` row (amount, method whish, who), 
     `orders.refunded` += amount, refund_owed cleared, history. `RefundBox` (`components/backoffice/refund-box.tsx`) on the Live
     panel + invoice page; receipt lists refund owed / refunded / kept. **Step 15/16 read order_refunds as money going out.**
-  - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
+  - **Fix round S12-1 (migrations 20270103190000 / 191000 / 192000):** phone auto-fill = latest order WITH an address
+    (+ "Use this address" list, "New address"); New order + Edit share `DISCOUNT_MODES` (Free order = owners, every shop
+    type); WhatsApp `{items}` ends with money lines (`itemsText(lines, money)`) that add up to the total; kitchen "Changed"
+    = items only (`private.kitchen_text` = `kitchenChangeText`); back-office payment words = `shopPaymentText` (counter:
+    "Paid in cash at the counter" / "Paid by Whish", total 0 = "Nothing to pay"), change = `changeText` ($ or LBP);
+    no name = "Walk-in customer"; shop-entered orders: "From: … · entered by the shop · no rewards" + "Shop note"; free
+    orders "Free order −$X" (`totalsView().free`); history "Waiting for the extra $X".
+- Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
 - Making someone a shop owner (until shop sign-up exists):
