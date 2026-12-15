@@ -55,11 +55,12 @@ const handKind = (m: Move | BulkAction): HandKind | null =>
   m === "in_transit" || m === "handed" ? "company" : m === "out_for_delivery" || m === "out" ? "driver" : null;
 
 const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });
+const historyTime = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Beirut" });
 
 const cardMsg = (o: LiveCard): MsgOrder => ({
   number: o.number, name: o.name, phone: o.phone, lang: o.lang, stage: o.stage, status: o.status, method: o.method,
   total: o.total, whish: o.whish, deposit: o.deposit, trackToken: o.trackToken, hasEmail: o.hasEmail, reviewed: o.reviewed,
-  courierPays: o.courierPays, courierFee: o.courierFee,
+  courierPays: o.courierPays, courierFee: o.courierFee, paidBefore: o.paidBefore,
 });
 
 function ago(from: string, now: number): string {
@@ -492,7 +493,7 @@ function OrderPanel({
                 <p className="flex flex-wrap gap-1.5">
                   {d.stage !== "returned" && <span className="rounded-full bg-bo-page px-2.5 py-1 text-xs font-bold">{stageLabel(d.stage, { method: d.method, kitchen: d.kitchen }, setup.by)}</span>}
                   {pay && <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${pay.tone}`}>{pay.text}</span>}
-                  <ReturnChips o={d} />
+                  <ReturnChips o={{ ...d, status: d.statusValue }} />
                 </p>
               );
             })()}
@@ -588,6 +589,23 @@ function OrderPanel({
             )}
             {inKitchen({ stage: d.stage ?? "new", method: d.method, kitchen: d.kitchen }, ctx) && <p className="text-sm font-semibold text-bo-muted">{L.card.inKitchen}</p>}
 
+            {d.editable && (
+              <Link href={`/dashboard/live/edit/${d.id}`} className={btn}>{L.panel.edit}</Link>
+            )}
+            {d.history.length > 0 && (
+              <details className="rounded-xl border border-bo-border">
+                <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">{fill(L.panel.history, { n: d.history.length })}</summary>
+                <ol className="flex flex-col gap-2 px-3 pb-3 text-sm">
+                  {d.history.map((h, i) => (
+                    <li key={i}>
+                      <span className="text-bo-muted">{historyTime.format(Date.parse(h.at))} · {h.who}</span>
+                      <p>{h.text}</p>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+
             <section className="flex flex-wrap gap-x-4">
               {d.kitchen && (
                 <PrintButton href={`/dashboard/kitchen/ticket/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{L.panel.printTicket}</>} />
@@ -637,7 +655,7 @@ function OrderPanel({
 function WhishAmount({ d }: { d: LiveDetail }) {
   const due = whishDue({
     payment: d.paymentMethod, itemsOnly: d.whishItemsOnly, shopTotal: d.total, courierFee: d.courierFee ?? null,
-    deliveryFee: d.deliveryFee, depositPaid: d.deposit.status === "paid" ? d.deposit.amount : 0,
+    deliveryFee: d.deliveryFee, depositPaid: (d.deposit.status === "paid" ? d.deposit.amount : 0) + (d.paidBefore ?? 0),
   });
   if (!due) return null;
   return (
@@ -753,7 +771,7 @@ function WaBox({ d, setup }: { d: LiveDetail; setup: BoardSetup }) {
   const o: MsgOrder = {
     number: d.number, name: d.customer, phone: d.phone, lang: d.lang, stage: d.stage, status: d.statusValue, method: d.method,
     total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken, hasEmail: d.hasEmail, reviewed: d.reviewed,
-    courierPays: d.courier, courierFee: d.courierFee,
+    courierPays: d.courier, courierFee: d.courierFee, paidBefore: d.paidBefore,
     lines: d.priced.map((l) => ({ quantity: l.quantity, name: l.name, option: l.option, total: l.total })),
     address: d.fullAddress,
   };

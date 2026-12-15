@@ -1171,6 +1171,20 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     (visible tables: Free / Open bill · $X = sum of its live rounds) → Items → Review (no discount / fee / payment:
     paid at the table) → "Send to the kitchen" = `table_add_items(table, null, items)` (staff round on the open bill,
     or opens one) → Live → Tables.
+  - **Edit an open order (Part 5, migration 20270103140000):** Live panel "Edit order" (`LiveDetail.editable` =
+    `canEditOrder`, `lib/orders/edit.ts`) → `/dashboard/live/edit/<id>` = the New order screen in edit mode
+    (`EditData`: Customer (fixed) + address → Items → Review; the order's own pieces count as stock again). Saved by
+    `order_edit(order, data)` (members, right edit_order; give_discount / change_delivery_fee when they change): only
+    before the hand-over (unconfirmed / pending / paid, stage new…ready, no hand-over / open balance, never a table
+    round — P0010 `edit_locked`); STOCK FIRST (removed / lowered lines give back, then raised + new lines take); kept
+    lines keep their price, new lines = `private.price_lines` (problems → P0010 `edit_problems` + JSON lists); another
+    area / governorate = `private.delivery_quote` (ACTIVE list, `edit_not_covered`) unless an owner typed the fee;
+    a held reward is re-checked (minimum, free item still there) or released; TVA + total again (`order_tva_recalc`).
+    Money: a PAID order going up → pending + `orders.paid_amount` ("Customer owes $X" chip, `owedAfterEdit`; counted
+    in `private.cash_part`, `cashToCollect`, WhatsApp to-pay, Whish helper, tracking `to_pay`); going down → paid +
+    `refund_owed` ("Refund owed $X") — same maths `editMoney` (unit-tested). One history line "Order edited: …" (+ the
+    optional note); restaurant orders in the kitchen get "Changed". The Live panel lists the order's history.
+    Data for both screens: `loadNewOrderSetup` (`lib/orders/new-order-setup.ts`).
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).

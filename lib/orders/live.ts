@@ -1,4 +1,5 @@
 import "server-only";
+import { canEditOrder } from "./edit";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/i18n";
 import { getReceiptOrder, type ReceiptOrder } from "@/lib/restaurant/kitchen";
@@ -55,6 +56,8 @@ export type LiveCard = {
   returned: { reason: ReturnReason; note: string | null } | null;
   refundOwed: number | null;
   depositKept: number | null;
+  /** Step 12 Part 5: money already paid before an edit raised the total (the customer owes the rest). */
+  paidBefore: number | null;
   /** Step 11 B3: still to settle with the company (fee = delivery fee, or the return fee once returned). */
   balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   /** The customer's private tracking link token (Step 11 C2). */
@@ -82,7 +85,7 @@ const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
   "area_name, area_id, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, guest_name, customers (name, phone), customer_email, order_reviews (id), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
-  "return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token";
+  "return_reason, return_note, refund_owed, deposit_kept, paid_amount, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token";
 
 const OPEN_STAGES = ["new", "confirmed", "preparing", "ready", "in_transit", "out_for_delivery"];
 
@@ -129,7 +132,7 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
 const hasRow = (x: unknown): boolean => (Array.isArray(x) ? x.length > 0 : !!x);
 
 
-function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "balance" | "trackToken" | "hasEmail" | "reviewed"> {
+function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "paidBefore" | "balance" | "trackToken" | "hasEmail" | "reviewed"> {
   const h = o.order_handovers as { id?: string; number?: number } | null;
   const company = (o.delivery_companies as { name?: string } | null)?.name ?? null;
   const driver = (o.delivery_drivers as { name?: string } | null)?.name ?? null;
@@ -141,6 +144,7 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
     returned: isReturnReason(o.return_reason) ? { reason: o.return_reason, note: (o.return_note as string | null) ?? null } : null,
     refundOwed: o.refund_owed === null || o.refund_owed === undefined ? null : Number(o.refund_owed),
     depositKept: o.deposit_kept === null || o.deposit_kept === undefined ? null : Number(o.deposit_kept),
+    paidBefore: o.paid_amount === null || o.paid_amount === undefined ? null : Number(o.paid_amount),
     balance: {
       open: o.balance_open === true,
       companyId: (o.company_id as string | null) ?? null,
@@ -273,6 +277,11 @@ export type LiveDetail = ReceiptOrder & {
   returned: { reason: ReturnReason; note: string | null } | null;
   refundOwed: number | null;
   depositKept: number | null;
+  paidBefore: number | null;
+  /** Step 12 Part 5: "Edit order" is offered (before the hand-over; order_edit decides again). */
+  editable: boolean;
+  /** Who changed what, newest first (order_history). */
+  history: { at: string; text: string; who: string }[];
   /** Step 11 B3: still to settle with the company (fee = delivery fee, or the return fee once returned). */
   balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   /** The customer's private tracking link token (Step 11 C2). */
@@ -295,11 +304,12 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), customer_email, order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token")
+      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), customer_email, order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, paid_amount, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token, table_bill_id")
       .eq("id", orderId)
       .maybeSingle(),
     getLoyaltyBrief(orderId),
   ]);
+  const { data: hist } = await supabase.from("order_history").select("at, text, actor_label").eq("order_id", orderId).order("at", { ascending: false }).limit(40);
   const { data: emailInfo } = await supabase.rpc("order_email_info", { p_order: orderId });
   const ei = (emailInfo ?? {}) as { email?: string | null; owner?: boolean; why?: string | null };
   const o = extra.data as Record<string, unknown> | null;
@@ -337,5 +347,10 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     fullAddress,
     refused,
     ...partnerOf(o),
+    editable: canEditOrder({
+      status: String(o.status), stage: isStage(o.stage) ? o.stage : null, tableRound: o.table_bill_id != null,
+      handedOver: hasRow(o.order_handovers), balanceOpen: o.balance_open === true,
+    }),
+    history: ((hist ?? []) as { at: string; text: string; actor_label: string }[]).map((h) => ({ at: h.at, text: h.text, who: h.actor_label })),
   };
 }

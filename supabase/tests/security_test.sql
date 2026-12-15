@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -7207,6 +7207,109 @@ insert into sec_results (who, test, result) values
 ('server', 'counter sale: never earns stamps',
   pg_temp.sec_check(null, null, $q$select 1 from public.loyalty_ledger where order_id = pg_temp.last_order_id()$q$, 'empty',
     p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.as_staff(); select pg_temp.counter('{"email": "rami@example.test", "name": "Rami"}')$q$));
+
+-- =====================================================================
+-- G25. Step 12 Part 5: edit an open order (migration 20270103140000)
+-- =====================================================================
+-- Edit the newest order. keep(q) = its first line with a new quantity.
+create or replace function pg_temp.ed(p_data jsonb)
+returns jsonb language sql as $f$ select public.order_edit(pg_temp.last_order_id(), p_data) $f$;
+create or replace function pg_temp.keep(p_qty integer)
+returns jsonb language sql security definer as $f$
+  select jsonb_build_array(jsonb_build_object('line_id', (select i.id from public.order_items i where i.order_id = pg_temp.last_order_id()
+    order by i.created_at, i.id limit 1), 'quantity', p_qty)) $f$;
+-- A pickup order paid on Whish (no delivery fee): $25 a piece.
+create or replace function pg_temp.whish_paid(p_qty integer default 1)
+returns void language sql as $f$
+  select pg_temp.whish_on();
+  select pg_temp.as_staff();
+  select pg_temp.new_order(jsonb_build_object('method', 'pickup', 'payment', 'whish', 'items', pg_temp.blocks_n(p_qty)));
+  select public.whish_received(pg_temp.last_order_id());
+$f$;
+insert into sec_results (who, test, result) values
+('staff', 'edit: 1 → 2 pieces: stock 3 → 2, total $53, one history line with the change',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.blocks_stock() = 2 and (pg_temp.no()).subtotal = 50 and (pg_temp.no()).total = 53
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id()
+                  and h.text like 'Order edited: Building Blocks Set: 1 → 2;%Total $28.00 → $53.00%' and h.actor_label = 'Shop')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$)),
+('staff', 'edit: stock is given back FIRST (4 pieces = all the stock, replaced by 4 new ones)',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.blocks_stock() = 0 and (select sum(quantity) from public.order_items where order_id = pg_temp.last_order_id()) = 4
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like '%Removed 4 × Building Blocks Set%Added 4 × Building Blocks Set%')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(jsonb_build_object('items', pg_temp.blocks_n(4)));
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.blocks_n(4)))$q$)),
+('staff', 'edit: a smaller quantity gives the stock back (3 → 1: stock 1 → 3)',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.blocks_stock() = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(jsonb_build_object('items', pg_temp.blocks_n(3)));
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1)))$q$)),
+('staff', 'edit: not enough stock = refused, nothing changed',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(5)))$q$, 'error', 'Not enough stock',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'edit: a new line follows the price rules (a price the shop didn''t see is refused)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1) || pg_temp.blocks_n(1, 20)))$q$, 'error', 'edit_problems',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'edit: at least one item (cancel the order instead)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed('{"items": []}')$q$, 'error', 'edit_empty',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'edit: not once it is delivered / paid at the door (stage done)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$, 'error', 'edit_locked',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order(); select public.mark_paid(pg_temp.last_order_id())$q$)),
+('staff', 'edit: never a table round (table bills keep their own editing)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$, 'error', 'edit_locked',
+    p_setup => $q$select pg_temp.tables_on(); select pg_temp.round(pg_temp.dev('a')); select pg_temp.as_staff()$q$)),
+('staff', 'edit: staff keep the owner''s discount but can''t change it',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1), 'discount', 3))$q$, 'error', 'right_missing: give_discount',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order('{"discount": 5}'); select pg_temp.as_staff();
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2), 'discount', 5))$q$)),
+('staff', 'edit: staff can''t change the delivery fee',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1), 'delivery_fee', 0))$q$, 'error', 'right_missing: change_delivery_fee',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('owner', 'edit: an owner changes the discount ($5 → $8) and the fee ($3 → $0)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).shop_discount = 8 and (pg_temp.no()).discount = 8 and (pg_temp.no()).delivery_fee = 0
+      and (pg_temp.no()).total = 17$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order('{"discount": 5}');
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1), 'discount', 8, 'delivery_fee', 0))$q$)),
+('staff', 'edit: the address changes (same governorate = same fee) with a history line',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).street = 'Street 9' and (pg_temp.no()).delivery_fee = 3
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like '%Address: Achrafieh, Street 9%')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order();
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1), 'address', jsonb_build_object('governorate', 'Beirut', 'district', 'Beirut',
+        'city', 'Achrafieh', 'street', 'Street 9')))$q$)),
+('staff', 'edit: a place the delivery prices don''t cover is refused',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1), 'address', jsonb_build_object('governorate', 'Akkar', 'district', 'Akkar',
+        'city', 'Halba', 'street', 'Street 1')))$q$, 'error', 'edit_not_covered',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order()$q$)),
+('staff', 'edit: a PAID order that goes up = back to pending, "Customer owes $25", paid amount kept, cash to collect $25',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'pending' and (pg_temp.no()).paid_amount = 25 and (pg_temp.no()).total = 50
+      and private.cash_part(pg_temp.no()) = 25 and (private.track_view(pg_temp.no()) ->> 'to_pay')::numeric = 25
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like '%Customer owes $25.00%')
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Reopened for editing')$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$)),
+('staff', 'edit: a PAID order that goes down stays paid with "Refund owed $25"',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'paid' and (pg_temp.no()).refund_owed = 25 and (pg_temp.no()).total = 25$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(2); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1)))$q$)),
+('staff', 'edit: up then back down = paid again, nothing owed',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'paid' and (pg_temp.no()).paid_amount is null and (pg_temp.no()).refund_owed is null$q$, 'rows',
+    p_setup => $q$select pg_temp.whish_paid(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)));
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1)))$q$)),
+('staff', 'edit: a restaurant order already in the kitchen is marked "Changed"',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).kitchen_changed_at is not null and (pg_temp.no()).kitchen_change_note like 'Changed:%'$q$, 'rows',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.as_staff(); select pg_temp.new_order(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$)),
+('server', 'edit: a held reward stays while the order still meets its rules ($5 off, 2 pieces: total 50 − 5 + 3)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).reward_amount = 5 and (pg_temp.no()).discount = 5 and (pg_temp.no()).total = 48
+      and (pg_temp.loy_rew()).state = 'held'$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet('amount', 5, 20)));
+      select pg_temp.as_owner(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$)),
+('server', 'edit: a held reward whose minimum isn''t met any more is released (back in the wallet)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).reward_id is null and (pg_temp.no()).discount = 10 and (pg_temp.loy_rew()).state = 'ready'
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like '%Reward removed:%')$q$, 'rows',
+    p_setup => $q$select pg_temp.loy('stamps'); select pg_temp.loy_link(); select pg_temp.loy_pay(pg_temp.loy_w(pg_temp.loy_wallet('amount', 5, 20)));
+      select pg_temp.as_owner(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1), 'discount', 10))$q$)),
+('other shop', 'edit: another shop''s member can''t edit the order',
+  pg_temp.sec_check(null, null, $q$select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$, 'error', 'Order not found',
+    p_setup => $q$select pg_temp.as_staff(); select pg_temp.new_order();
+      select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
+('anon', 'edit: not from the browser without a login',
+  pg_temp.sec_check('anon', null, $q$select public.order_edit(gen_random_uuid(), '{"items": []}')$q$, 'error', 'permission denied'));
 
 -- =====================================================================
 -- RESULTS

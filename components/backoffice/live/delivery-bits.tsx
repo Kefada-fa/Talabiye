@@ -1,5 +1,6 @@
 "use client";
 
+import { owedAfterEdit } from "@/lib/orders/edit";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatPrice } from "@/lib/format";
@@ -360,10 +361,16 @@ export function ReturnForm({
 }
 
 /** "Returned · Refused at the door", "Refund owed $X", "Deposit kept $X" (cards, panel, invoice). */
-export function ReturnChips({ o }: { o: { returned: { reason: ReturnReason } | null; refundOwed: number | null; depositKept: number | null } }) {
-  if (!o.returned && o.refundOwed === null && o.depositKept === null) return null;
+export function ReturnChips({ o }: { o: { returned: { reason: ReturnReason } | null; refundOwed: number | null; depositKept: number | null;
+  status?: string; total?: number; paidBefore?: number | null; deposit?: { status: string; amount: number } } }) {
+  // An edit raised the total of a paid order: "Customer owes $X" (Step 12 Part 5).
+  const owes = o.status !== undefined && o.total !== undefined
+    ? owedAfterEdit({ status: o.status, total: o.total, paidBefore: o.paidBefore ?? null, depositPaid: o.deposit?.status === "paid" ? o.deposit.amount : 0 })
+    : null;
+  if (!o.returned && o.refundOwed === null && o.depositKept === null && owes === null) return null;
   return (
     <>
+      {owes !== null && <span className="rounded-full bg-status-refused-bg px-2 py-0.5 text-xs font-bold text-status-refused-fg">{fill(R.owes, { amount: formatPrice(owes) })}</span>}
       {o.returned && <span className="rounded-full bg-status-refused-bg px-2 py-0.5 text-xs font-bold text-status-refused-fg">{fill(R.chip, { reason: R.reasons[o.returned.reason] })}</span>}
       {o.refundOwed !== null && <span className="rounded-full bg-bo-attention px-2 py-0.5 text-xs font-bold text-bo-ink">{fill(R.refundOwed, { amount: formatPrice(o.refundOwed) })}</span>}
       {o.depositKept !== null && <span className="rounded-full bg-bo-page px-2 py-0.5 text-xs font-bold">{fill(R.depositKept, { amount: formatPrice(o.depositKept) })}</span>}

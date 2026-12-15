@@ -20,6 +20,8 @@ export type NewLine = {
   choices: LineChoices | null;
   choiceLines: string[];
   maxQuantity: number; // stock / safety cap at the time it was added
+  /** Editing an order: the order line this is (its price stays the one the customer saw). */
+  lineId?: string;
 };
 
 const cents = (n: number) => Math.round(n * 100);
@@ -53,7 +55,7 @@ export function piecesOf(lines: NewLine[], productId: string, variantId: string 
 export const itemsTotal = (lines: NewLine[]) => sumMoney(lines.map((l) => l.unitPrice * l.quantity));
 
 /** Discount typed as a new total (items + delivery) or as a % of the items. */
-export type DiscountInput = { mode: "none" | "total" | "percent"; value: string };
+export type DiscountInput = { mode: "none" | "amount" | "total" | "percent"; value: string };
 /** extra = a new total ABOVE the order (items + delivery): what the shop may add to the item prices ("above"). */
 export type DiscountResult = { amount: number; percent: number; total: number; extra: number; problem: "number" | "tooBig" | "above" | null };
 
@@ -68,6 +70,10 @@ export function discountFor(items: number, fee: number, d: DiscountInput): Disco
   if (d.mode === "none" || d.value.trim() === "") return out(0);
   const v = Number(d.value.trim().replace(",", "."));
   if (!Number.isFinite(v) || v < 0) return out(0, "number");
+  if (d.mode === "amount") {
+    if (cents(v) > cents(items)) return out(0, "tooBig");
+    return out(money(cents(v)));
+  }
   if (d.mode === "percent") {
     if (v > 100) return out(0, "tooBig");
     return out(money(Math.round((cents(items) * v) / 100)));

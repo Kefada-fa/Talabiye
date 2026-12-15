@@ -31,6 +31,8 @@ export type MsgOrder = {
   total: number;
   whish: { status: string; dueAt: string | null } | null;
   deposit: { status: string; amount: number };
+  /** Money paid before an edit raised the total (Step 12 Part 5): not asked again. */
+  paidBefore?: number | null;
   /** Items-only Whish: the customer still pays the delivery fee to the company's driver. */
   courierPays?: boolean;
   /** Items-only Whish: the delivery fee the customer pays the driver (orders.courier_fee). */
@@ -64,7 +66,7 @@ export function messagesFor(o: MsgOrder, hasWhish: boolean): TemplateKey[] {
 
 /** The ready text. `reviewLink` only for "review". */
 export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, reviewLink = "", now = Date.now()): string {
-  const depositPaid = o.deposit.status === "paid" ? o.deposit.amount : 0;
+  const depositPaid = (o.deposit.status === "paid" ? o.deposit.amount : 0) + (o.paidBefore ?? 0);
   const left = leftToPay({ total: o.total, paid: o.status === "paid", depositPaid });
   // The Whish reminder: THE Whish amount of the order's snapshot (items only → + the delivery fee line).
   const due = key === "whish"

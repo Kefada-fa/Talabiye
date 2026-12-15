@@ -23,6 +23,8 @@ import { isAvailable, priceRange } from "@/lib/storefront/pricing";
 import { productText, type Reader } from "@/lib/storefront/view";
 import type { DeliveryArea, StoreProduct } from "@/lib/storefront/types";
 import { soldOutNow } from "@/lib/restaurant/menu";
+import { editOrderAction } from "@/app/dashboard/live/edit/actions";
+import { editMoney } from "@/lib/orders/edit";
 import { createOrderAction, lookupPhoneAction, tableRoundAction, type CreateResult, type Lookup, type LookupAddress } from "@/app/dashboard/live/new/actions";
 import { FocusedPhoto } from "@/components/photo/focused-photo";
 import { ItemSheet } from "./item-sheet";
@@ -58,6 +60,25 @@ export type NewOrderSetup = {
   tables: { id: string; name: string; seats: number | null; zone: string | null; bill: number | null }[];
 };
 
+/** "Edit order": the order as it is now (Live → order → Edit order). */
+export type EditData = {
+  id: string;
+  number: string;
+  method: "delivery" | "pickup";
+  status: string;
+  total: number;
+  refundOwed: number | null;
+  paidBefore: number | null;
+  depositPaid: number;
+  customer: string;
+  shopDiscount: number;
+  fee: number;
+  notes: string;
+  reward: string | null;
+  lines: NewLine[];
+  addr: Address;
+};
+
 /** A box that is missing / wrong: its id ("phone", "street"…) + the message under it. */
 type Problem = { field: string; text: string };
 
@@ -65,7 +86,7 @@ function FieldError({ text }: { text?: string }) {
   return text ? <span className="text-sm font-semibold text-status-cancelled-fg">{text}</span> : null;
 }
 
-type Address = {
+export type Address = {
   areaId: string | null; governorate: string; district: string; city: string; neighbourhood: string;
   street: string; building: string; floor: string; apartment: string; details: string;
 };
@@ -81,18 +102,22 @@ const chip = (on: boolean) =>
  * Phone = the key: a number that ordered here before fills in the name, email and its addresses (latest first).
  * order_create decides everything again (stock, prices, coverage, rights).
  */
-export function NewOrder({ setup }: { setup: NewOrderSetup }) {
+export function NewOrder({ setup, edit }: { setup: NewOrderSetup; edit?: EditData }) {
   // A fresh form after each saved order (the page itself may be kept by the router).
   const [round, setRound] = useState({ n: 0, counter: false });
+  if (edit) return <NewOrderForm key={edit.id} setup={setup} startCounter={false} onSaved={() => {}} edit={edit} />;
   return <NewOrderForm key={round.n} setup={setup} startCounter={round.counter} onSaved={(counter) => setRound((r) => ({ n: r.n + 1, counter }))} />;
 }
 
-function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; startCounter: boolean; onSaved: (counter: boolean) => void }) {
+function NewOrderForm({ setup, startCounter, onSaved, edit }: { setup: NewOrderSetup; startCounter: boolean; onSaved: (counter: boolean) => void; edit?: EditData }) {
   const router = useRouter();
   const reader: Reader = { lang: setup.lang, def: setup.lang };
   const [now] = useState(() => Date.now());
-  const [step, setStep] = useState<Step>(startCounter ? "items" : "type");
-  const [method, setMethod] = useState<Method>(startCounter || !setup.deliveryOn ? "pickup" : "delivery");
+  // Editing: no Type step (the type stays); Customer = the address (delivery).
+  const steps: Step[] = edit ? ["customer", "items", "review"] : STEPS;
+  const [step, setStep] = useState<Step>(edit ? (edit.method === "delivery" ? "customer" : "items") : startCounter ? "items" : "type");
+  const [method, setMethod] = useState<Method>(edit ? edit.method : startCounter || !setup.deliveryOn ? "pickup" : "delivery");
+  const [note, setNote] = useState("");
   // Counter sale: pickup, "Customer is here — pay now".
   const [counter, setCounter] = useState(startCounter);
   const [recUsd, setRecUsd] = useState("");
@@ -104,18 +129,18 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [addr, setAddr] = useState<Address>(NO_ADDRESS);
+  const [addr, setAddr] = useState<Address>(edit?.addr ?? NO_ADDRESS);
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [looking, startLookup] = useTransition();
-  const [lines, setLines] = useState<NewLine[]>([]);
+  const [lines, setLines] = useState<NewLine[]>(edit?.lines ?? []);
   const [open, setOpen] = useState<StoreProduct | null>(null);
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string | null>(null);
-  const [discount, setDiscount] = useState<DiscountInput>({ mode: "none", value: "" });
+  const [discount, setDiscount] = useState<DiscountInput>(edit && edit.shopDiscount > 0 ? { mode: "amount", value: String(edit.shopDiscount) } : { mode: "none", value: "" });
   // null = the fee from the delivery prices (filled in by itself); a string = typed by an owner.
   const [ownFee, setOwnFee] = useState<string | null>(null);
   const [payment, setPayment] = useState<"cod" | "whish">("cod");
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(edit?.notes ?? "");
   const [notice, setNotice] = useState<string | null>(null);
   // The step whose missing boxes are shown (after pressing Next / Save on it); they update as they are fixed.
   const [tried, setTried] = useState<Step | null>(null);
@@ -133,16 +158,22 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
 
   // ---------- money
   const items = itemsTotal(lines);
-  const quote = method === "delivery" ? deliveryQuote(setup.prices, { areaId: addr.areaId, governorate: addr.governorate || null }, items) : { fee: 0, covered: true, free: false };
+  // Editing: the order's own fee while the place (area / governorate) stays the same.
+  const placeChanged = !!edit && (addr.areaId !== edit.addr.areaId || addr.governorate !== edit.addr.governorate);
+  const quote = method !== "delivery" ? { fee: 0, covered: true, free: false }
+    : edit && !placeChanged ? { fee: edit.fee, covered: true, free: edit.fee === 0 }
+    : deliveryQuote(setup.prices, { areaId: addr.areaId, governorate: addr.governorate || null }, items);
   const canFee = can(setup.role, "change_delivery_fee");
   const feeTyped = method === "delivery" && canFee && ownFee !== null && ownFee.trim() !== "" ? Number(ownFee.replace(",", ".")) : null;
   const feeBad = feeTyped !== null && (!Number.isFinite(feeTyped) || feeTyped < 0 || feeTyped > 1000);
   const fee = method === "delivery" ? (feeTyped !== null && !feeBad ? Math.round(feeTyped * 100) / 100 : quote.fee) : 0;
   const canDiscount = can(setup.role, "give_discount");
   // Dine-in: no discount / fee here (the bill has its own).
-  const disc = discountFor(items, fee ?? 0, canDiscount && method !== "dine_in" ? discount : { mode: "none", value: "" });
+  // Staff editing an order keep the owner's discount as it is.
+  const kept: DiscountInput = edit && edit.shopDiscount > 0 ? { mode: "amount", value: String(edit.shopDiscount) } : { mode: "none", value: "" };
+  const disc = discountFor(items, fee ?? 0, method === "dine_in" ? { mode: "none", value: "" } : canDiscount ? discount : kept);
   // A new total above the order: added to the item prices once the owner confirms (right change_price).
-  const canRaise = can(setup.role, "change_price");
+  const canRaise = can(setup.role, "change_price") && !edit;
   const [raiseOk, setRaiseOk] = useState<number | null>(null);
   const raise = disc.problem === "above" && canRaise && raiseOk === disc.extra ? disc.extra : 0;
   const total = sumMoney([items, -disc.amount, fee ?? 0, raise]);
@@ -202,11 +233,13 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
     if (s === "customer" && method === "dine_in") {
       if (!table) add("table", E.table);
     } else if (s === "customer") {
-      // Counter sale: the customer is optional (a phone, when typed, must be right).
-      if (counter ? phone.trim() !== "" && !phoneE164 : !phoneE164) add("phone", E.phone);
-      if (!counter && !name.trim()) add("name", E.name);
-      if (email.trim() && !cleanEmail(email)) add("email", E.email);
-      if (!counter && !source) add("source", E.source);
+      // Counter sale: the customer is optional (a phone, when typed, must be right). Editing: the customer stays.
+      if (!edit) {
+        if (counter ? phone.trim() !== "" && !phoneE164 : !phoneE164) add("phone", E.phone);
+        if (!counter && !name.trim()) add("name", E.name);
+        if (email.trim() && !cleanEmail(email)) add("email", E.email);
+        if (!counter && !source) add("source", E.source);
+      }
       if (method === "delivery") {
         if (areasMode && !addr.areaId) add("area", E.area);
         if (!areasMode && govMode && !addr.governorate) add("governorate", E.governorate);
@@ -240,9 +273,9 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
       el.focus({ preventScroll: true });
     }
   });
-  const blockedAt = (target: Step) => STEPS.slice(0, STEPS.indexOf(target)).find((s) => problems(s).length > 0) ?? null;
+  const blockedAt = (target: Step) => steps.slice(0, steps.indexOf(target)).find((s) => problems(s).length > 0) ?? null;
   function go(target: Step) {
-    const at = STEPS.indexOf(target) > STEPS.indexOf(step) ? blockedAt(target) : null;
+    const at = steps.indexOf(target) > steps.indexOf(step) ? blockedAt(target) : null;
     if (at) {
       setStep(at);
       setTried(at);
@@ -255,7 +288,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
   }
 
   function save() {
-    const at = STEPS.find((s) => problems(s).length > 0);
+    const at = steps.find((s) => problems(s).length > 0);
     if (at) {
       setStep(at);
       setTried(at);
@@ -264,6 +297,21 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
     }
     setResult(null);
     startSave(async () => {
+      if (edit) {
+        const r = await editOrderAction({
+          orderId: edit.id,
+          address: method === "delivery" ? addr : null,
+          notes, note, discount: disc.amount, deliveryFee: feeChanged ? fee : null,
+          kept: lines.filter((l) => l.lineId).map((l) => ({ lineId: l.lineId!, quantity: l.quantity })),
+          added: JSON.stringify(lines.filter((l) => !l.lineId).map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.choices ? { choices: l.choices } : {}) }))),
+        });
+        if (!r.ok) {
+          setResult(r);
+          return;
+        }
+        router.push(`/dashboard/live?open=${edit.id}`);
+        return;
+      }
       if (method === "dine_in") {
         // A staff round on the table's bill (table_add_items: the same checks; opens the bill when the table is free).
         const t = await tableRoundAction(tableId!, JSON.stringify(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.choices ? { choices: l.choices } : {}) }))));
@@ -311,17 +359,18 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
   const shown = products.filter((p) => (!cat || p.categories.includes(cat)) && (!query.trim() || matchesSearch(query, productText(p, "name", reader), p.code, p.brand)));
   const counts = countByProduct(lines);
 
-  const stepIndex = STEPS.indexOf(step);
+  const stepIndex = steps.indexOf(step);
+  const money = edit ? editMoney(edit, total) : null;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-bo-heading text-2xl font-semibold">{N.title}</h1>
-        <Link href="/dashboard/live" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{N.back}</Link>
+        <h1 className="font-bo-heading text-2xl font-semibold">{edit ? fill(N.edit.title, { number: edit.number }) : N.title}</h1>
+        <Link href={edit ? `/dashboard/live?open=${edit.id}` : "/dashboard/live"} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{N.back}</Link>
       </div>
 
       <nav aria-label={N.stepsLabel}>
-        <ol className="grid grid-cols-4 gap-2">
-          {STEPS.map((s, i) => (
+        <ol className={`grid gap-2 ${edit ? "grid-cols-3" : "grid-cols-4"}`}>
+          {steps.map((s, i) => (
             <li key={s}>
               <button
                 type="button"
@@ -405,6 +454,10 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
       {step === "customer" && method !== "dine_in" && (
         <section className="flex flex-col gap-4 rounded-bo-card border border-bo-border bg-bo-card p-4">
           <h2 className="font-semibold">{N.customer.title}</h2>
+          {edit && (
+            <p className="text-sm"><strong>{edit.customer || "—"}</strong> <span className="text-bo-muted">· {N.edit.customerFixed}</span></p>
+          )}
+          {!edit && (
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={label}>
               {N.customer.phone}{counter ? ` ${N.counter.optional}` : ""}
@@ -434,8 +487,9 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
               <FieldError text={err("email")} />
             </label>
           </div>
+          )}
 
-          {!counter && (
+          {!counter && !edit && (
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-sm font-semibold">{N.customer.source}</legend>
               <div tabIndex={-1} data-invalid={!!err("source")} className={`flex flex-wrap gap-2 rounded-xl outline-none${err("source") ? " p-1 ring-2 ring-status-cancelled-fg" : ""}`}>
@@ -535,7 +589,11 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
                 </div>
               )}
               {quote.covered && quote.fee !== null && (
-                <p className="text-sm font-semibold">{fill(N.customer.feeLine, { fee: quote.free ? N.bar.free : formatPrice(quote.fee) })}</p>
+                <p className="text-sm font-semibold">
+                  {edit
+                    ? fill(placeChanged ? N.edit.feeNew : N.edit.fee, { fee: quote.free ? N.bar.free : formatPrice(quote.fee) })
+                    : fill(N.customer.feeLine, { fee: quote.free ? N.bar.free : formatPrice(quote.fee) })}
+                </p>
               )}
             </fieldset>
           )}
@@ -622,6 +680,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
               <h2 className="font-semibold">{N.review.customer}</h2>
               <button type="button" className="min-h-11 px-2 font-semibold text-bo-accent underline" onClick={() => go("customer")}>{N.review.edit}</button>
             </div>
+            {edit && <p><strong>{edit.customer || "—"}</strong></p>}
             {method === "dine_in" ? (
               <>
                 <p className="text-base font-semibold">{fill(N.table.review, { name: table?.name ?? "" })}</p>
@@ -629,7 +688,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
               </>
             ) : (
             <>
-            <p><strong>{name}</strong> · <span dir="ltr">{phone}</span>{email ? ` · ${email}` : ""}{source ? ` · ${sourceLabel(source)}` : ""}</p>
+            {!edit && <p><strong>{name}</strong> · <span dir="ltr">{phone}</span>{email ? ` · ${email}` : ""}{source ? ` · ${sourceLabel(source)}` : ""}</p>}
             <p className="text-bo-muted">
               {method === "pickup"
                 ? N.review.noAddress
@@ -686,7 +745,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
               {canDiscount ? (
                 <>
                   <div className="flex gap-2">
-                    {(["none", "total", "percent"] as const).map((m) => (
+                    {(edit ? (["none", "amount", "total", "percent"] as const) : (["none", "total", "percent"] as const)).map((m) => (
                       <button key={m} type="button" aria-pressed={discount.mode === m} onClick={() => setDiscount({ mode: m, value: "" })} className={chip(discount.mode === m)}>
                         {N.discount[m]}
                       </button>
@@ -694,7 +753,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
                   </div>
                   {discount.mode !== "none" && (
                     <label className={label}>
-                      {discount.mode === "total" ? N.discount.totalLabel : N.discount.percentLabel}
+                      {discount.mode === "total" ? N.discount.totalLabel : discount.mode === "amount" ? N.discount.amountLabel : N.discount.percentLabel}
                       <input aria-invalid={!!err("discount")} data-invalid={!!err("discount")} className={`${field}${err("discount") ? " border-status-cancelled-fg ring-1 ring-status-cancelled-fg" : ""}`} inputMode="decimal" dir="ltr" maxLength={10} value={discount.value} onChange={(e) => setDiscount({ ...discount, value: e.target.value })} />
                     </label>
                   )}
@@ -722,9 +781,10 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
                   {disc.problem && disc.problem !== "above" && <p role="alert" className="font-semibold text-status-cancelled-fg">{disc.problem === "tooBig" ? N.discount.tooBig : N.discount.number}</p>}
                 </>
               ) : (
-                <p className="text-bo-muted">{N.discount.ownersOnly}</p>
+                <p className="text-bo-muted">{edit && edit.shopDiscount > 0 ? fill(N.discount.ownersOnlyKept, { amount: formatPrice(edit.shopDiscount) }) : N.discount.ownersOnly}</p>
               )}
             </div>
+            {!edit && (
             <fieldset className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
               <legend className="sr-only">{N.payment.title}</legend>
               <p className="font-semibold" aria-hidden>{N.payment.title}</p>
@@ -765,6 +825,7 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
                 </div>
               )}
             </fieldset>
+            )}
             <label className={`${label} rounded-bo-card border border-bo-border bg-bo-card p-4`}>
               {N.notes}
               <textarea className={`${field} min-h-20 py-2`} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -772,7 +833,27 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
           </div>
           )}
 
-          {method !== "dine_in" && belowMinimum(setup.minOrder, items) && (
+          {edit && (
+            <div className="flex flex-col gap-2 rounded-bo-card border border-bo-border bg-bo-card p-4 text-sm">
+              <p className="text-bo-muted">{fill(N.edit.before, { total: formatPrice(edit.total) })} → <strong className="text-bo-ink">{formatPrice(total)}</strong></p>
+              {money && money.owes > 0 && (
+                <p role="status" className="rounded-xl bg-status-refused-bg p-3 font-semibold text-status-refused-fg">
+                  {fill(N.edit.owes, { amount: formatPrice(money.owes), paid: formatPrice(sumMoney([total, -money.owes])) })}
+                </p>
+              )}
+              {money && money.refund > 0 && (
+                <p role="status" className="rounded-xl bg-bo-attention-bg p-3 font-semibold text-bo-attention-text">{fill(N.edit.refund, { amount: formatPrice(money.refund) })}</p>
+              )}
+              {money && money.owes === 0 && money.refund === 0 && <p className="font-semibold">{N.edit.paidSame}</p>}
+              {edit.reward && <p className="text-bo-muted">{fill(N.edit.reward, { label: edit.reward })}</p>}
+              <label className={label}>
+                {N.edit.note}
+                <input className={field} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+              </label>
+            </div>
+          )}
+
+          {!edit && method !== "dine_in" && belowMinimum(setup.minOrder, items) && (
             <p role="status" className="rounded-xl bg-bo-attention-bg p-3 text-sm text-bo-attention-text">{fill(N.minimum, { min: formatPrice(setup.minOrder ?? 0) })}</p>
           )}
           {result && (
@@ -798,14 +879,14 @@ function NewOrderForm({ setup, startCounter, onSaved }: { setup: NewOrderSetup; 
         </dl>
         <div className="mt-2 flex gap-2">
           {stepIndex > 0 && (
-            <button type="button" onClick={() => go(STEPS[stepIndex - 1])} className="min-h-12 rounded-xl border border-bo-border px-5 font-semibold">{N.prev}</button>
+            <button type="button" onClick={() => go(steps[stepIndex - 1])} className="min-h-12 rounded-xl border border-bo-border px-5 font-semibold">{N.prev}</button>
           )}
           {step === "review" ? (
             <button type="button" onClick={save} disabled={saving} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white disabled:opacity-50">
-              {saving ? N.review.saving : method === "dine_in" ? N.table.save : counter ? N.counter.save : N.review.save}
+              {saving ? N.review.saving : edit ? N.edit.save : method === "dine_in" ? N.table.save : counter ? N.counter.save : N.review.save}
             </button>
           ) : (
-            <button type="button" onClick={() => go(STEPS[stepIndex + 1])} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white">{N.next}</button>
+            <button type="button" onClick={() => go(steps[stepIndex + 1])} className="min-h-12 flex-1 rounded-xl bg-bo-accent px-5 font-semibold text-white">{N.next}</button>
           )}
         </div>
       </div>

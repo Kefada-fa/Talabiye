@@ -19,6 +19,8 @@ const CODES = [
   "reward_type", "reward_gone", "reward_points", "reward_min", "reward_item", "reward_signin", "reward_email", "reward_bill_taken", "email_bad",
   // Counter sale (Step 12 Part 4)
   "cash_short",
+  // Editing an order (Step 12 Part 5)
+  "edit_locked", "edit_empty", "edit_not_covered",
 ] as const;
 export type OrderErrorCode = (typeof CODES)[number];
 
@@ -54,7 +56,7 @@ export function orderErrorText(code: string | undefined, details: string | null 
       return fill(e.item_not_now, { item: s("item"), from: short(p.from), to: short(p.to) });
     default:
       return fill(e[code as Exclude<OrderErrorCode, "closed_now" | "item_not_now" | "item_not_for_type" | "reward_min" | "cash_short">], {
-        item: s("item"), group: s("group"), max: s("max"), option: s("option"), step: s("step"), choice: s("choice"),
+        item: s("item"), group: s("group"), max: s("max"), option: s("option"), step: s("step"), choice: s("choice"), place: s("place"),
       });
   }
 }
