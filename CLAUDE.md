@@ -60,7 +60,7 @@ FEATURES only, never for product rules.**
   `YYYYMMDDHHMMSS_description.sql`). Never edit a migration that has
   already been run — add a new one instead. The user runs them in the
   Supabase SQL Editor.
-- `supabase/seed.sql` creates the 5 DEMO shops (re-runnable; menu-demo also has tables T1–T8, an open bill on T5, a round waiting for an OK on T3 — it expires 15 min after seeding — and 2 delivery orders; glow-demo has 11 orders across the Live columns + one phone refused elsewhere): `kefada-demo`
+- `supabase/seed.sql` creates the 5 DEMO shops (re-runnable; menu-demo also has tables T1–T8, an open bill on T5, a round waiting for an OK on T3 — it expires 15 min after seeding — and 2 delivery orders; glow-demo has 11 orders across the Live columns + one phone refused elsewhere; Step 12: both have shop-entered orders (WhatsApp / Instagram / Phone) + a counter sale, glow-demo an open EXCHANGE of Leila's delivered order, menu-demo a FREE order — made with place_order in shop mode, since the seed runs as admin, not a member): `kefada-demo`
   (Atelier), `glow-demo`, `pulse-demo`, `menu-demo`, `bloom-demo` — one per
   theme, mixed items, filled sections. It deletes/changes ONLY those exact
   slugs (a fingerprint check at the end aborts if any other shop or item

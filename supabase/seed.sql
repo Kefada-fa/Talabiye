@@ -8,6 +8,8 @@
 --        pulse-demo   Pulse    electronics: flash deal, specs
 --        menu-demo    Menu     restaurant: add-ons, meal deal, time slots, dine-in
 --        (Step 11 D: glow-demo + menu-demo each have 2 approved reviews + 1 delivered order to review)
+--        (Step 12: both have orders the shop entered — WhatsApp / Instagram / Phone — and a counter sale;
+--         glow-demo has an open EXCHANGE, menu-demo a FREE order)
 --        bloom-demo   Bloom    gifts: gift wrap, occasions
 --        (Loyalty: menu-demo = Stamp card + Spin the wheel, glow-demo = Points + Scratch card,
 --         with demo customers that already have rewards)
@@ -689,6 +691,150 @@ insert into public.delivery_drivers (shop_id, name, phone, position)
 select s.id, x.name, x.phone, x.pos
 from public.shops s, (values ('Ali', '+96170333001', 1), ('Sami', '+96171333002', 2)) as x(name, phone, pos)
 where s.slug = 'menu-demo';
+
+-- ---- Step 12 demo: orders the SHOP entered ("+ New order"), a counter sale, an exchange, a free order ----
+-- The seed runs as the admin (not a shop member), so it uses the same path "+ New order" uses inside:
+-- place_order in SHOP MODE (one-time key in app.shop_order) → confirmed at once, source kept.
+--   glow-demo: a WhatsApp delivery, an Instagram pickup, a Phone order with a $2 discount, a counter sale
+--              (paid cash, picked up), and an EXCHANGE: Leila's delivered order (1 serum) → a linked
+--              "Exchange of …" order (1 brush set + a $3 exchange delivery fee), still open on Live, so the
+--              original invoice shows "Exchange … is still open". Her serum goes back in stock once the
+--              exchange is delivered and paid.
+--   menu-demo: a WhatsApp delivery, a Phone order, a counter sale (picked up) and a FREE ORDER
+--              (Restaurant mode never exchanges food: everything $0, "on the house").
+create or replace function pg_temp.shop_order(
+  p_slug text, p_name text, p_phone text, p_method text, p_source text, p_items jsonb,
+  p_place jsonb default '{}'::jsonb, p_extras jsonb default '{}'::jsonb, p_notes text default null
+) returns uuid language plpgsql as $$
+declare
+  v_key text := encode(extensions.gen_random_bytes(16), 'hex');
+  r     jsonb;
+begin
+  perform set_config('app.shop_order', v_key, true);
+  perform set_config('app.order_payment', 'cod', true);
+  r := public.place_order(p_slug, p_name, p_phone, p_method, p_place ->> 'governorate', p_place ->> 'district',
+         p_place ->> 'city', null, p_place ->> 'street', null, p_notes, p_items, true,
+         p_extras || jsonb_build_object('shop_order', v_key, 'source', p_source));
+  perform set_config('app.shop_order', '', true);
+  perform set_config('app.order_payment', '', true);
+  if not coalesce((r ->> 'ok')::boolean, false) then
+    raise exception 'seed: demo order refused: %', r;
+  end if;
+  return (r ->> 'order_id')::uuid;
+end $$;
+
+-- A counter sale: paid in cash at once (rounded up to the next $5), picked up.
+create or replace function pg_temp.counter_paid(p_id uuid) returns void language plpgsql as $$
+declare v_total numeric := (select total from public.orders where id = p_id);
+begin
+  update public.orders set status = 'paid', kitchen_state = case when kitchen_state is null then null else 'done' end,
+         cash_received = ceil(v_total / 5) * 5, cash_received_lbp = 0, cash_change = ceil(v_total / 5) * 5 - v_total
+   where id = p_id;
+  insert into public.order_history (shop_id, order_id, text, actor_label)
+  select shop_id, id, 'Paid at the counter (cash)', 'Shop' from public.orders where id = p_id;
+end $$;
+
+do $$
+declare
+  v_glow  uuid := (select id from public.shops where slug = 'glow-demo');
+  v_menu  uuid := (select id from public.shops where slug = 'menu-demo');
+  v_serum uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'glow-demo') and name = 'Hydrating Face Serum 30ml');
+  v_brush uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'glow-demo') and name = 'Makeup Brush Set');
+  v_area  uuid := (select id from public.shop_delivery_areas where shop_id = (select id from public.shops where slug = 'menu-demo') and visible order by position limit 1);
+  f uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'menu-demo') and name = 'Falafel Wrap');
+  h uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'menu-demo') and name = 'Halloumi Manakeesh');
+  c uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'menu-demo') and name = 'Cola');
+  beirut jsonb := '{"governorate": "Beirut", "district": "Beirut", "city": "Achrafieh", "street": "Street 7"}';
+  v_id   uuid;
+  v_orig public.orders%rowtype;
+  v_new  public.orders%rowtype;
+  v_line public.order_items%rowtype;
+  v_credit numeric;
+  v_disc numeric;
+  v_spill numeric;
+  v_feeoff numeric;
+  item   jsonb;
+begin
+  -- ---------------- glow-demo ----------------
+  -- A delivery of new stock first (the Live demo orders above sold most of it).
+  update public.products set stock = stock + 10 where id in (v_serum, v_brush) and stock is not null;
+  v_id := pg_temp.shop_order('glow-demo', 'Celine', '70111020', 'delivery', 'whatsapp',
+            jsonb_build_array(jsonb_build_object('product_id', v_serum, 'variant_id', null, 'quantity', 1)), beirut);
+  update public.orders set created_at = now() - interval '25 minutes' where id = v_id;
+
+  v_id := pg_temp.shop_order('glow-demo', 'Yara', '71111021', 'pickup', 'instagram',
+            jsonb_build_array(jsonb_build_object('product_id', v_brush, 'variant_id', null, 'quantity', 1)));
+  update public.orders set created_at = now() - interval '50 minutes' where id = v_id;
+
+  v_id := pg_temp.shop_order('glow-demo', 'Fadi', '76111022', 'delivery', 'phone',
+            jsonb_build_array(jsonb_build_object('product_id', v_serum, 'variant_id', null, 'quantity', 2)), beirut,
+            '{"discount": 2}'::jsonb, 'Call before coming');
+  update public.orders set shop_discount = 2, created_at = now() - interval '70 minutes' where id = v_id;
+  perform private.order_tva_recalc(v_id);
+
+  v_id := pg_temp.shop_order('glow-demo', '', '', 'pickup', 'counter',
+            jsonb_build_array(jsonb_build_object('product_id', v_brush, 'variant_id', null, 'quantity', 1)));
+  perform pg_temp.counter_paid(v_id);
+  update public.orders set created_at = now() - interval '2 hours' where id = v_id;
+
+  -- The exchange: Leila's order, delivered + paid yesterday …
+  v_id := pg_temp.shop_order('glow-demo', 'Leila', '70111023', 'delivery', 'whatsapp',
+            jsonb_build_array(jsonb_build_object('product_id', v_serum, 'variant_id', null, 'quantity', 1)), beirut);
+  update public.orders set status = 'paid' where id = v_id;                       -- → delivered (company cash collected)
+  update public.orders set created_at = now() - interval '2 days', stage_at = now() - interval '1 day' where id = v_id;
+  select * into v_orig from public.orders where id = v_id;
+  select * into v_line from public.order_items where order_id = v_id limit 1;
+  -- … she gives back the serum and takes the brush set (+ $3 exchange delivery fee): the same steps as order_exchange.
+  v_credit := round(v_line.unit_price * (v_orig.subtotal - v_orig.discount + coalesce(v_orig.tva_added, 0)) / v_orig.subtotal, 2);
+  update public.order_items set exchanged_qty = 1 where id = v_line.id;
+  v_id := pg_temp.shop_order('glow-demo', 'Leila', '70111023', 'delivery', 'other',
+            jsonb_build_array(jsonb_build_object('product_id', v_brush, 'variant_id', null, 'quantity', 1)), beirut,
+            '{"delivery_fee": 3}'::jsonb, 'Exchange of ' || v_orig.display_number);
+  select * into v_new from public.orders where id = v_id;
+  v_disc := least(v_credit, v_new.subtotal);
+  v_spill := v_credit - v_disc;
+  v_feeoff := least(v_spill, v_new.delivery_fee);
+  update public.orders
+     set source = 'exchange', exchange_of = v_orig.id, exchange_credit = v_credit, discount = v_disc, shop_discount = 0,
+         delivery_fee = v_new.delivery_fee - v_feeoff, refund_owed = nullif(round(v_spill - v_feeoff, 2), 0),
+         created_at = now() - interval '3 hours'
+   where id = v_id;
+  perform private.order_tva_recalc(v_id);
+  insert into public.order_exchange_lines (shop_id, exchange_id, order_id, line_id, quantity, damaged, credit)
+  values (v_glow, v_id, v_orig.id, v_line.id, 1, false, v_credit);
+  select * into v_new from public.orders where id = v_id;
+  insert into public.order_history (shop_id, order_id, text, actor_label) values
+    (v_glow, v_orig.id, 'Exchange → ' || v_new.display_number || ': 1 × ' || v_line.name || ' — back in stock when delivered + paid; credit $'
+                        || to_char(v_credit, 'FM999990.00'), 'Shop'),
+    (v_glow, v_new.id, 'Exchange of ' || v_orig.display_number || ': 1 × ' || v_line.name || ' — back in stock when delivered + paid; credit $'
+                       || to_char(v_credit, 'FM999990.00') || '; customer pays $' || to_char(v_new.total, 'FM999990.00'), 'Shop');
+
+  -- ---------------- menu-demo (Restaurant mode) ----------------
+  v_id := pg_temp.shop_order('menu-demo', 'Hassan', '70222010', 'delivery', 'whatsapp',
+            jsonb_build_array(jsonb_build_object('product_id', f, 'variant_id', null, 'quantity', 2),
+                              jsonb_build_object('product_id', c, 'variant_id', null, 'quantity', 2)),
+            '{"street": "Clemenceau Street"}'::jsonb, jsonb_build_object('area_id', v_area));
+  update public.orders set created_at = now() - interval '10 minutes' where id = v_id;
+
+  v_id := pg_temp.shop_order('menu-demo', 'Rola', '71222011', 'delivery', 'phone',
+            jsonb_build_array(jsonb_build_object('product_id', h, 'variant_id', null, 'quantity', 2)),
+            '{"street": "Sadat Street"}'::jsonb, jsonb_build_object('area_id', v_area), 'Extra napkins please');
+  update public.orders set created_at = now() - interval '18 minutes' where id = v_id;
+
+  v_id := pg_temp.shop_order('menu-demo', '', '', 'pickup', 'counter',
+            jsonb_build_array(jsonb_build_object('product_id', f, 'variant_id', null, 'quantity', 1),
+                              jsonb_build_object('product_id', c, 'variant_id', null, 'quantity', 1)));
+  perform pg_temp.counter_paid(v_id);
+  update public.orders set created_at = now() - interval '90 minutes' where id = v_id;
+
+  -- A free order (on the house): the customer complained yesterday, the restaurant sends it again for $0.
+  v_id := pg_temp.shop_order('menu-demo', 'Karim', '76222012', 'delivery', 'whatsapp',
+            jsonb_build_array(jsonb_build_object('product_id', f, 'variant_id', null, 'quantity', 2)),
+            '{"street": "Hamra Street"}'::jsonb, jsonb_build_object('area_id', v_area, 'delivery_fee', 0),
+            'On the house — sorry about yesterday''s cold wraps');
+  update public.orders set discount = subtotal, shop_discount = subtotal, created_at = now() - interval '5 minutes' where id = v_id;
+  perform private.order_tva_recalc(v_id);
+end $$;
 
 -- ===================== bloom-demo · Bloom (gifts) =====================
 do $$
