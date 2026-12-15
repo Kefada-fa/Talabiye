@@ -19,3 +19,10 @@ test("S12-1: counter sales say how they were paid; change in $ and LBP", async (
   assert.equal(changeText(2.17, 89500), "$2.17 or 194,000 LBP");
   assert.equal(changeText(2, null), "$2.00");
 });
+
+test("S12-2: the ticket says 'Changed' once", async () => {
+  const { changedLine } = await import("../lib/restaurant/kitchen-text");
+  assert.equal(changedLine("Changed", "Changed: Falafel Wrap: 1 → 2"), "Changed: Falafel Wrap: 1 → 2");
+  assert.equal(changedLine("Changed", "Moved to table T2"), "Changed: Moved to table T2");
+  assert.equal(changedLine("Changed", ""), "Changed");
+});

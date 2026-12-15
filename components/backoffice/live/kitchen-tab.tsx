@@ -4,6 +4,7 @@ import { usePoll } from "@/lib/backoffice/use-poll";
 import { useCallback, useRef, useState, useTransition } from "react";
 import { fill, t } from "@/lib/i18n";
 import type { KitchenOrder } from "@/lib/restaurant/kitchen";
+import { changedLine } from "@/lib/restaurant/kitchen-text";
 import { getKitchenAction, kitchenClearAction, kitchenReadyAction, type KitchenResult } from "@/app/dashboard/live/actions";
 import { useLiveSound } from "./live-sound";
 import { PrintButton } from "@/components/backoffice/print-sheet";
@@ -118,7 +119,7 @@ function Ticket({ o, now, busy, onReady, onClear }: { o: KitchenOrder; now: numb
 
       {o.changed !== null && (
         <p role="status" className="rounded-xl bg-bo-attention-bg p-2 text-sm font-semibold text-bo-attention-text">
-          {k.changed}{o.changed ? ` — ${o.changed}` : ""}{" "}
+          {changedLine(k.changed, o.changed)}{" "}
           <PrintButton href={`/dashboard/kitchen/ticket/${o.id}`} className="underline" label={<>{k.reprint}</>} />
         </p>
       )}

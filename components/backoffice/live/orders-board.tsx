@@ -762,7 +762,7 @@ function MoneyBox({
           <button type="button" disabled={busy} className={btnMain} onClick={() => void onRun(() => depositPaidAction(d.id))}>{M.depositPaidBtn}</button>
         </div>
       )}
-      {d.deposit.status === "none" && !asking && d.stage !== "delivered" && (
+      {d.deposit.status === "none" && !asking && d.stage !== "delivered" && d.total > 0 && (
         <button type="button" className={btn} onClick={() => setAsking(true)}>{M.depositAsk}</button>
       )}
       {d.deposit.status === "none" && asking && (
