@@ -1226,6 +1226,12 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     "Paid in cash at the counter" / "Paid by Whish", total 0 = "Nothing to pay"), change = `changeText` ($ or LBP);
     no name = "Walk-in customer"; shop-entered orders: "From: … · entered by the shop · no rewards" + "Shop note"; free
     orders "Free order −$X" (`totalsView().free`); history "Waiting for the extra $X".
+- **Fix round S12-2 (migrations 20270103200000 + 201000):** an order that ends (cancelled / refused / returned) with
+    money received gets `refund_owed` = what the shop holds (paid: total + refund owed; else paid_amount + a paid deposit
+    when the SHOP cancels; refused / returned keep the deposit = deposit_kept) — trigger `private.refund_on_end`, history
+    "Refund owed $X (money already received)". Exchange money back waits in `orders.exchange_refund` and opens as
+    refund_owed only when the exchange is picked up / delivered (`orders_zz_exchange_refund_open`, runs after
+    sync_stage); undone = nothing owed. Edit Review = `editReview()` (same `whishDue` as the panel). `changedLine()`.
 - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).
