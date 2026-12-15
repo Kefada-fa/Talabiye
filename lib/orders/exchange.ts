@@ -4,7 +4,7 @@
 
 const cents = (n: number) => Math.round(n * 100) / 100 || 0; // never -0
 
-export type ExchangeBlock = "restaurant" | "locked" | "late" | null;
+export type ExchangeBlock = "restaurant" | "locked" | "late" | "open" | null;
 
 /** The last moment an order can be exchanged (null = no limit). */
 export function exchangeUntil(finishedAt: string | null, days: number | null): Date | null {
@@ -15,7 +15,7 @@ export function exchangeUntil(finishedAt: string | null, days: number | null): D
 
 /** Why "Exchange" can't be offered (null = it can). */
 export function exchangeBlock(
-  o: { restaurant: boolean; method: string; stage: string | null; status: string; tableRound: boolean; finishedAt: string | null; days: number | null },
+  o: { restaurant: boolean; method: string; stage: string | null; status: string; tableRound: boolean; finishedAt: string | null; days: number | null; openExchange?: string | null },
   now: Date = new Date(),
 ): ExchangeBlock {
   if (o.restaurant) return "restaurant";
@@ -24,7 +24,14 @@ export function exchangeBlock(
   if (o.status !== "pending" && o.status !== "paid") return "locked";
   const until = exchangeUntil(o.finishedAt, o.days);
   if (until && until.getTime() < now.getTime()) return "late";
+  if (o.openExchange) return "open";
   return null;
+}
+
+/** An exchange not settled yet: not cancelled / refused / returned, and not (delivered or picked up AND paid). */
+export function exchangeOpen(e: { status: string; stage: string | null }): boolean {
+  if (e.status === "cancelled" || e.status === "refused" || e.stage === "returned") return false;
+  return !(e.status === "paid" && (e.stage === "delivered" || e.stage === "picked_up"));
 }
 
 /** What the customer really paid per $1 of item price (discount off, TVA added on top in). */

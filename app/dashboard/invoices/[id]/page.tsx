@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getLiveDetail } from "@/lib/orders/live";
 import { invoiceState, isFinished } from "@/lib/orders/invoices";
 import { isOrderSource, sourceLabel } from "@/lib/orders/sources";
-import { exchangeBlock, exchangeUntil } from "@/lib/orders/exchange";
+import { exchangeBlock, exchangeOpen, exchangeUntil } from "@/lib/orders/exchange";
 import { can } from "@/lib/backoffice/rights";
 import { ReturnChips } from "@/components/backoffice/live/delivery-bits";
 import { InvoiceChip } from "@/components/backoffice/invoices/invoice-chip";
@@ -125,6 +125,8 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
             </div>
           ) : ex.block === "late" ? (
             <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.late, { days: ex.days ?? 0 })}</p>
+          ) : ex.block === "open" ? (
+            <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.open, { number: ex.open ?? "" })}</p>
           ) : null
         )}
         {!finished && !otherShop && (
@@ -176,7 +178,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
             </ul>
             <dl className="mt-1 flex flex-col gap-0.5 border-t border-bo-border pt-2 text-sm">
               <div className="flex justify-between"><dt>{p.subtotal}</dt><dd className="tabular-nums">{formatPrice(d.subtotal)}</dd></div>
-              {d.shopDiscount > 0 && <div className="flex justify-between"><dt>{p.discount}</dt><dd className="tabular-nums">−{formatPrice(d.shopDiscount)}</dd></div>}
+              {d.shopDiscount > 0 && <div className="flex justify-between"><dt>{d.exchangeOf ? fill(t.backoffice.restaurant.kitchen.receipt.exchangeCredit, { number: d.exchangeOf }) : p.discount}</dt><dd className="tabular-nums">−{formatPrice(d.shopDiscount)}</dd></div>}
               {d.reward && <div className="flex justify-between gap-3 font-semibold text-status-paid-fg"><dt>{fill(t.loyalty.checkout.line, { label: d.reward.label })}</dt><dd className="tabular-nums">−{formatPrice(d.reward.amount)}</dd></div>}
               {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{p.delivery}</dt><dd className="tabular-nums">{formatPrice(d.deliveryFee)}</dd></div>}
               {d.extraFees.map((x, i) => <div key={i} className="flex justify-between"><dt>{x.label}</dt><dd className="tabular-nums">{formatPrice(x.amount)}</dd></div>)}
@@ -223,11 +225,12 @@ async function exchangeInfo(
 ) {
   const supabase = await createClient();
   const [{ data: kids }, { data: shop }, { data: rest }] = await Promise.all([
-    supabase.from("orders").select("id, display_number").eq("exchange_of", order.id).order("created_at"),
+    supabase.from("orders").select("id, display_number, status, stage").eq("exchange_of", order.id).order("created_at"),
     supabase.from("shops").select("exchange_days").eq("id", shopId).maybeSingle(),
     supabase.from("shop_restaurant_settings").select("restaurant_on").eq("shop_id", shopId).maybeSingle(),
   ]);
   const days = shop?.exchange_days == null ? null : Number(shop.exchange_days);
+  const open = ((kids ?? []) as { display_number: string; status: string; stage: string | null }[]).find((k) => exchangeOpen(k));
   const parent = order.parent as { display_number?: string } | { display_number?: string }[] | null | undefined;
   const p0 = Array.isArray(parent) ? parent[0] : parent;
   return {
@@ -237,7 +240,8 @@ async function exchangeInfo(
     until: exchangeUntil(order.stage_at, days),
     block: exchangeBlock({
       restaurant: rest?.restaurant_on === true, method: order.method, stage: order.stage, status: order.status,
-      tableRound: order.table_bill_id != null, finishedAt: order.stage_at, days,
+      tableRound: order.table_bill_id != null, finishedAt: order.stage_at, days, openExchange: open?.display_number ?? null,
     }),
+    open: open?.display_number ?? null,
   };
 }

@@ -7422,13 +7422,14 @@ end $f$;
 create or replace function pg_temp.orig()
 returns public.orders language sql security definer as $f$ select * from public.orders where id = current_setting('test.orig')::uuid $f$;
 insert into sec_results (who, test, result) values
-('staff', 'exchange: same item back + taken again = a NEW linked order (source exchange), $0 to pay, stock the same',
+('staff', 'exchange: same item back + taken again = a NEW linked order (source exchange), $0 to pay; the new piece leaves stock now, the returned one waits',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'exchange' and (pg_temp.no()).exchange_of = (pg_temp.orig()).id
       and (pg_temp.no()).exchange_credit = 25 and (pg_temp.no()).discount = 25 and (pg_temp.no()).total = 0 and (pg_temp.no()).refund_owed is null
       and (pg_temp.no()).status = 'pending' and (pg_temp.no()).stage = 'confirmed' and (pg_temp.no()).customer_id = (pg_temp.orig()).customer_id
-      and (pg_temp.no()).notes like 'Exchange of %' and pg_temp.blocks_stock() = 3
+      and (pg_temp.no()).notes like 'Exchange of %' and pg_temp.blocks_stock() = 2
       and (select exchanged_qty from public.order_items where order_id = (pg_temp.orig()).id limit 1) = 1
-      and exists (select 1 from public.stock_changes c where c.order_id = (pg_temp.orig()).id and c.reason = 'order_exchange')
+      and not exists (select 1 from public.stock_changes c where c.order_id = (pg_temp.orig()).id and c.reason = 'order_exchange')
+      and (select count(*) from public.order_exchange_lines x where x.exchange_id = pg_temp.last_order_id() and x.restocked_at is null) = 1
       and exists (select 1 from public.order_history h where h.order_id = (pg_temp.orig()).id and h.text like 'Exchange → %back in stock%credit $25.00%')
       and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like 'Exchange of %customer pays $0.00%')
       and (pg_temp.orig()).status = 'paid' and not private.online_order(pg_temp.no())$q$, 'rows',
@@ -7439,7 +7440,7 @@ insert into sec_results (who, test, result) values
 ('staff', 'exchange: a damaged piece does NOT go back in stock',
   pg_temp.sec_check(null, null, $q$select 1 where pg_temp.blocks_stock() = 2
       and exists (select 1 from public.order_history h where h.order_id = (pg_temp.orig()).id and h.text like '%damaged%')$q$, 'rows',
-    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1), '{}', true)$q$)),
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1), '{}', true); select public.mark_paid(pg_temp.last_order_id())$q$)),
 ('staff', 'exchange: more new items = the customer pays the difference (2 × $25 − $25 credit)',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).subtotal = 50 and (pg_temp.no()).discount = 25 and (pg_temp.no()).total = 25$q$, 'rows',
     p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(2))$q$)),
@@ -7455,7 +7456,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null, $q$select public.order_exchange((pg_temp.orig()).id, jsonb_build_object('returns', jsonb_build_array(jsonb_build_object(
       'line_id', (select id from public.order_items where order_id = (pg_temp.orig()).id limit 1), 'quantity', 1)), 'items', pg_temp.blocks_n(1)))$q$,
     'error', 'exchange_too_many',
-    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1))$q$)),
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1)); select public.mark_paid(pg_temp.last_order_id())$q$)),
 ('staff', 'exchange: not enough stock for the new items = refused and NOTHING changes',
   pg_temp.sec_check(null, null, $q$select pg_temp.exch(1, pg_temp.blocks_n(9))$q$, 'error', 'exchange_problems',
     p_setup => $q$select pg_temp.done_order()$q$)),
@@ -7485,6 +7486,29 @@ insert into sec_results (who, test, result) values
 ('other shop', 'exchange: another shop''s member can''t',
   pg_temp.sec_check(null, null, $q$select pg_temp.exch(1, pg_temp.blocks_n(1))$q$, 'error', 'Order not found',
     p_setup => $q$select pg_temp.done_order(); select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000009', true)$q$)),
+('staff', 'exchange: the returned piece is back in stock once the exchange order is delivered + paid (stock 2 → 3)',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.blocks_stock() = 3
+      and exists (select 1 from public.stock_changes c where c.order_id = (pg_temp.orig()).id and c.reason = 'order_exchange' and c.change = 1)
+      and (select restocked_at from public.order_exchange_lines x where x.exchange_id = pg_temp.last_order_id()) is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1)); select public.mark_paid(pg_temp.last_order_id())$q$)),
+('staff', 'exchange: one at a time (a second one while the first is still open is refused)',
+  pg_temp.sec_check(null, null, $q$select public.order_exchange((pg_temp.orig()).id, jsonb_build_object('returns', jsonb_build_array(jsonb_build_object(
+      'line_id', (select id from public.order_items where order_id = (pg_temp.orig()).id limit 1), 'quantity', 1)), 'items', pg_temp.blocks_n(1)))$q$,
+    'error', 'exchange_open',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(1, pg_temp.blocks_n(1))$q$)),
+('staff', 'exchange: cancelling the exchange order undoes it (new piece back, original piece exchangeable again, history)',
+  pg_temp.sec_check(null, null, $q$select 1 where pg_temp.blocks_stock() = 3
+      and (select exchanged_qty from public.order_items where order_id = (pg_temp.orig()).id limit 1) = 0
+      and (select undone_at from public.order_exchange_lines x where x.exchange_id = pg_temp.last_order_id()) is not null
+      and exists (select 1 from public.order_history h where h.order_id = (pg_temp.orig()).id and h.text like 'Exchange % undone%')$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1)); select public.cancel_order(pg_temp.last_order_id(), 'Changed mind')$q$)),
+('staff', 'exchange: after a cancelled exchange, a new one is allowed',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'exchange' and (pg_temp.no()).status = 'pending'$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(1)); select public.cancel_order(pg_temp.last_order_id(), 'x');
+      select public.order_exchange((pg_temp.orig()).id, jsonb_build_object('returns', jsonb_build_array(jsonb_build_object(
+        'line_id', (select id from public.order_items where order_id = (pg_temp.orig()).id limit 1), 'quantity', 1)), 'items', pg_temp.blocks_n(1)))$q$)),
+('staff', 'exchange: the exchange lines are readable by members only (anon none)',
+  pg_temp.sec_check('anon', null, $q$select * from public.order_exchange_lines$q$, 'denied')),
 ('owner', 'free order (on the house): every item off + delivery $0 = total $0, items still taken from stock',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).total = 0 and (pg_temp.no()).discount = 25 and (pg_temp.no()).delivery_fee = 0
       and pg_temp.blocks_stock() = 3$q$, 'rows',

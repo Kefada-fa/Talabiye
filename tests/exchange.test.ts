@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { creditFactor, exchangeBlock, exchangeMoney, exchangeUntil, lineCredit } from "../lib/orders/exchange";
+import { creditFactor, exchangeBlock, exchangeMoney, exchangeOpen, exchangeUntil, lineCredit } from "../lib/orders/exchange";
 
 const done = { restaurant: false, method: "delivery", stage: "delivered", status: "paid", tableRound: false, finishedAt: "2026-12-10T10:00:00Z", days: 3 };
 
@@ -14,6 +14,16 @@ test("exchange: who can be exchanged (same rules as order_exchange)", () => {
   assert.equal(exchangeBlock({ ...done, status: "cancelled" }), "locked");
   assert.equal(exchangeBlock({ ...done, stage: "picked_up", method: "pickup", status: "pending" }, new Date("2026-12-11T00:00:00Z")), null);
   assert.equal(exchangeUntil(null, 3), null);
+  assert.equal(exchangeBlock({ ...done, openExchange: "KF-0020" }, new Date("2026-12-11T00:00:00Z")), "open");
+});
+
+test("exchange: one at a time — open until delivered / picked up AND paid, or cancelled", () => {
+  assert.equal(exchangeOpen({ status: "pending", stage: "confirmed" }), true);
+  assert.equal(exchangeOpen({ status: "pending", stage: "delivered" }), true); // cash still with the company
+  assert.equal(exchangeOpen({ status: "paid", stage: "delivered" }), false);
+  assert.equal(exchangeOpen({ status: "paid", stage: "picked_up" }), false);
+  assert.equal(exchangeOpen({ status: "cancelled", stage: null }), false);
+  assert.equal(exchangeOpen({ status: "paid", stage: "returned" }), false);
 });
 
 test("exchange: credit = what was really paid", () => {

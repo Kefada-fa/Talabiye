@@ -7,7 +7,7 @@ import { can } from "@/lib/backoffice/rights";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { createClient } from "@/lib/supabase/server";
 import { loadNewOrderSetup } from "@/lib/orders/new-order-setup";
-import { creditFactor, exchangeBlock } from "@/lib/orders/exchange";
+import { creditFactor, exchangeBlock, exchangeOpen } from "@/lib/orders/exchange";
 import { addressLine } from "@/lib/orders/address";
 import { Card } from "@/components/backoffice/ui";
 import { NewOrder, type ExchangeData } from "@/components/backoffice/new-order/new-order";
@@ -53,16 +53,19 @@ async function ExchangeLoader({ params }: { params: PageProps<"/dashboard/invoic
     supabase.from("order_items").select("id, name, option_label, quantity, exchanged_qty, unit_price, created_at").eq("order_id", id).order("created_at").order("id"),
     supabase.from("shops").select("exchange_days").eq("id", ctx.current.id).maybeSingle(),
   ]);
+  const { data: kids } = await supabase.from("orders").select("display_number, status, stage").eq("exchange_of", id);
+  const open = ((kids ?? []) as { display_number: string; status: string; stage: string | null }[]).find((k) => exchangeOpen(k));
   if (!o) return <Card><p className="text-bo-muted">{N.edit.notFound}</p>{back("/dashboard/invoices")}</Card>;
   const order = o as Row;
   const setup = await loadNewOrderSetup(shop, ctx.current.role);
   const days = sh?.exchange_days == null ? null : Number(sh.exchange_days);
   const block = exchangeBlock({
     restaurant: setup.restaurant, method: str(order.method), stage: (order.stage as string | null) ?? null, status: str(order.status),
-    tableRound: order.table_bill_id != null, finishedAt: (order.stage_at as string | null) ?? null, days,
+    tableRound: order.table_bill_id != null, finishedAt: (order.stage_at as string | null) ?? null, days, openExchange: open?.display_number ?? null,
   });
   if (block) {
-    const text = block === "restaurant" ? N.exchange.restaurant : block === "late" ? fill(N.exchange.late, { days: days ?? 0 }) : t.checkout.orderErrors.exchange_locked;
+    const text = block === "restaurant" ? N.exchange.restaurant : block === "late" ? fill(N.exchange.late, { days: days ?? 0 })
+      : block === "open" ? fill(N.exchange.open, { number: open?.display_number ?? "" }) : t.checkout.orderErrors.exchange_locked;
     return <Card><p className="text-bo-muted">{text}</p>{back(`/dashboard/invoices/${id}`)}</Card>;
   }
 

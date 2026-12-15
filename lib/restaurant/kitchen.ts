@@ -157,6 +157,8 @@ export type ReceiptOrder = KitchenOrder & {
   tva: { rate: number; included: boolean; amount: number; number: string | null } | null;
   /** The shop's own discount (a reward has its own line). */
   shopDiscount: number;
+  /** An exchange order: the order it replaced (its discount is the exchange credit). */
+  exchangeOf: string | null;
   /** Counter sale paid in cash: what was handed over and the change. */
   cash: { usd: number; lbp: number; change: number } | null;
 };
@@ -166,7 +168,7 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
   const { data } = await supabase
     .from("orders")
     .select(
-      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, ` +
+      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, exchange_parent:exchange_of (display_number), ` +
         "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, reward_free, created_at), " +
         "shops (name, address_text, call_number, whatsapp_number, lbp_on, lbp_rate, default_language)",
     )
@@ -208,6 +210,11 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
         ? { rate: Number(o.tva_rate), included: o.tva_included !== false, amount: Number(o.tva_amount ?? 0), number: (o.tva_number as string | null) ?? null }
         : null,
     shopDiscount: Math.max(0, Math.round((Number(o.discount ?? 0) - Number(o.reward_amount ?? 0)) * 100) / 100),
+    exchangeOf: (() => {
+      const p = o.exchange_parent as { display_number?: string } | { display_number?: string }[] | null | undefined;
+      const one = Array.isArray(p) ? p[0] : p;
+      return one?.display_number ?? null;
+    })(),
     cash: o.cash_change != null
       ? { usd: Number(o.cash_received ?? 0), lbp: Number(o.cash_received_lbp ?? 0), change: Number(o.cash_change) }
       : null,

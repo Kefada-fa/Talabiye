@@ -1207,7 +1207,11 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     (subtotal − discount + tva_added) / subtotal; new items through place_order shop mode → a NEW order, source `exchange`,
     `exchange_of`, `exchange_credit`, same customer / address / method; credit off the items (discount), then off the
     exchange delivery fee, the rest = `refund_owed`. Earns no loyalty; can't be edited. Rules `lib/orders/exchange.ts`
-    (unit-tested). Cancelling an exchange order does NOT undo the return yet.
+    (unit-tested). Fixes (migration 20270103170000): returned pieces go back in stock only when the EXCHANGE order is done
+    (delivered / picked up AND paid; `order_exchange_lines.restocked_at`, trigger `private.exchange_settle`); the exchange order
+    cancelled / refused / returned = undone (exchanged_qty back, out of stock again if restocked, history line); ONE open
+    exchange per order (P0010 `exchange_open`, `exchangeOpen`). Its discount shows as "Exchange credit (KF-0012)" (Live panel,
+    invoice, receipt: `ReceiptOrder.exchangeOf`).
   - Payment methods = ONE list `PAYMENT_METHODS` (`lib/checkout/payment.ts`) + the DB check; no Card yet.
 - **Live sound:** rings when the NEWEST new order / Whish screenshot time moves on (`LiveNeeds.latest`), not only
   when a count grows; the sound is woken up again when the screen comes back (phones put it to sleep).

@@ -548,6 +548,12 @@ function OrderPanel({
               </ul>
               <dl className="mt-1 flex flex-col gap-0.5 border-t border-bo-border pt-2 text-sm">
                 <div className="flex justify-between"><dt>{L.panel.subtotal}</dt><dd className="tabular-nums">{formatPrice(d.subtotal)}</dd></div>
+                {d.shopDiscount > 0 && (
+                  <div className="flex justify-between gap-3">
+                    <dt>{d.exchangeOf ? fill(t.backoffice.restaurant.kitchen.receipt.exchangeCredit, { number: d.exchangeOf }) : t.backoffice.restaurant.kitchen.receipt.discount}</dt>
+                    <dd className="tabular-nums">−{formatPrice(d.shopDiscount)}</dd>
+                  </div>
+                )}
                 {d.reward && <div className="flex justify-between gap-3 font-semibold text-status-paid-fg"><dt>{fill(t.loyalty.checkout.line, { label: d.reward.label })}</dt><dd className="tabular-nums">−{formatPrice(d.reward.amount)}</dd></div>}
                 {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{L.panel.delivery}</dt><dd className="tabular-nums">{formatPrice(d.deliveryFee)}</dd></div>}
                 {d.extraFees.map((x, i) => <div key={i} className="flex justify-between"><dt>{x.label}</dt><dd className="tabular-nums">{formatPrice(x.amount)}</dd></div>)}
