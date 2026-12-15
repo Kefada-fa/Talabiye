@@ -7304,6 +7304,16 @@ insert into sec_results (who, test, result) values
 ('staff', 'edit: a restaurant order already in the kitchen is marked "Changed"',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).kitchen_changed_at is not null and (pg_temp.no()).kitchen_change_note like 'Changed:%'$q$, 'rows',
     p_setup => $q$select pg_temp.rest_on(); select pg_temp.as_staff(); select pg_temp.new_order(); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2)))$q$)),
+('staff', 'edit: the kitchen "Changed" line = items only (no prices, fees or totals; S12-1)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).kitchen_change_note like 'Changed: Building Blocks Set: 1 → 2; Added 1 × Building Blocks Set%' and (pg_temp.no()).kitchen_change_note not like '%Discount%' and (pg_temp.no()).kitchen_change_note not like '%Total%'
+      and (pg_temp.no()).kitchen_change_note not like '%$%'$q$, 'rows',
+    p_setup => $q$select pg_temp.rest_on(); select pg_temp.as_owner(); select pg_temp.new_order();
+      select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(2) || pg_temp.blocks_n(1), 'discount', 2, 'delivery_fee', 0))$q$)),
+('staff', 'table edit: the kitchen line has no price (" @ $" dropped)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.table_edit_line(pg_temp.last_line(), 2, null, null);
+       select 1 from public.orders o where o.id = pg_temp.last_order_id() and o.kitchen_change_note like 'Changed: 2 ×%' and o.kitchen_change_note not like '%$%'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.open_t5()$q$)),
 ('server', 'edit: a held reward stays while the order still meets its rules ($5 off, 2 pieces: total 50 − 5 + 3)',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).reward_amount = 5 and (pg_temp.no()).discount = 5 and (pg_temp.no()).total = 48
       and (pg_temp.loy_rew()).state = 'held'$q$, 'rows',

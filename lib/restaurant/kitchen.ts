@@ -1,4 +1,5 @@
 import "server-only";
+import { kitchenChangeText } from "./kitchen-text";
 import { uniqueParts } from "@/lib/orders/address";
 import { createClient } from "@/lib/supabase/server";
 import { fill, t } from "@/lib/i18n";
@@ -77,7 +78,7 @@ export function readKitchenOrder(o: Record<string, unknown>): KitchenOrder {
     method: (o.method as KitchenOrder["method"]) ?? "delivery",
     table: typeof o.table_number === "string" ? o.table_number : null,
     round: typeof o.round_no === "number" ? o.round_no : null,
-    changed: typeof o.kitchen_changed_at === "string" ? (typeof o.kitchen_change_note === "string" ? o.kitchen_change_note : "") : null,
+    changed: typeof o.kitchen_changed_at === "string" ? (typeof o.kitchen_change_note === "string" ? kitchenChangeText(o.kitchen_change_note) : "") : null,
     day: typeof o.fulfil_date === "string" ? o.fulfil_date : null,
     time: typeof o.fulfil_time === "string" ? o.fulfil_time.slice(0, 5) : null,
     createdAt: String(o.created_at),
