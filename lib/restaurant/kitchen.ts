@@ -173,6 +173,8 @@ export type ReceiptOrder = KitchenOrder & {
   refunded: number;
   /** An exchange's refund waiting for the exchange to be picked up / delivered (then it becomes refundOwed). */
   exchangeRefund: number | null;
+  /** Gift wrap or a gift message: the gift slip (no prices) can be printed. */
+  gift: boolean;
   /** Counter sale paid in cash: what was handed over and the change. */
   cash: { usd: number; lbp: number; change: number; changeText: string } | null;
 };
@@ -182,7 +184,7 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
   const { data } = await supabase
     .from("orders")
     .select(
-      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, cash_rate, exchange_credit, exchange_fee, exchange_kept, exchange_refund, refund_owed, refunded, exchange_parent:exchange_of (display_number), ` +
+      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, cash_rate, exchange_credit, exchange_fee, exchange_kept, exchange_refund, gift_wrap, gift_message, refund_owed, refunded, exchange_parent:exchange_of (display_number), ` +
         "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, reward_free, created_at), " +
         "shops (name, address_text, call_number, whatsapp_number, lbp_on, lbp_rate, default_language)",
     )
@@ -239,6 +241,7 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
     refundOwed: o.refund_owed == null ? null : Number(o.refund_owed),
     refunded: Number(o.refunded ?? 0),
     exchangeRefund: o.exchange_refund == null ? null : Number(o.exchange_refund),
+    gift: o.gift_wrap === true || (typeof o.gift_message === "string" && o.gift_message.trim() !== ""),
     cash: o.cash_change != null
       ? { usd: Number(o.cash_received ?? 0), lbp: Number(o.cash_received_lbp ?? 0), change: Number(o.cash_change),
           changeText: changeText(Number(o.cash_change), o.cash_rate != null ? Number(o.cash_rate) : shop.lbp_on && shop.lbp_rate ? Number(shop.lbp_rate) : null) }

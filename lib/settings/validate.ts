@@ -374,6 +374,26 @@ export function validatePrefix(input: { prefix?: string }) {
   return { value: { invoice_prefix: prefix }, errors };
 }
 
+/** Settings → Invoices → "Your invoice" (Step 13): tagline (= shops.tagline), policy (English edited; others kept), codes. */
+export function validateInvoiceLook(input: { tagline?: string; policy?: Localized | null; showCodes?: boolean }) {
+  const errors: FieldErrors = {};
+  const L = s.invoices.look.errors;
+  const tagline = optText(input.tagline);
+  if (tagline && tagline.length > 80) errors.tagline = L.tagline;
+  const raw = input.policy && typeof input.policy === "object" ? input.policy : null;
+  const policy: Localized = {};
+  for (const k of ["en", "ar", "fr"] as const) {
+    const v = raw && typeof raw[k] === "string" ? raw[k]!.trim() : "";
+    if (!v) continue;
+    if (v.length > 600 || hasHtmlTag(v)) errors.policy = L.policy;
+    policy[k] = v;
+  }
+  return {
+    value: { tagline, invoice_policy: Object.keys(policy).length > 0 ? policy : null, invoice_show_codes: input.showCodes !== false },
+    errors,
+  };
+}
+
 export function validateLabelName(name: string, others: string[]): string | null {
   const v = name.trim();
   if (v.length < 1 || v.length > 50) return s.lists.errors.name;

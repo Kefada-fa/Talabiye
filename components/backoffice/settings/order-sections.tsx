@@ -17,6 +17,13 @@ import { fill, t } from "@/lib/i18n";
 import { renderTemplate, TEMPLATE_PLACEHOLDERS, templateText, unknownPlaceholders } from "@/lib/settings/templates";
 import { MSG_WORDS, WITH_TRACKING } from "@/lib/whatsapp-messages";
 import type { ShopSettings } from "@/lib/settings/types";
+import { withText, ownerText } from "@/lib/i18n/owner-text";
+import { buildInvoice } from "@/lib/invoices/invoice";
+import { sampleInvoice } from "@/lib/invoices/sample";
+import { InvoiceA4 } from "@/components/invoices/invoice-a4";
+import { resolveShopPalette } from "@/lib/storefront/theme-settings";
+import { saveInvoiceLookAction } from "@/app/dashboard/settings/actions";
+import { validateInvoiceLook } from "@/lib/settings/validate";
 import {
   TEMPLATE_KEYS,
   validateDeposits,
@@ -332,6 +339,67 @@ export function NotificationsSection({ settings }: { settings: ShopSettings }) {
 
 // ---------------------------------------------------------------- invoices
 export function InvoicesSection({ settings }: { settings: ShopSettings }) {
+  return (
+    <>
+      <InvoicePrefixCard settings={settings} />
+      <InvoiceLookCard settings={settings} />
+    </>
+  );
+}
+
+/** "Your invoice": tagline, policy, item codes + a live preview with a sample order (Step 13). */
+function InvoiceLookCard({ settings }: { settings: ShopSettings }) {
+  const L = s.invoices.look;
+  const sec = useSection({ tagline: settings.tagline ?? "", policy: settings.invoicePolicy, showCodes: settings.invoiceShowCodes });
+  const policyEn = ownerText(sec.value.policy, "en");
+  const example = settings.exchangeDays === null ? t.invoiceDoc.policyAny : fill(t.invoiceDoc.policyDays, { days: settings.exchangeDays });
+  const view = buildInvoice(sampleInvoice({
+    name: settings.name, tagline: sec.value.tagline.trim() || null, logoUrl: settings.logoUrl, whatsapp: settings.whatsapp,
+    instagram: settings.instagram, prefix: settings.invoicePrefix, exchangeDays: settings.exchangeDays, policy: sec.value.policy,
+    showCodes: sec.value.showCodes, restaurant: settings.restaurantOn,
+  }));
+  const palette = resolveShopPalette(settings.theme, settings.themeSettings).palette;
+  return (
+    <SectionCard
+      id="invoice-look"
+      title={L.title}
+      intro={L.intro}
+      dirty={sec.dirty}
+      pending={sec.pending}
+      error={sec.error}
+      savedAt={sec.savedAt}
+      onSave={() => sec.save(saveInvoiceLookAction, (x) => validateInvoiceLook(x).errors)}
+    >
+      {settings.restaurantOn && <Note>{L.restaurantNote}</Note>}
+      <TextField label={L.tagline} hint={L.taglineHint} value={sec.value.tagline} max={80} onChange={(x) => sec.update("tagline", x)} error={sec.errors.tagline} />
+      {!settings.restaurantOn && (
+        <TextField
+          label={L.policy}
+          hint={fill(L.policyHint, { example })}
+          value={policyEn}
+          max={600}
+          multiline
+          rows={3}
+          onChange={(x) => sec.update("policy", withText(sec.value.policy, "en", x))}
+          error={sec.errors.policy}
+        />
+      )}
+      <Toggle label={L.codes} hint={L.codesHint} checked={sec.value.showCodes} onChange={(x) => sec.update("showCodes", x)} />
+      {!settings.restaurantOn && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold text-bo-ink">{L.preview}</p>
+          <div className="overflow-x-auto rounded-xl border border-bo-border bg-bo-page p-3">
+            <div className="w-[210mm] origin-top-left scale-[0.5] rtl:origin-top-right" style={{ marginBlockEnd: "-148mm" }}>
+              <InvoiceA4 view={view} theme={settings.theme} palette={palette} />
+            </div>
+          </div>
+        </div>
+      )}
+    </SectionCard>
+  );
+}
+
+function InvoicePrefixCard({ settings }: { settings: ShopSettings }) {
   const inv = s.invoices;
   const sec = useSection({ prefix: settings.invoicePrefix });
   const prefix = sec.value.prefix.trim().toUpperCase();

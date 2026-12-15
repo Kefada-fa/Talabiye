@@ -267,6 +267,9 @@ body {
   /* Hand-over sheets (pickup / run sheet): A4, a named page so the 80 mm rule above doesn't apply. */
   @page a4sheet { size: A4; margin: 12mm; }
   .a4-sheet { page: a4sheet; }
+  /* The shop invoice / gift slip / packing slip (Step 13): A4, edge to edge (the band touches the top). */
+  @page invoicepage { size: A4; margin: 0; }
+  .invoice-page { page: invoicepage; box-shadow: none; }
 }
 
 /* Sheet-only view (?sheet=1, the print popup / hidden print frame): exactly what prints — the

@@ -59,6 +59,12 @@ export type ShopSettings = {
   maxPieces: number;
   /** Step 12: days after delivery / pickup an order can still be exchanged (null = no limit). */
   exchangeDays: number | null;
+  /** Step 13: the invoice's "Return & exchange policy" box ({en, ar, fr}; null = built from the exchange days). */
+  invoicePolicy: Localized | null;
+  /** Step 13: item codes under the item names on the invoice. */
+  invoiceShowCodes: boolean;
+  /** Restaurant mode on: the 80 mm receipt is the invoice (no A4, no policy box). */
+  restaurantOn: boolean;
   // delivery + pickup
   deliveryOn: boolean;
   /** Every price list of the shop (Step 11: the company's fee IS the customer's delivery fee). */

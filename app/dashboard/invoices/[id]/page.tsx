@@ -203,7 +203,11 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
             {d.exchangeKept !== null && d.exchangeKept > 0 && <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.kept, { amount: formatPrice(d.exchangeKept) })}</p>}
             <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} later={d.statusValue === "cancelled" || d.statusValue === "refused" || d.stage === "returned" ? null : d.exchangeRefund} allowed={can(ctx.current.role, "refund")} />
             {d.cash && <p className="text-sm text-bo-muted">{fill(p.cash, { usd: formatPrice(d.cash.usd), change: d.cash.changeText })}</p>}
-            <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className={linkCls} label={<>{p.printReceipt}</>} />
+            <div className="flex flex-wrap gap-x-4">
+              {ex && !ex.restaurant && <PrintButton href={`/dashboard/invoices/${d.id}/print`} className={linkCls} label={<>{t.backoffice.invoiceSheet.invoice}</>} />}
+              {ex && !ex.restaurant && d.gift && <PrintButton href={`/dashboard/invoices/${d.id}/gift`} className={linkCls} label={<>{t.backoffice.invoiceSheet.giftSlip}</>} />}
+              <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className={linkCls} label={<>{p.printReceipt}</>} />
+            </div>
           </Card>
         </div>
       )}
@@ -254,5 +258,6 @@ async function exchangeInfo(
       tableRound: order.table_bill_id != null, finishedAt: order.stage_at, days, openExchange: open?.display_number ?? null,
     }),
     open: open?.display_number ?? null,
+    restaurant: rest?.restaurant_on === true,
   };
 }

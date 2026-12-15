@@ -1100,6 +1100,13 @@ export const en = {
 
   // Back office (/dashboard) — the platform's own interface for shops.
   backoffice: {
+    // Step 13: the invoice sheet / buttons (back office).
+    invoiceSheet: {
+      print: "Print",
+      back: "Back to the invoice",
+      invoice: "Invoice",
+      giftSlip: "Gift slip",
+    },
     // Settings → Loyalty (Step 10b++, lib/loyalty/rules.ts)
     loyalty: {
       title: "Loyalty",
@@ -3803,6 +3810,22 @@ export const en = {
         prefixHint: "2 to 5 capital letters or numbers, e.g. KF → KF-0001.",
         example: "Next invoices look like {example}.",
         oldKeep: "Old invoices keep their numbers.",
+        look: {
+          title: "Your invoice",
+          intro: "What customers see on their invoice (PDF, link, email). Never costs or profit. Colours and fonts come from your shop's theme.",
+          tagline: "Line under your shop name",
+          taglineHint: "The same line as your shop page's tagline (e.g. Kids fashion · Lebanon).",
+          policy: "Return & exchange policy",
+          policyHint: "Empty = built from your exchange days: “{example}”",
+          codes: "Show item codes",
+          codesHint: "Under each item name, e.g. “Code 126593K1”.",
+          preview: "Preview (a sample order)",
+          sampleCustomer: "Sample customer",
+          sampleItem1: "Sample item",
+          sampleItem2: "Another item",
+          restaurantNote: "Restaurant mode: your 80 mm receipt is the invoice (no policy box). The tagline and codes still apply to the receipt link.",
+          errors: { policy: "Up to 600 characters, no HTML.", tagline: "Up to 80 characters." },
+        },
         errors: {
           prefix: "Use 2 to 5 capital letters or numbers (A–Z, 0–9).",
         },
@@ -3987,6 +4010,53 @@ export const en = {
       pickup: "Pay in cash when you pick up your order.",
       dine_in: "Nothing to pay now. You pay at your table when you ask for the bill.",
     },
+  },
+
+  // Step 13: the shop's invoice, gift slip (customer-facing words; Arabic = lib/invoices/words.ts).
+  invoiceDoc: {
+    invoice: "Invoice",
+    giftSlip: "Gift slip",
+    billedTo: "Billed to",
+    payment: "Payment",
+    pickup: "Pickup from the shop",
+    item: "Item",
+    options: "Options",
+    qty: "Qty",
+    price: "Price",
+    amount: "Amount",
+    code: "Code {code}",
+    free: "Free",
+    subtotal: "Subtotal",
+    discount: "Discount",
+    freeOrder: "Free order",
+    exchangeCredit: "Exchange credit ({number})",
+    delivery: "Delivery",
+    total: "Total",
+    lbp: "≈ {amount} LBP",
+    courierFee: "Delivery fee {fee}: paid in cash to the driver.",
+    exchangeOf: "Exchange of {number}",
+    cancelled: "Cancelled",
+    status: {
+      paid: "Paid",
+      toPay: "To pay {amount}",
+      nothing: "Nothing to pay",
+      refundOwed: "Refund owed {amount}",
+      refunded: "Refunded {amount}",
+      depositPaid: "Deposit paid {amount}",
+    },
+    tvaNumber: "TVA no. {number}",
+    gift: "Gift",
+    giftWrap: "Gift wrapped",
+    giftMessage: "Gift message",
+    giftFor: "For",
+    policyTitle: "Return & exchange policy",
+    policyDays: "Exchanges are welcome within {days} days of delivery, in the original condition. The delivery fee for the replacement is paid by the customer.",
+    policyAny: "Exchanges are welcome, in the original condition. The delivery fee for the replacement is paid by the customer.",
+    thanks: "Thank you for choosing {shop}",
+    whatsapp: "WhatsApp {number}",
+    instagram: "Instagram @{handle}",
+    powered: "Powered by {brand}",
+    walkIn: "Walk-in customer",
   },
 
   notFound: {

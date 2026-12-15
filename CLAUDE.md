@@ -1239,6 +1239,17 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   `supabase/snippets/make_shop_owner.sql` (email typed there, never in code).
   Re-running `seed.sql` removes the demo shops' members → run it again.
 
+- **Step 13 = invoices (13.1 done):** ONE builder `buildInvoice(raw)` (`lib/invoices/invoice.ts`, pure, unit-tested: lines add
+    up to the total; `InvoiceRaw` = a FIXED field list, never costs / profit) → `InvoiceA4` / `GiftSlip`
+    (`components/invoices/invoice-a4.tsx`, Kefada KF-0005 layout, palette via `invoiceColors()` 4.5:1, theme fonts, logical CSS,
+    print page `invoicepage` A4 margin 0). Data for members `getInvoiceData` (`lib/invoices/data.ts`); sheets
+    `/dashboard/invoices/<id>/print|gift` (`lib/invoices/sheet.tsx`; restaurants → their 80 mm receipt = the invoice, no policy).
+    Words `invoiceWords(lang)` (`lib/invoices/words.ts`; Arabic in 13.6). Settings → Invoices → "Your invoice": tagline
+    (= shops.tagline), `shops.invoice_policy` {en,ar,fr} (null = built from exchange_days), `invoice_show_codes`, live preview
+    (`sampleInvoice`). Rights: every invoice action has its OWN name in `private.can` / `can()`: invoice_settings_view,
+    invoice_settings_edit (owners for now, like Settings), invoice_share, invoice_print, invoice_download, email_resend
+    (members). Any new action later = its own name, no new owner/staff decision.
+
 ## Notifications
 
 How it works:

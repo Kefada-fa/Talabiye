@@ -631,6 +631,12 @@ function OrderPanel({
               {d.kitchen && (
                 <PrintButton href={`/dashboard/kitchen/ticket/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{L.panel.printTicket}</>} />
               )}
+              {!setup.restaurant && (
+                <PrintButton href={`/dashboard/invoices/${d.id}/print`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{t.backoffice.invoiceSheet.invoice}</>} />
+              )}
+              {!setup.restaurant && d.gift && (
+                <PrintButton href={`/dashboard/invoices/${d.id}/gift`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{t.backoffice.invoiceSheet.giftSlip}</>} />
+              )}
               <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{L.panel.printReceipt}</>} />
               <Link href={`/dashboard/invoices/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{L.panel.fullInvoice}</Link>
             </section>

@@ -9,6 +9,7 @@ import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { fill, t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
+import { can } from "@/lib/backoffice/rights";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { SHOP_ASSETS_BUCKET } from "@/lib/storefront/photos";
@@ -26,6 +27,7 @@ import {
   validatePasswordChange,
   validatePolicy,
   validatePrefix,
+  validateInvoiceLook,
   validatePresets,
   validateProductPage,
   validateProfile,
@@ -161,6 +163,15 @@ export async function savePrefixAction(input: unknown): Promise<SaveResult> {
   const r = validatePrefix((input ?? {}) as never);
   const v = validated(r);
   return v ? updateTable("shop_private_settings", v) : invalid(r.errors);
+}
+
+/** Settings → Invoices → "Your invoice" (right invoice_settings_edit: today owners, like the rest of Settings). */
+export async function saveInvoiceLookAction(input: unknown): Promise<SaveResult> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !can(ctx.current.role, "invoice_settings_edit")) return NOT_OWNER;
+  const r = validateInvoiceLook((input ?? {}) as never);
+  const v = validated(r);
+  return v ? updateTable("shops", v) : invalid(r.errors);
 }
 
 export async function saveNotificationsAction(input: unknown): Promise<SaveResult> {

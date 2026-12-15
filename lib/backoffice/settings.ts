@@ -28,12 +28,12 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
       .select(
         "id, slug, name, tagline, hero_text, whatsapp_number, instagram, facebook, theme, theme_settings, sections, " +
           "logo_path, logo_url, description, share_image_path, accepting_orders, closed_message, min_order_amount, " +
-          "max_pieces, exchange_days, delivery_on, delivery_mode, delivery_fixed, free_delivery_on, free_delivery_above, " +
+          "max_pieces, exchange_days, invoice_policy, invoice_show_codes, delivery_on, delivery_mode, delivery_fixed, free_delivery_on, free_delivery_above, " +
           "delivery_note, pickup_on, pickup_note, delivery_by, whish_on, whish_name, whish_number, whish_note, whish_minutes, whish_items_only, description_on, low_stock_at, policy_on, policy_text, " +
           "reviews_on, reviews_need_approval, tva_on, tva_rate, tva_included, tva_on_delivery, tva_number, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
           "day_choice_on, day_today_until, day_max_ahead, landmark_on, about_text, contact_text, whatsapp_float_on, " +
           "lbp_on, lbp_rate, languages, default_language, maps_url, shop_type, filters, hours, address_text, tiktok, x_handle, " +
-          "call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, areas_whatsapp_on",
+          "call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, areas_whatsapp_on, shop_restaurant_settings (restaurant_on)",
       )
       .eq("id", shopId)
       .maybeSingle(),
@@ -154,6 +154,12 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     minOrder: num(s.min_order_amount),
     maxPieces: Number(s.max_pieces ?? 20),
     exchangeDays: s.exchange_days == null ? null : Number(s.exchange_days),
+    invoicePolicy: (s.invoice_policy as Localized | null) ?? null,
+    invoiceShowCodes: s.invoice_show_codes !== false,
+    restaurantOn: (() => {
+      const r = s.shop_restaurant_settings as { restaurant_on?: boolean } | { restaurant_on?: boolean }[] | null;
+      return (Array.isArray(r) ? r[0] : r)?.restaurant_on === true;
+    })(),
     deliveryOn: Boolean(s.delivery_on),
     priceLists,
     mainCompanyId: ((mainRow.data as { main_company_id?: string | null } | null)?.main_company_id) ?? null,

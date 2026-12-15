@@ -6,7 +6,7 @@ import { isPaymentMethod, PAYMENT_METHODS } from "../lib/checkout/payment";
 
 test("rights: owners everything; staff not prices / discounts / delivery fees; nobody else nothing (= private.can)", () => {
   for (const a of RIGHT_ACTIONS) assert.equal(can("owner", a), true, a);
-  assert.deepEqual(RIGHT_ACTIONS.filter((a) => !can("staff", a)), ["change_price", "give_discount", "change_delivery_fee"]);
+  assert.deepEqual(RIGHT_ACTIONS.filter((a) => !can("staff", a)), ["change_price", "give_discount", "change_delivery_fee", "invoice_settings_edit"]);
   for (const a of RIGHT_ACTIONS) {
     assert.equal(can(null, a), false);
     assert.equal(can("customer" as never, a), false);
