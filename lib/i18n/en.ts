@@ -2614,6 +2614,8 @@ export const en = {
         otherShop: "This invoice belongs to {shop}.",
         switchToShop: "Switch to {shop}",
         back: "Back to invoices",
+        backToInvoice: "← Invoice {number}",
+        cancelledMark: "(cancelled)",
       },
       inventory: {
         title: "Inventory",

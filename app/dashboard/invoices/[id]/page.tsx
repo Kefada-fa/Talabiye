@@ -117,7 +117,12 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
         {ex && ex.children.length > 0 && (
           <p className="flex flex-wrap items-center gap-x-2 text-sm">
             {p.exchanges}
-            {ex.children.map((c) => <Link key={c.id} href={`/dashboard/invoices/${c.id}`} className={linkCls}>{c.number}</Link>)}
+            {ex.children.map((c) => (
+              <span key={c.id}>
+                <Link href={`/dashboard/invoices/${c.id}`} className={linkCls}>{c.number}</Link>
+                {c.cancelled && <span className="ms-1 text-bo-muted">{p.cancelledMark}</span>}
+              </span>
+            ))}
           </p>
         )}
         {ex && can(ctx.current.role, "exchange") && (
@@ -241,7 +246,7 @@ async function exchangeInfo(
   const p0 = Array.isArray(parent) ? parent[0] : parent;
   return {
     parent: p0?.display_number ?? null,
-    children: ((kids ?? []) as { id: string; display_number: string }[]).map((k) => ({ id: k.id, number: k.display_number })),
+    children: ((kids ?? []) as { id: string; display_number: string; status: string }[]).map((k) => ({ id: k.id, number: k.display_number, cancelled: k.status === "cancelled" || k.status === "refused" })),
     days,
     until: exchangeUntil(order.stage_at, days),
     block: exchangeBlock({

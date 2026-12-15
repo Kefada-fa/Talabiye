@@ -422,7 +422,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-bo-heading text-2xl font-semibold">{exchange ? fill(N.exchange.title, { number: exchange.number }) : edit ? fill(N.edit.title, { number: edit.number }) : N.title}</h1>
-        <Link href={exchange ? `/dashboard/invoices/${exchange.id}` : edit ? `/dashboard/live?open=${edit.id}` : "/dashboard/live"} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{N.back}</Link>
+        <Link href={exchange ? `/dashboard/invoices/${exchange.id}` : edit ? `/dashboard/live?open=${edit.id}` : "/dashboard/live"} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{exchange ? fill(t.backoffice.pages.invoice.backToInvoice, { number: exchange.number }) : N.back}</Link>
       </div>
 
       <nav aria-label={N.stepsLabel}>
