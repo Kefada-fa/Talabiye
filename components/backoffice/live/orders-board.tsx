@@ -26,6 +26,7 @@ import { canReturn } from "@/lib/orders/returns";
 import { totalsView } from "@/lib/orders/exchange";
 import { RefundBox } from "@/components/backoffice/refund-box";
 import { messageLink, messagesFor, type MsgOrder, type MsgSetup } from "@/lib/orders/messages";
+import type { MsgMoney } from "@/lib/whatsapp-messages";
 
 const L = t.backoffice.live;
 const POLL_MS = 8000;
@@ -781,6 +782,19 @@ function MoneyBox({
   );
 }
 
+/** The money lines under the items in a WhatsApp message (same as the panel's totals: they add up to the total). */
+function moneyLines(d: LiveDetail): MsgMoney[] {
+  const tv = totalsView(d);
+  const out: MsgMoney[] = [];
+  if (tv.credit > 0) out.push({ kind: "credit", amount: -tv.credit, label: d.exchangeOf ?? undefined });
+  if (tv.discount > 0) out.push({ kind: "discount", amount: -tv.discount });
+  if (d.reward) out.push({ kind: "reward", amount: -d.reward.amount });
+  if (d.method === "delivery" && !d.courier) out.push({ kind: "delivery", amount: tv.fee });
+  for (const x of d.extraFees) out.push({ kind: "fee", amount: x.amount, label: x.label });
+  if (d.tva && !d.tva.included && d.tva.amount > 0) out.push({ kind: "tva", amount: d.tva.amount });
+  return out;
+}
+
 /** The WhatsApp messages that fit this order now, in the customer's language. */
 function WaBox({ d, setup }: { d: LiveDetail; setup: BoardSetup }) {
   const W = L.wa;
@@ -790,6 +804,7 @@ function WaBox({ d, setup }: { d: LiveDetail; setup: BoardSetup }) {
     total: d.total, whish: d.whish, deposit: d.deposit, trackToken: d.trackToken, hasEmail: d.hasEmail, reviewed: d.reviewed,
     courierPays: d.courier, courierFee: d.courierFee, paidBefore: d.paidBefore,
     lines: d.priced.map((l) => ({ quantity: l.quantity, name: l.name, option: l.option, total: l.total })),
+    money: moneyLines(d),
     address: d.fullAddress,
   };
   const keys = messagesFor(o, setup.msg.whish !== null);

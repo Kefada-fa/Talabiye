@@ -207,3 +207,17 @@ See your orders and rewards: https://glow-demo.example.com/account`));
   const text = messageFor("confirm", o, own);
   assert.equal(text, `Hi Rana, track it here: ${link} — all: https://glow-demo.example.com/account`);
 });
+
+test("S12-1: the WhatsApp items list ends with the money lines, so it adds up to the total", () => {
+  const lines = [{ quantity: 2, name: "Serum", option: null, total: 38 }];
+  assert.equal(
+    itemsText(lines, [{ kind: "discount", amount: -2 }, { kind: "delivery", amount: 4 }]),
+    "• 2 × Serum — $38.00\nDiscount: −$2.00\nDelivery: $4.00",
+  );
+  assert.equal(
+    itemsText([{ quantity: 1, name: "Brush Set", option: null, total: 18 }], [{ kind: "credit", amount: -19, label: "GLOD-0020" }, { kind: "delivery", amount: 3 }]),
+    "• 1 × Brush Set — $18.00\nExchange credit (GLOD-0020): −$19.00\nDelivery: $3.00",
+  );
+  assert.equal(itemsText(lines, [{ kind: "delivery", amount: 0 }], "ar"), "• 2 × Serum — $38.00\nالتوصيل: مجاني");
+  assert.equal(itemsText(lines, [{ kind: "fee", amount: 3, label: "Gift wrap" }]), "• 2 × Serum — $38.00\nGift wrap: $3.00");
+});

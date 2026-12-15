@@ -7,7 +7,7 @@ import { formatPrice } from "@/lib/format";
 import { formatLebanesePhone } from "@/lib/phone";
 import { waLink } from "@/lib/whatsapp";
 import type { TemplateKey } from "@/lib/settings/validate";
-import { itemsText, leftToPay, MSG_WORDS, orderMessage, type MsgLang, type MsgLine } from "@/lib/whatsapp-messages";
+import { itemsText, leftToPay, MSG_WORDS, orderMessage, type MsgLang, type MsgLine, type MsgMoney } from "@/lib/whatsapp-messages";
 import { DONE_STAGES, type Stage } from "./stages";
 import { whishDue } from "./whish-split";
 
@@ -45,6 +45,8 @@ export type MsgOrder = {
   reviewed?: boolean;
   /** Only in the panel (full order): lines + address. */
   lines?: MsgLine[];
+  /** Only in the panel: discount / credit / reward / delivery / fees / TVA added, so the lines add up to the total. */
+  money?: MsgMoney[];
   address?: string[];
 };
 
@@ -76,7 +78,7 @@ export function messageFor(key: TemplateKey, o: MsgOrder, setup: MsgSetup, revie
     name: o.name ?? "",
     order_number: o.number,
     total: formatPrice(o.total),
-    items: o.lines ? itemsText(o.lines) : "",
+    items: o.lines ? itemsText(o.lines, o.money ?? [], o.lang) : "",
     address: o.method === "delivery" ? (o.address ?? []).join(", ") : MSG_WORDS[o.lang].pickup,
     deposit: formatPrice(o.deposit.amount),
     review_link: reviewLink,

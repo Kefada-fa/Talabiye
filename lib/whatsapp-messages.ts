@@ -24,8 +24,10 @@ export const AR_MESSAGES: Record<TemplateKey, string> = {
 };
 
 /** Small words and sentences inside the messages. */
-export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence: string; courierFee: string; pickup: string; asap: string; depositWhish: string | null; track: string; my: string }> = {
+export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence: string; courierFee: string; pickup: string; asap: string; depositWhish: string | null; track: string; my: string;
+  money: Record<MsgMoneyKind, string> }> = {
   en: {
+    money: { discount: "Discount", credit: "Exchange credit", reward: "Reward", delivery: "Delivery", free: "Free", tva: "TVA", fee: "" },
     track: "Follow your order: {track_link}",
     my: "See your orders and rewards: {my_link}",
     paidSentence: "Already paid — nothing to pay on delivery.",
@@ -36,6 +38,7 @@ export const MSG_WORDS: Record<MsgLang, { paidSentence: string; courierSentence:
     depositWhish: null, // English gets the shop's own "how to pay" text instead
   },
   ar: {
+    money: { discount: "خصم", credit: "رصيد الاستبدال", reward: "مكافأة", delivery: "التوصيل", free: "مجاني", tva: "الضريبة", fee: "" },
     track: "تابع طلبك هنا: {track_link}",
     my: "طلباتك ومكافآتك: {my_link}",
     paidSentence: "طلبك مدفوع، لا يوجد مبلغ للدفع عند الاستلام.",
@@ -58,10 +61,20 @@ export function messageText(key: TemplateKey, lang: MsgLang, saved: string | nul
 }
 
 export type MsgLine = { quantity: number; name: string; option: string | null; total: number };
+/** The money lines under the items, so items + these lines = the total (S12-1). amount < 0 = comes off. */
+export type MsgMoneyKind = "discount" | "credit" | "reward" | "delivery" | "free" | "tva" | "fee";
+export type MsgMoney = { kind: MsgMoneyKind; amount: number; label?: string };
 
-/** "• 2 × Cotton T-Shirt (Size: 4Y) — $20.00", one per line. */
-export function itemsText(lines: MsgLine[]): string {
-  return lines.map((l) => `• ${l.quantity} × ${l.name}${l.option ? ` (${l.option})` : ""} — ${formatPrice(l.total)}`).join("\n");
+/** "• 2 × Cotton T-Shirt (Size: 4Y) — $20.00", one per line; then "Discount −$2.00", "Delivery $4.00"… */
+export function itemsText(lines: MsgLine[], money: MsgMoney[] = [], lang: MsgLang = "en"): string {
+  const items = lines.map((l) => `• ${l.quantity} × ${l.name}${l.option ? ` (${l.option})` : ""} — ${formatPrice(l.total)}`);
+  const W = MSG_WORDS[lang].money;
+  const more = money.map((m) => {
+    const label = m.label ? (m.kind === "fee" ? m.label : `${W[m.kind]} (${m.label})`) : W[m.kind];
+    const value = m.kind === "delivery" && m.amount === 0 ? W.free : m.amount < 0 ? `−${formatPrice(-m.amount)}` : formatPrice(m.amount);
+    return `${label}: ${value}`;
+  });
+  return [...items, ...more].join("\n");
 }
 
 /** What the customer still pays at the door: total − a paid deposit; 0 once paid. */
