@@ -7485,8 +7485,9 @@ insert into sec_results (who, test, result) values
 ('staff', 'exchange: more new items = the customer pays the difference (2 × $25 − $25 credit)',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).subtotal = 50 and (pg_temp.no()).discount = 25 and (pg_temp.no()).total = 25$q$, 'rows',
     p_setup => $q$select pg_temp.done_order(); select pg_temp.exch(1, pg_temp.blocks_n(2))$q$)),
-('staff', 'exchange: fewer new items = "Refund owed" (2 back, 1 new: $25), the exchange fee comes off first',
-  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).total = 0 and (pg_temp.no()).delivery_fee = 0 and (pg_temp.no()).refund_owed = 21
+('staff', 'exchange: fewer new items = a $21 refund WAITING for the exchange to be done (2 back, 1 new: $25), the fee comes off first',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).total = 0 and (pg_temp.no()).delivery_fee = 0 and (pg_temp.no()).refund_owed is null
+      and (pg_temp.no()).exchange_refund = 21
       and (pg_temp.no()).exchange_credit = 50$q$, 'rows',
     p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}')$q$)),
 ('staff', 'exchange: the credit = what was really paid (a $5 discount: 2 pieces paid $45 → $22.50 each)',
@@ -7551,7 +7552,7 @@ insert into sec_results (who, test, result) values
 ('staff', 'exchange: the exchange lines are readable by members only (anon none)',
   pg_temp.sec_check('anon', null, $q$select * from public.order_exchange_lines$q$, 'denied')),
 ('staff', 'exchange: the typed exchange fee is kept (exchange_fee) even when the credit paid part of it',
-  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).exchange_fee = 4 and (pg_temp.no()).delivery_fee = 0 and (pg_temp.no()).refund_owed = 21$q$, 'rows',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).exchange_fee = 4 and (pg_temp.no()).delivery_fee = 0 and (pg_temp.no()).exchange_refund = 21$q$, 'rows',
     p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}')$q$)),
 ('staff', 'exchange: "No refund" = the customer loses the difference (kept by the shop, nothing owed)',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed is null and (pg_temp.no()).exchange_kept = 21 and (pg_temp.no()).total = 0
@@ -7562,7 +7563,18 @@ insert into sec_results (who, test, result) values
       and (select sum(amount) from public.order_refunds r where r.order_id = pg_temp.last_order_id() and r.method = 'whish') = 21
       and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Refund sent on Whish $21.00 — sent to 70 123 456')$q$, 'rows',
     p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}');
-      select public.refund_sent(pg_temp.last_order_id(), 'sent to 70 123 456')$q$)),
+      select public.mark_paid(pg_temp.last_order_id()); select public.refund_sent(pg_temp.last_order_id(), 'sent to 70 123 456')$q$)),
+('staff', 'S12-2: the exchange refund opens ("Refund owed $21") once the exchange order is delivered, with a history line',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed = 21 and (pg_temp.no()).stage in ('delivered', 'picked_up')
+      and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text = 'Exchange done: refund owed $21.00')$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}'); select public.mark_paid(pg_temp.last_order_id())$q$)),
+('staff', 'S12-2: refund_sent refuses while the exchange is not done yet (nothing owed yet)',
+  pg_temp.sec_check(null, null, $q$select public.refund_sent(pg_temp.last_order_id())$q$, 'error', 'refund_none',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}')$q$)),
+('staff', 'S12-2: an exchange with money back CANCELLED = nothing owed',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).status = 'cancelled' and (pg_temp.no()).refund_owed is null$q$, 'rows',
+    p_setup => $q$select pg_temp.done_order(2); select pg_temp.exch(2, pg_temp.blocks_n(1), '{"delivery_fee": 4}');
+      select public.cancel_order(pg_temp.last_order_id(), 'Customer kept the old one')$q$)),
 ('staff', 'refund: an edited-down paid order can be refunded too',
   pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).refund_owed is null and (pg_temp.no()).refunded = 25 and (pg_temp.no()).status = 'paid'$q$, 'rows',
     p_setup => $q$select pg_temp.whish_paid(2); select pg_temp.ed(jsonb_build_object('items', pg_temp.keep(1))); select public.refund_sent(pg_temp.last_order_id())$q$)),

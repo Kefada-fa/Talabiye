@@ -574,7 +574,7 @@ function OrderPanel({
               <p className="text-sm"><span className="text-bo-muted">{L.panel.payment}:</span> {d.payment}</p>
               {d.cash && <p className="text-sm text-bo-muted">{fill(t.backoffice.pages.invoice.cash, { usd: formatPrice(d.cash.usd), change: d.cash.changeText })}</p>}
               {d.exchangeKept !== null && d.exchangeKept > 0 && <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.kept, { amount: formatPrice(d.exchangeKept) })}</p>}
-              <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} onSent={() => onRun(() => getLiveBoardAction())} />
+              <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} later={d.statusValue === "cancelled" || d.statusValue === "refused" || d.stage === "returned" ? null : d.exchangeRefund} onSent={() => onRun(() => getLiveBoardAction())} />
               {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(d.source && !isOnlineOrder(d.source as OrderSource) ? L.panel.shopNotes : L.panel.notes, { text: d.notes })}</p>}
             </section>
 

@@ -10,10 +10,12 @@ import { refundSentAction } from "@/app/dashboard/invoices/refund-actions";
  * "Refund owed $X" → the shop sends it on Whish, then presses "Refund sent by Whish" (asked again in the page, with an
  * optional Whish reference). Shown on the Live panel and the invoice page. Also shows what was already refunded.
  */
-export function RefundBox({ orderId, owed, refunded, allowed = true, onSent }: {
+export function RefundBox({ orderId, owed, refunded, later = null, allowed = true, onSent }: {
   orderId: string;
   owed: number | null;
   refunded: number;
+  /** An exchange's refund that opens once the exchange is picked up / delivered (shown as a note until then). */
+  later?: number | null;
   allowed?: boolean;
   onSent?: () => void;
 }) {
@@ -24,7 +26,8 @@ export function RefundBox({ orderId, owed, refunded, allowed = true, onSent }: {
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const due = owed !== null && owed > 0 ? owed : 0;
-  if (due === 0 && refunded <= 0) return null;
+  const waiting = due === 0 && refunded <= 0 && later !== null && later > 0 ? later : 0;
+  if (due === 0 && refunded <= 0 && waiting === 0) return null;
 
   const send = () => start(async () => {
     setError(null);
@@ -39,6 +42,7 @@ export function RefundBox({ orderId, owed, refunded, allowed = true, onSent }: {
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-bo-border p-3 text-sm">
       <h3 className="text-xs font-bold uppercase text-bo-muted">{R.title}</h3>
+      {waiting > 0 && <p className="font-semibold">{fill(t.backoffice.newOrder.exchange.refundLater, { amount: formatPrice(waiting) })}</p>}
       {refunded > 0 && <p className="font-semibold text-status-paid-fg">{fill(R.done, { amount: formatPrice(refunded) })}</p>}
       {due > 0 && (
         <>
