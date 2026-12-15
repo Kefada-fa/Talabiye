@@ -39,11 +39,13 @@ export function exchangeOpen(e: { status: string; stage: string | null }): boole
  * (The database stores discount = min(credit, items) and takes the rest off the delivery fee.)
  * Normal orders: the shop's discount and the delivery fee as stored.
  */
-export function totalsView(o: { exchangeOf: string | null; exchangeCredit: number | null; exchangeFee: number | null; shopDiscount: number; deliveryFee: number }) {
+export function totalsView(o: { exchangeOf: string | null; exchangeCredit: number | null; exchangeFee: number | null; shopDiscount: number; deliveryFee: number; subtotal?: number; total?: number }) {
   if (o.exchangeOf && o.exchangeCredit !== null) {
-    return { credit: o.exchangeCredit, discount: 0, fee: o.exchangeFee ?? o.deliveryFee };
+    return { credit: o.exchangeCredit, discount: 0, fee: o.exchangeFee ?? o.deliveryFee, free: false };
   }
-  return { credit: 0, discount: o.shopDiscount, fee: o.deliveryFee };
+  // A free order (on the house): every item off, nothing to pay → its line says "Free order".
+  const free = o.total === 0 && o.subtotal !== undefined && o.subtotal > 0 && o.shopDiscount >= o.subtotal;
+  return { credit: 0, discount: o.shopDiscount, fee: o.deliveryFee, free };
 }
 
 /** What the customer really paid per $1 of item price (discount off, TVA added on top in). */

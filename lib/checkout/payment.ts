@@ -28,8 +28,9 @@ export function paymentText(method: string, payment: PaymentMethod = "cod"): str
  * The payment words for the BACK OFFICE + receipt (S12-1): a counter sale was paid on the spot ("Paid in cash at the
  * counter" / "Paid by Whish"), never "Cash on pickup".
  */
-export function shopPaymentText(o: { method: string; payment: PaymentMethod | string; source: string | null }): string {
+export function shopPaymentText(o: { method: string; payment: PaymentMethod | string; source: string | null; total?: number }): string {
   const pay = isPaymentMethod(o.payment) ? o.payment : "cod";
+  if (o.total === 0 && o.method !== "dine_in") return t.payment.nothing; // a free order
   if (o.source === "counter") return t.payment.counter[pay];
   return paymentText(o.method, pay);
 }

@@ -9,7 +9,7 @@ import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
 import { getLiveDetail } from "@/lib/orders/live";
 import { invoiceState, isFinished } from "@/lib/orders/invoices";
-import { isOrderSource, sourceLabel } from "@/lib/orders/sources";
+import { isOnlineOrder, isOrderSource, sourceLabel, type OrderSource } from "@/lib/orders/sources";
 import { exchangeBlock, exchangeOpen, exchangeUntil, totalsView } from "@/lib/orders/exchange";
 import { RefundBox } from "@/components/backoffice/refund-box";
 const RC = t.backoffice.restaurant.kitchen.receipt;
@@ -73,7 +73,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
   const finished = isFinished({ stage, status: order.status, tableRound: order.table_bill_id != null });
   // Exchange (Step 12 Part 7): the button, this order's exchanges, or the order it replaced.
   const ex = d ? await exchangeInfo(ctx.current.id, order) : null;
-  const tv = d ? totalsView(d) : { credit: 0, discount: 0, fee: 0 };
+  const tv = d ? totalsView(d) : { credit: 0, discount: 0, fee: 0, free: false };
 
   return (
     <div className="flex flex-col gap-4">
@@ -162,7 +162,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
                 </p>
               )}
             </section>
-            {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(L.panel.notes, { text: d.notes })}</p>}
+            {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(d.source && !isOnlineOrder(d.source as OrderSource) ? L.panel.shopNotes : L.panel.notes, { text: d.notes })}</p>}
           </Card>
 
           <Card className="flex flex-col gap-2">
@@ -182,7 +182,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
             <dl className="mt-1 flex flex-col gap-0.5 border-t border-bo-border pt-2 text-sm">
               <div className="flex justify-between"><dt>{p.subtotal}</dt><dd className="tabular-nums">{formatPrice(d.subtotal)}</dd></div>
               {tv.credit > 0 && <div className="flex justify-between"><dt>{fill(RC.exchangeCredit, { number: d.exchangeOf ?? "" })}</dt><dd className="tabular-nums">−{formatPrice(tv.credit)}</dd></div>}
-              {tv.discount > 0 && <div className="flex justify-between"><dt>{p.discount}</dt><dd className="tabular-nums">−{formatPrice(tv.discount)}</dd></div>}
+              {tv.discount > 0 && <div className="flex justify-between"><dt>{tv.free ? RC.freeOrder : p.discount}</dt><dd className="tabular-nums">−{formatPrice(tv.discount)}</dd></div>}
               {d.reward && <div className="flex justify-between gap-3 font-semibold text-status-paid-fg"><dt>{fill(t.loyalty.checkout.line, { label: d.reward.label })}</dt><dd className="tabular-nums">−{formatPrice(d.reward.amount)}</dd></div>}
               {d.method === "delivery" && !d.courier && <div className="flex justify-between"><dt>{d.exchangeOf ? RC.exchangeFee : p.delivery}</dt><dd className="tabular-nums">{formatPrice(tv.fee)}</dd></div>}
               {d.extraFees.map((x, i) => <div key={i} className="flex justify-between"><dt>{x.label}</dt><dd className="tabular-nums">{formatPrice(x.amount)}</dd></div>)}

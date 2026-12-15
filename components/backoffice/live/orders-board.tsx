@@ -24,6 +24,7 @@ import type { ReachList } from "@/lib/delivery/price-lists";
 import { BalanceBanner, DeliveryBox, HandoverDialog, ReturnChips, ReturnForm, type HandKind } from "./delivery-bits";
 import { canReturn } from "@/lib/orders/returns";
 import { totalsView } from "@/lib/orders/exchange";
+import { isOnlineOrder, type OrderSource } from "@/lib/orders/sources";
 import { RefundBox } from "@/components/backoffice/refund-box";
 import { messageLink, messagesFor, type MsgOrder, type MsgSetup } from "@/lib/orders/messages";
 import type { MsgMoney } from "@/lib/whatsapp-messages";
@@ -74,11 +75,12 @@ function ago(from: string, now: number): string {
 }
 
 function paymentChip(
-  o: { status: string; stage: string | null; payment: "cod" | "whish"; method: string; whish?: { status: string; dueAt: string | null } | null },
+  o: { status: string; stage: string | null; payment: "cod" | "whish"; method: string; total?: number; whish?: { status: string; dueAt: string | null } | null },
   now: number,
 ): { text: string; tone: string } | null {
   if (o.stage === "returned" && o.status !== "paid") return null; // the Returned chip says it all
   if (o.status === "paid") return { text: L.card.paid, tone: "bg-status-paid-bg text-status-paid-fg" };
+  if (o.total === 0 && o.method !== "dine_in") return { text: t.payment.nothing, tone: "bg-status-paid-bg text-status-paid-fg" }; // a free order
   if (o.payment === "whish") {
     if (o.whish?.status === "proof") return { text: L.money.whishCheck, tone: "bg-bo-attention text-bo-ink" };
     if (o.whish?.dueAt && Date.parse(o.whish.dueAt) < now) return { text: L.money.whishOverdue, tone: "bg-status-refused-bg text-status-refused-fg" };
@@ -475,7 +477,7 @@ function OrderPanel({
 
   const o = d && d.stage ? { stage: d.stage, method: d.method, kitchen: d.kitchen } : null;
   const moves = o ? movesFor(o, ctx) : [];
-  const tv = d ? totalsView(d) : { credit: 0, discount: 0, fee: 0 };
+  const tv = d ? totalsView(d) : { credit: 0, discount: 0, fee: 0, free: false };
   const final = d ? d.statusValue === "cancelled" || d.statusValue === "refused" || (d.stage !== null && DONE_STAGES.includes(d.stage)) : true;
 
   return (
@@ -492,7 +494,7 @@ function OrderPanel({
         ) : (
           <div className="flex flex-col gap-4 p-4">
             {d.stage && (() => {
-              const pay = paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, whish: d.whish }, now);
+              const pay = paymentChip({ status: d.statusValue, stage: d.stage, payment: d.paymentMethod, method: d.method, total: d.total, whish: d.whish }, now);
               return (
                 <p className="flex flex-wrap gap-1.5">
                   {d.stage !== "returned" && <span className="rounded-full bg-bo-page px-2.5 py-1 text-xs font-bold">{stageLabel(d.stage, { method: d.method, kitchen: d.kitchen }, setup.by)}</span>}
@@ -560,7 +562,7 @@ function OrderPanel({
                 )}
                 {tv.discount > 0 && (
                   <div className="flex justify-between gap-3">
-                    <dt>{t.backoffice.restaurant.kitchen.receipt.discount}</dt>
+                    <dt>{tv.free ? t.backoffice.restaurant.kitchen.receipt.freeOrder : t.backoffice.restaurant.kitchen.receipt.discount}</dt>
                     <dd className="tabular-nums">−{formatPrice(tv.discount)}</dd>
                   </div>
                 )}
@@ -573,7 +575,7 @@ function OrderPanel({
               {d.cash && <p className="text-sm text-bo-muted">{fill(t.backoffice.pages.invoice.cash, { usd: formatPrice(d.cash.usd), change: d.cash.changeText })}</p>}
               {d.exchangeKept !== null && d.exchangeKept > 0 && <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.kept, { amount: formatPrice(d.exchangeKept) })}</p>}
               <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} onSent={() => onRun(() => getLiveBoardAction())} />
-              {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(L.panel.notes, { text: d.notes })}</p>}
+              {d.notes && <p className="rounded-md bg-bo-page px-2 py-1 text-sm">{fill(d.source && !isOnlineOrder(d.source as OrderSource) ? L.panel.shopNotes : L.panel.notes, { text: d.notes })}</p>}
             </section>
 
             <DeliveryBox

@@ -81,7 +81,7 @@ async function Receipt({ params }: { params: PageProps<"/dashboard/kitchen/recei
         <Row label={r.subtotal} value={formatPrice(o.subtotal)} />
         {o.reward && <Row label={fill(t.loyalty.checkout.line, { label: o.reward.label })} value={`−${formatPrice(o.reward.amount)}`} />}
         {tv.credit > 0 && <Row label={fill(r.exchangeCredit, { number: o.exchangeOf ?? "" })} value={`−${formatPrice(tv.credit)}`} />}
-        {tv.discount > 0 && <Row label={r.discount} value={`−${formatPrice(tv.discount)}`} />}
+        {tv.discount > 0 && <Row label={tv.free ? r.freeOrder : r.discount} value={`−${formatPrice(tv.discount)}`} />}
         {o.method === "delivery" && !o.courier && <Row label={o.exchangeOf ? r.exchangeFee : r.delivery} value={tv.fee === 0 ? r.free : formatPrice(tv.fee)} />}
         {o.extraFees.map((x, i) => <Row key={i} label={x.label} value={formatPrice(x.amount)} />)}
         {o.tva && o.tva.amount > 0 && <Row label={tvaLabel(o.tva.rate, o.tva.included)} value={tvaValue(o.tva.amount, o.tva.included)} />}

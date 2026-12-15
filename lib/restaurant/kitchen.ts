@@ -193,6 +193,8 @@ export async function getReceiptOrder(orderId: string): Promise<ReceiptOrder | n
   const lines = ((o.receipt_lines ?? []) as Record<string, unknown>[]).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   return {
     ...readKitchenOrder(o),
+    payment: shopPaymentText({ method: String(o.method ?? "delivery"), payment: o.payment_method === "whish" ? "whish" : "cod",
+      source: typeof o.source === "string" ? o.source : null, total: Number(o.total ?? 0) }),
     // A counter sale without a name = "Walk-in customer".
     customer: readKitchenOrder(o).customer || (o.source === "counter" ? t.backoffice.newOrder.counter.walkIn : null),
     shop: {

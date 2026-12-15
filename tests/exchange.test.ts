@@ -42,7 +42,14 @@ test("exchange: money — pays the difference, or a refund (the fee comes off fi
 
 test("exchange: totals show the FULL credit and the typed fee (GLOD-0021: 18 − 19 + 3 = 2)", () => {
   // Stored: discount 18 (≤ items), delivery 2 (the credit paid $1 of the $3 fee).
-  assert.deepEqual(totalsView({ exchangeOf: "GLOD-0020", exchangeCredit: 19, exchangeFee: 3, shopDiscount: 18, deliveryFee: 2 }), { credit: 19, discount: 0, fee: 3 });
+  assert.deepEqual(totalsView({ exchangeOf: "GLOD-0020", exchangeCredit: 19, exchangeFee: 3, shopDiscount: 18, deliveryFee: 2 }), { credit: 19, discount: 0, fee: 3, free: false });
   // A normal order: its own discount + fee.
-  assert.deepEqual(totalsView({ exchangeOf: null, exchangeCredit: null, exchangeFee: null, shopDiscount: 2, deliveryFee: 4 }), { credit: 0, discount: 2, fee: 4 });
+  assert.deepEqual(totalsView({ exchangeOf: null, exchangeCredit: null, exchangeFee: null, shopDiscount: 2, deliveryFee: 4 }), { credit: 0, discount: 2, fee: 4, free: false });
+});
+
+test("S12-1: a free order's line says Free order; nothing to pay", async () => {
+  assert.equal(totalsView({ exchangeOf: null, exchangeCredit: null, exchangeFee: null, shopDiscount: 9, deliveryFee: 0, subtotal: 9, total: 0 }).free, true);
+  assert.equal(totalsView({ exchangeOf: null, exchangeCredit: null, exchangeFee: null, shopDiscount: 2, deliveryFee: 4, subtotal: 9, total: 11 }).free, false);
+  const { shopPaymentText } = await import("../lib/checkout/payment");
+  assert.equal(shopPaymentText({ method: "delivery", payment: "cod", source: "whatsapp", total: 0 }), "Nothing to pay");
 });
