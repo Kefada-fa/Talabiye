@@ -1266,7 +1266,8 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     → `PackingSlip` (invoice-a4.tsx): ship to, Delivery / Pickup, pieces, gift wrap / gift slip reminders, shop note (`orders.notes`),
     tick box + code (always shown) + options + quantity per line, "Packed by". NEVER prices: it draws only `packingLines()` (no price
     fields, unit-tested). One A4 page per order (`.invoice-page + .invoice-page` page break). Buttons: Live panel "Packing slip" and
-    the bulk bar "Packing slips (N)" (not in Restaurant mode). Data `lib/invoices/packing-data.ts`.
+    the bulk bar "Packing slips (N)" ONLY in the Confirmed column (Ready and later = already packed), + always on the full
+    invoice page (reprint); never in Restaurant mode. Data `lib/invoices/packing-data.ts`.
 
 ## Notifications
 
