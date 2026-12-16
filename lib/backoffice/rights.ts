@@ -8,6 +8,7 @@ export const RIGHT_ACTIONS = [
   "create_order", "edit_order", "change_price", "give_discount", "change_delivery_fee", "exchange", "refund",
   // Step 13: invoices. invoice_settings_edit follows the rest of Settings (owners) until the owner setting exists.
   "invoice_settings_view", "invoice_settings_edit", "invoice_share", "invoice_print", "invoice_download", "email_resend",
+  "packing_print",
 ] as const;
 export type RightAction = (typeof RIGHT_ACTIONS)[number];
 export type MemberRole = "owner" | "staff";

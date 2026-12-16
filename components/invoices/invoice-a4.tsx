@@ -5,10 +5,10 @@
  * Logical CSS only (start / end), so the Arabic invoice mirrors by itself.
  */
 import { brand } from "@/config/brand";
-import { fill } from "@/lib/i18n";
+import { fill, plural } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { formatLebanesePhone } from "@/lib/phone";
-import { invoiceColors, type InvoiceView } from "@/lib/invoices/invoice";
+import { invoiceColors, type InvoiceView, packingLines } from "@/lib/invoices/invoice";
 import { invoiceWords } from "@/lib/invoices/words";
 import { THEME_FONT_VARS } from "@/lib/storefront/fonts";
 import { THEMES, type ThemeId } from "@/lib/storefront/themes";
@@ -248,3 +248,78 @@ export function GiftSlip(props: Props) {
   );
 }
 
+
+/**
+ * Packing slip (Step 13.4): what goes in the parcel — the customer, the address, every item with its code, options and
+ * quantity, a tick box per line, gift wrap / gift slip reminders and the shop's own note. NEVER a price.
+ */
+export function PackingSlip(props: Props & { note: string | null; method: "delivery" | "pickup" | "dine_in" }) {
+  const { view, palette, note, method } = props;
+  const W = invoiceWords(view.lang);
+  const c = invoiceColors(palette);
+  // Only name / code / options / quantity reach the slip: no price can be drawn.
+  const { lines, pieces } = packingLines(view);
+  return (
+    <Frame {...props}>
+      <Band view={view} palette={palette} title={W.packingSlip} sub={view.date} />
+      <div className="flex flex-1 flex-col px-[12mm] pt-[9mm] pb-[8mm]">
+        <div className="flex items-start justify-between gap-8">
+          <div className="min-w-0">
+            <Label color={c.muted}>{W.shipTo}</Label>
+            <p className="mt-2 text-[5.5mm] font-semibold">{view.billedTo.name || "—"}</p>
+            {view.billedTo.phone && <p className="text-[4.2mm]" style={{ color: c.muted }} dir="ltr">{phoneText(view.billedTo.phone)}</p>}
+            {view.billedTo.address ? (
+              view.billedTo.address.map((l, i) => <p key={i} className="text-[4mm]" style={{ color: c.muted }}>{l}</p>)
+            ) : (
+              <p className="text-[4mm]" style={{ color: c.muted }}>{W.pickup}</p>
+            )}
+          </div>
+          <div className="shrink-0 text-end">
+            <p className="text-[6mm] font-bold uppercase tracking-[0.08em]" style={{ color: c.accentInk }}>{method === "pickup" ? W.methodPickup : W.methodDelivery}</p>
+            <p className="mt-1 text-[4.2mm] font-semibold">{plural(pieces, W.pieces)}</p>
+          </div>
+        </div>
+        {(view.gift || note) && (
+          <div className="mt-[6mm] flex flex-col gap-[3mm]">
+            {view.gift?.wrap && <p className="rounded-[2mm] px-[4mm] py-[2.5mm] text-[4.2mm] font-semibold" style={{ background: c.tint }}>🎁 {W.giftWrapIt}</p>}
+            {view.gift?.message && <p className="rounded-[2mm] px-[4mm] py-[2.5mm] text-[4.2mm] font-semibold" style={{ background: c.tint }}>✉ {W.giftSlipIn}</p>}
+            {note && (
+              <div className="rounded-[2mm] px-[4mm] py-[2.5mm]" style={{ border: `1px solid ${c.rule}` }}>
+                <Label color={c.muted}>{W.shopNote}</Label>
+                <p className="mt-1 whitespace-pre-line text-[4.2mm]">{note}</p>
+              </div>
+            )}
+          </div>
+        )}
+        <table className="mt-[7mm] w-full border-collapse text-[4.2mm]">
+          <thead>
+            <tr style={{ borderBlockEnd: `2px solid ${c.rule}` }}>
+              <th className="w-[12mm] pb-[2.5mm] text-start"><Label color={c.muted}>{W.check}</Label></th>
+              <th className="pb-[2.5mm] text-start"><Label color={c.muted}>{W.item}</Label></th>
+              {view.optionHeader && <th className="w-[40mm] pb-[2.5mm] text-start"><Label color={c.muted}>{view.optionHeader}</Label></th>}
+              <th className="w-[14mm] pb-[2.5mm] text-end"><Label color={c.muted}>{W.qty}</Label></th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i} style={{ borderBlockEnd: "1px solid #E7E2E0" }}>
+                <td className="py-[3.2mm] align-top"><span aria-hidden className="inline-block size-[5mm] rounded-[1mm]" style={{ border: `1.5px solid ${c.ink}` }} /></td>
+                <td className="py-[3.2mm] pe-3 align-top">
+                  <p className="font-semibold">{l.name}</p>
+                  {l.code && <p className="text-[3.4mm]" style={{ color: c.muted }}>{fill(W.code, { code: l.code })}</p>}
+                  {!view.optionHeader && l.options && <p className="text-[3.6mm]" style={{ color: c.muted }}>{l.options}</p>}
+                </td>
+                {view.optionHeader && <td className="py-[3.2mm] pe-2 align-top">{l.options}</td>}
+                <td className="py-[3.2mm] text-end align-top text-[5mm] font-bold">{l.qty}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mt-auto flex items-end justify-between gap-6 pt-[10mm]">
+          <p className="text-[4mm]" style={{ color: c.muted }}>{W.packedBy}: ____________________</p>
+          <p className="text-[3.2mm] uppercase tracking-[0.15em]" style={{ color: c.muted }}>{fill(W.powered, { brand: brand.name })}</p>
+        </div>
+      </div>
+    </Frame>
+  );
+}

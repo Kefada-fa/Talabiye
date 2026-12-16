@@ -1262,6 +1262,11 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     link only goes to the customer. Phone screens: `FitSheet` (CSS zoom). Back office "Send invoice on WhatsApp" (order's language,
     `invoiceShareText`, `lib/invoices/share.ts`) or "Copy invoice link" without a phone (`ShareInvoice`, right invoice_share).
     "Invoice" link on the tracking page (track_view) and My account (account_view). Table bills have no invoice link yet.
+  - **13.4 packing slips:** `/dashboard/live/packing?ids=a,b,c` (≤ 200, own shop, RLS; right `packing_print` = its own name, members)
+    → `PackingSlip` (invoice-a4.tsx): ship to, Delivery / Pickup, pieces, gift wrap / gift slip reminders, shop note (`orders.notes`),
+    tick box + code (always shown) + options + quantity per line, "Packed by". NEVER prices: it draws only `packingLines()` (no price
+    fields, unit-tested). One A4 page per order (`.invoice-page + .invoice-page` page break). Buttons: Live panel "Packing slip" and
+    the bulk bar "Packing slips (N)" (not in Restaurant mode). Data `lib/invoices/packing-data.ts`.
 
 ## Notifications
 

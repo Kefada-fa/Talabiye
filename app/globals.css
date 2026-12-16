@@ -270,6 +270,8 @@ body {
   /* The shop invoice / gift slip / packing slip (Step 13): A4, edge to edge (the band touches the top). */
   @page invoicepage { size: A4; margin: 0; }
   .invoice-page { page: invoicepage; box-shadow: none; }
+  /* Several sheets (bulk packing slips): each order on its own page. */
+  .invoice-page + .invoice-page { break-before: page; }
 }
 
 /* Sheet-only view (?sheet=1, the print popup / hidden print frame): exactly what prints — the

@@ -7016,6 +7016,7 @@ insert into sec_results (who, test, result) values
 ('staff', 'Step 13 rights: staff view the invoice settings, share, print, download and resend — but don''t edit the settings',
   pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'invoice_settings_view') and private.can(pg_temp.demo_id(), 'invoice_share')
       and private.can(pg_temp.demo_id(), 'invoice_print') and private.can(pg_temp.demo_id(), 'invoice_download') and private.can(pg_temp.demo_id(), 'email_resend')
+      and private.can(pg_temp.demo_id(), 'packing_print')
       and not private.can(pg_temp.demo_id(), 'invoice_settings_edit')$q$, 'rows',
     p_setup => $q$select pg_temp.as_staff()$q$)),
 ('owner', 'Step 13 rights: owners edit the invoice settings',

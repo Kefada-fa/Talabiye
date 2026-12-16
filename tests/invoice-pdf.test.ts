@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildInvoice, type InvoiceRaw } from "../lib/invoices/invoice";
+import { buildInvoice, packingLines, type InvoiceRaw } from "../lib/invoices/invoice";
 import { pdfFileName, pdfFingerprint, pdfPath } from "../lib/invoices/pdf-key";
 import { readRender, signRender, RENDER_TTL_MS } from "../lib/invoices/render-token";
 
@@ -72,6 +72,15 @@ test("PDF cache: invoice, gift slip and receipt never share a file", () => {
   assert.equal(pdfFileName("GLOD-0012", "invoice"), "GLOD-0012.pdf");
   assert.equal(pdfFileName("GLOD-0012", "gift"), "GLOD-0012-gift.pdf");
   assert.equal(pdfFileName("a\"b/../c", "invoice"), "abc.pdf");
+});
+
+test("packing slip: only name, code, options and quantity — never a price; pieces add up", () => {
+  const r = raw();
+  r.items.push({ name: "Brush", code: null, option_label: "Size: L", quantity: 3, unit_price: 5 });
+  const p = packingLines(buildInvoice(r));
+  assert.equal(p.pieces, 5);
+  for (const l of p.lines) assert.deepEqual(Object.keys(l).sort(), ["code", "name", "options", "qty"]);
+  assert.ok(!/19|\$/.test(JSON.stringify(p.lines)), "no price in the slip data");
 });
 
 test("render link: signed for ONE order + kind, 2 minutes; tampered / other order / expired = nothing", () => {

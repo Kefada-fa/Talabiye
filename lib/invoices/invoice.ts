@@ -187,6 +187,13 @@ export function builtPolicy(
   return days === null ? text : `${text}\n${fill(W.policyDaysLine, { days })}`;
 }
 
+/** Packing slip lines (Step 13.4): name, code, options, quantity — the price fields are left out on purpose. */
+export type PackingLine = { name: string; code: string | null; options: string; qty: number };
+export function packingLines(view: Pick<InvoiceView, "lines">): { lines: PackingLine[]; pieces: number } {
+  const lines = view.lines.map((l) => ({ name: l.name, code: l.code, options: l.options, qty: l.qty }));
+  return { lines, pieces: lines.reduce((n, l) => n + l.qty, 0) };
+}
+
 export function buildInvoice(raw: InvoiceRaw): InvoiceView {
   const o = raw.order;
   const lang: Lang = isLang(o.customer_language) ? o.customer_language : isLang(raw.shop.default_language) ? raw.shop.default_language : "en";

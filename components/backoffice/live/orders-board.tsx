@@ -46,6 +46,7 @@ export type BoardSetup = {
   /** Rights (lib/backoffice/rights.ts), worked out on the server. */
   canDownload: boolean;
   canShare: boolean;
+  canPack: boolean;
   restaurant: boolean;
   defaultPrep: number;
   /** WhatsApp texts, shop name, Whish details, deposit "how to pay" (Step 11 A2). */
@@ -416,6 +417,9 @@ function BulkBar({
           {bulkLabel(a, setup.by)}
         </button>
       ))}
+      {!setup.restaurant && setup.canPack && (
+        <PrintButton href={`/dashboard/live/packing?ids=${orders.map((o) => o.id).join(",")}`} className={btn} label={<>{t.backoffice.invoiceSheet.packingMany} ({orders.length})</>} />
+      )}
       <button type="button" onClick={onClear} className={btn}>{L.bulk.clear}</button>
       {actions.length === 0 && <p className="w-full text-sm text-bo-muted">{L.bulk.noneFit}</p>}
       {mixed.map(({ a, misfits }) => (
@@ -640,6 +644,9 @@ function OrderPanel({
               )}
               {!setup.restaurant && d.gift && (
                 <PrintButton href={`/dashboard/invoices/${d.id}/gift`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{t.backoffice.invoiceSheet.giftSlip}</>} />
+              )}
+              {!setup.restaurant && setup.canPack && (
+                <PrintButton href={`/dashboard/live/packing?ids=${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{t.backoffice.invoiceSheet.packing}</>} />
               )}
               {setup.canDownload && (
                 <a href={`/dashboard/invoices/${d.id}/pdf`} download className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{t.backoffice.invoiceSheet.pdf}</a>
