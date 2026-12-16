@@ -2,6 +2,7 @@
 
 import { loyaltyLine } from "@/lib/loyalty/rules";
 import { PrintButton, printSilently } from "@/components/backoffice/print-sheet";
+import { ShareInvoice } from "@/components/backoffice/share-invoice";
 import { usePoll } from "@/lib/backoffice/use-poll";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
@@ -44,6 +45,7 @@ export type BoardSetup = {
   printOnConfirm: boolean;
   /** Rights (lib/backoffice/rights.ts), worked out on the server. */
   canDownload: boolean;
+  canShare: boolean;
   restaurant: boolean;
   defaultPrep: number;
   /** WhatsApp texts, shop name, Whish details, deposit "how to pay" (Step 11 A2). */
@@ -641,6 +643,9 @@ function OrderPanel({
               )}
               {setup.canDownload && (
                 <a href={`/dashboard/invoices/${d.id}/pdf`} download className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{t.backoffice.invoiceSheet.pdf}</a>
+              )}
+              {setup.canShare && d.invoiceToken && setup.msg.shopBase && (
+                <ShareInvoice token={d.invoiceToken} shopBase={setup.msg.shopBase} shopName={setup.msg.shopName} number={d.number} name={d.customer} phone={d.phone} lang={d.lang} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" />
               )}
               <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4" label={<>{L.panel.printReceipt}</>} />
               <Link href={`/dashboard/invoices/${d.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">{L.panel.fullInvoice}</Link>

@@ -41,6 +41,8 @@ export type TrackData = {
   address: Record<string, string | null> | null;
   lines: TrackLine[];
   reviewToken: string | null;
+  /** Step 13.3: the private invoice link's token. */
+  invoiceToken: string | null;
   returned: boolean;
 };
 
@@ -86,6 +88,7 @@ function read(v: Record<string, unknown>): TrackData {
       variantId: str(l.variant_id),
     })),
     reviewToken: str(v.review_token),
+    invoiceToken: str(v.invoice_token),
     returned: v.returned === true,
   };
 }

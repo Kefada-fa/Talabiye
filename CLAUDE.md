@@ -1256,6 +1256,12 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     bucket `invoices` (no policies, server only) `<shop>/<order>/<kind>-<fingerprint>.pdf`; fingerprint = sha256 of EVERYTHING drawn
     (`pdf-key.ts`, unit-tested: any change = a new PDF; bump `PDF_LAYOUT_VERSION` when the drawing changes); older files deleted.
     Reserved: render, invoice, invoices.
+  - **13.3 private link:** `<shop>/invoice/<token>` (`app/[slug]/invoice/[token]`, noindex, no referrer; + `/pdf`). `orders.invoice_token`
+    (48 hex, members read it); SERVER-ONLY `invoice_open(token, ip)` (rate limit `invoice` 60/10 min, active shops, never table
+    rounds) → `openInvoice()` (`lib/invoices/public.ts`) → same data / PDF cache as the back office. FULL invoice (no masking), so the
+    link only goes to the customer. Phone screens: `FitSheet` (CSS zoom). Back office "Send invoice on WhatsApp" (order's language,
+    `invoiceShareText`, `lib/invoices/share.ts`) or "Copy invoice link" without a phone (`ShareInvoice`, right invoice_share).
+    "Invoice" link on the tracking page (track_view) and My account (account_view). Table bills have no invoice link yet.
 
 ## Notifications
 

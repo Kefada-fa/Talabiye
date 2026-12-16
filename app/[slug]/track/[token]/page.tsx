@@ -208,6 +208,9 @@ async function Track({ params }: { params: Props["params"] }) {
           />
         </div>
       )}
+      {o.invoiceToken && (
+        <Link href={shopHref(base, `/invoice/${o.invoiceToken}`)} className="self-start text-sm font-medium text-sf-accent-text underline underline-offset-4">{t.invoicePage.link}</Link>
+      )}
 
       <YourOrder o={o} lbpRate={shop.lbpRate} />
 

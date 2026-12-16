@@ -62,6 +62,8 @@ export type LiveCard = {
   balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   /** The customer's private tracking link token (Step 11 C2). */
   trackToken: string | null;
+  /** Step 13.3: the customer's private invoice link token. */
+  invoiceToken: string | null;
   /** The order has an email (My account): the confirmation adds the My account line. */
   hasEmail: boolean;
   /** The customer already reviewed this order (any state): no more "Ask for a review". */
@@ -85,7 +87,7 @@ const CARD_SELECT =
   "id, display_number, created_at, stage, stage_at, status, method, payment_method, total, fulfil_date, fulfil_time, kitchen_state, " +
   "area_name, area_id, governorate, city, customer_language, courier_fee, whish_status, whish_due_at, deposit_status, deposit_amount, guest_name, customers (name, phone), customer_email, order_reviews (id), " +
   "tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), " +
-  "return_reason, return_note, refund_owed, deposit_kept, paid_amount, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token";
+  "return_reason, return_note, refund_owed, deposit_kept, paid_amount, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token, invoice_token";
 
 const OPEN_STAGES = ["new", "confirmed", "preparing", "ready", "in_transit", "out_for_delivery"];
 
@@ -132,7 +134,7 @@ function readCard(o: Record<string, unknown>): LiveCard | null {
 const hasRow = (x: unknown): boolean => (Array.isArray(x) ? x.length > 0 : !!x);
 
 
-function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "paidBefore" | "balance" | "trackToken" | "hasEmail" | "reviewed"> {
+function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "partnerKind" | "tracking" | "handover" | "returned" | "refundOwed" | "depositKept" | "paidBefore" | "balance" | "trackToken" | "invoiceToken" | "hasEmail" | "reviewed"> {
   const h = o.order_handovers as { id?: string; number?: number } | null;
   const company = (o.delivery_companies as { name?: string } | null)?.name ?? null;
   const driver = (o.delivery_drivers as { name?: string } | null)?.name ?? null;
@@ -157,6 +159,7 @@ function partnerOf(o: Record<string, unknown>): Pick<LiveCard, "partner" | "part
       check: o.company_fee_check === true && o.stage !== "returned",
     },
     trackToken: (o.track_token as string | null) ?? null,
+    invoiceToken: (o.invoice_token as string | null) ?? null,
     hasEmail: typeof o.customer_email === "string" && o.customer_email !== "",
     reviewed: hasRow(o.order_reviews),
   };
@@ -286,6 +289,8 @@ export type LiveDetail = ReceiptOrder & {
   balance: { open: boolean; companyId: string | null; fee: number | null; collectionId: string | null; check?: boolean };
   /** The customer's private tracking link token (Step 11 C2). */
   trackToken: string | null;
+  /** Step 13.3: the customer's private invoice link token. */
+  invoiceToken: string | null;
   hasEmail: boolean;
   /** The customer already reviewed this order (any state): no more "Ask for a review". */
   reviewed: boolean;
@@ -304,7 +309,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     getReceiptOrder(orderId),
     supabase
       .from("orders")
-      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), customer_email, order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, paid_amount, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token, table_bill_id, source")
+      .select("id, shop_id, stage, status, payment_method, whish_items_only, kitchen_state, customer_language, whish_status, whish_due_at, whish_proof_path, whish_proofs, deposit_status, deposit_amount, governorate, district, city, neighbourhood, street, details, landmark, building, floor, apartment, area_name, method, customers (phone), customer_email, order_reviews (id), tracking_number, delivery_companies (name), delivery_drivers (name), order_handovers (id, number), return_reason, return_note, refund_owed, deposit_kept, paid_amount, balance_open, company_id, company_fee, company_return_fee, company_fee_check, collection_id, track_token, invoice_token, table_bill_id, source")
       .eq("id", orderId)
       .maybeSingle(),
     getLoyaltyBrief(orderId),

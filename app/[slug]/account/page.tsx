@@ -162,6 +162,9 @@ async function Account({ params }: Pick<Props, "params">) {
                   {o.trackToken && !finished && (
                     <Link href={shopHref(base, `/track/${o.trackToken}`)} className={`${btn} border border-sf-border`}>{M.track}</Link>
                   )}
+                  {o.invoiceToken && (
+                    <Link href={shopHref(base, `/invoice/${o.invoiceToken}`)} className={`${btn} border border-sf-border`}>{t.invoicePage.link}</Link>
+                  )}
                   {o.rated ? (
                     <span className="text-sm font-semibold">{M.rated}</span>
                   ) : (

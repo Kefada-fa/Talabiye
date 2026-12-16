@@ -19,6 +19,8 @@ export type MyOrder = {
   items: MyItem[];
   rated: boolean;
   reviewToken: string | null;
+  /** Step 13.3: the private invoice link's token. */
+  invoiceToken: string | null;
 };
 export type MyAddress = {
   id: string; label: string | null; governorate: string | null; district: string | null; city: string | null;
@@ -51,6 +53,7 @@ export function readOrders(v: unknown): MyOrder[] {
     })),
     rated: o.rated === true,
     reviewToken: str(o.review_token),
+    invoiceToken: str(o.invoice_token),
   }));
 }
 

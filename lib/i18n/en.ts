@@ -918,6 +918,19 @@ export const en = {
     status: { cancelled: "Cancelled", refused: "Not delivered", returned: "Returned" },
   },
   // The customer's tracking page (Step 11 C2)
+  // Step 13.3: the private invoice link <shop>/invoice/<token>.
+  invoicePage: {
+    title: "Your invoice",
+    heading: "Invoice {number}",
+    download: "Download PDF",
+    print: "Print",
+    notFoundTitle: "Invoice not found",
+    notFoundText: "This invoice link doesn't work. Please ask the shop for a new one.",
+    slowTitle: "Please wait a little",
+    slowText: "Too many tries from this connection. Try again in a few minutes.",
+    backToShop: "Back to the shop",
+    link: "Invoice",
+  },
   track: {
     title: "Your order",
     top: "Order {number} · {shop}",
@@ -1109,6 +1122,11 @@ export const en = {
       pdf: "PDF",
       pdfGift: "Gift slip PDF",
       pdfFailed: "We couldn't make the PDF just now. Please try again in a minute.",
+      share: "Share invoice",
+      shareWhatsApp: "Send invoice on WhatsApp",
+      copyLink: "Copy invoice link",
+      copied: "Link copied",
+      shareText: "Hi {name}, here is your invoice {number} from {shop}: {link}",
     },
     // Settings → Loyalty (Step 10b++, lib/loyalty/rules.ts)
     loyalty: {

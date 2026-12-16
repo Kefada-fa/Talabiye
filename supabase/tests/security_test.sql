@@ -5332,6 +5332,8 @@ insert into sec_results (who, test, result) values
 -- =====================================================================
 create or replace function pg_temp.tok()
 returns text language sql security definer as $f$ select track_token from public.orders where id = pg_temp.last_order_id() $f$;
+create or replace function pg_temp.itok()
+returns text language sql security definer as $f$ select invoice_token from public.orders where id = pg_temp.last_order_id() $f$;
 create or replace function pg_temp.dev()
 returns text language sql as $f$ select repeat('ab', 16) $f$;
 -- Opens My orders on this "phone" for the last order's customer.
@@ -5408,6 +5410,37 @@ insert into sec_results (who, test, result) values
 ('server', 'track: another IP is not slowed down by it (control)',
   pg_temp.sec_check('service_role', null, $q$select 1 where public.order_track(pg_temp.tok(), '8.8.8.8') is not null$q$, 'rows',
     p_setup => $q$select pg_temp.demo_order(); select pg_temp.fill_hits('track', '9.9.9.9', 60)$q$)),
+('server', 'invoice link: the right token gives the order and its shop (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where (public.invoice_open(pg_temp.itok(), '1.1.1.1') ->> 'order_id')::uuid = pg_temp.last_order_id()
+         and (public.invoice_open(pg_temp.itok(), '1.1.1.1') ->> 'shop_id')::uuid = pg_temp.demo_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('server', 'invoice link: a wrong / malformed token (or the TRACKING token) gives nothing',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.invoice_open(repeat('a', 48), '1.1.1.1') is not null or public.invoice_open('x', '1.1.1.1') is not null
+         or public.invoice_open(pg_temp.tok(), '1.1.1.1') is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('server', 'invoice link: a suspended shop''s invoice is not shown',
+  pg_temp.sec_check('service_role', null, $q$select 1 where public.invoice_open(pg_temp.itok(), '1.1.1.1') is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order(); update public.shops set is_active = false where id = pg_temp.demo_id()$q$)),
+('server', 'invoice link: an IP over its limit (60 / 10 min) is refused',
+  pg_temp.sec_check('service_role', null, $q$select public.invoice_open(pg_temp.itok(), '9.9.9.9')$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.fill_hits('invoice', '9.9.9.9', 60)$q$)),
+('anon', 'invoice link: the public can''t call invoice_open (server only)',
+  pg_temp.sec_check('anon', null, $q$select public.invoice_open(repeat('a', 48), '1.1.1.1')$q$, 'denied')),
+('staff', 'invoice link: members can''t call invoice_open either',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select public.invoice_open(repeat('a', 48), '1.1.1.1')$q$, 'denied')),
+('database', 'invoice link: every order has its own token, different from its tracking token',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders where invoice_token !~ '^[0-9a-f]{48}$' or invoice_token = track_token
+       union all select 1 from public.orders group by invoice_token having count(*) > 1$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('server', 'invoice link: the tracking page gets the invoice token (for its "Invoice" link)',
+  pg_temp.sec_check('service_role', null, $q$select 1 where public.order_track(pg_temp.tok(), '1.1.1.1') ->> 'invoice_token' = pg_temp.itok()$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order()$q$)),
+('server', 'invoice link: My account lists the invoice token with each order',
+  pg_temp.sec_check('service_role', null, $q$select 1 where pg_temp.my() -> 'orders' -> 0 ->> 'invoice_token' ~ '^[0-9a-f]{48}$'$q$, 'rows',
+    p_setup => $q$select pg_temp.my_in()$q$)),
 ('anon', 'account: the public can''t call the account functions',
   pg_temp.sec_check('anon', null, $q$select public.account_view(gen_random_uuid(), repeat('ef', 32))$q$, 'denied')),
 ('anon', 'account: the public can''t ask for a code directly (server only)',

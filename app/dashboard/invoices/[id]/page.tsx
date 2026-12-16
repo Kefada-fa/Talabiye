@@ -17,6 +17,8 @@ import { can } from "@/lib/backoffice/rights";
 import { ReturnChips } from "@/components/backoffice/live/delivery-bits";
 import { InvoiceChip } from "@/components/backoffice/invoices/invoice-chip";
 import { PrintButton } from "@/components/backoffice/print-sheet";
+import { ShareInvoice } from "@/components/backoffice/share-invoice";
+import { shopUrl } from "@/lib/storefront/shop-url";
 import { StatusChip, type OrderStatus } from "@/components/backoffice/status-chip";
 import { Card, TextLink } from "@/components/backoffice/ui";
 
@@ -208,6 +210,9 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
               {ex && !ex.restaurant && d.gift && <PrintButton href={`/dashboard/invoices/${d.id}/gift`} className={linkCls} label={<>{t.backoffice.invoiceSheet.giftSlip}</>} />}
               {can(ctx.current.role, "invoice_download") && <a href={`/dashboard/invoices/${d.id}/pdf`} download className={linkCls}>{t.backoffice.invoiceSheet.pdf}</a>}
               {ex && !ex.restaurant && d.gift && can(ctx.current.role, "invoice_download") && <a href={`/dashboard/invoices/${d.id}/pdf?kind=gift`} download className={linkCls}>{t.backoffice.invoiceSheet.pdfGift}</a>}
+              {can(ctx.current.role, "invoice_share") && d.invoiceToken && (
+                <ShareInvoice token={d.invoiceToken} shopBase={shopUrl(ctx.current.slug)} shopName={ctx.current.name} number={d.number} name={d.customer} phone={d.phone} lang={d.lang} className={linkCls} />
+              )}
               <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className={linkCls} label={<>{p.printReceipt}</>} />
             </div>
           </Card>
