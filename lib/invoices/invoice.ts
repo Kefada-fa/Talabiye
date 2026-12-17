@@ -7,11 +7,10 @@ import { formatPrice } from "@/lib/format";
 import { fill } from "@/lib/i18n";
 import { addressLines } from "@/lib/orders/address";
 import { totalsView } from "@/lib/orders/exchange";
-import { shopPaymentText } from "@/lib/checkout/payment";
-import { tvaLabel, tvaValue } from "@/lib/checkout/tva";
+import { tvaValue } from "@/lib/checkout/tva";
 import { ownerText, isLang, type Lang, type Localized } from "@/lib/i18n/owner-text";
 import { mix, readableShade, type ResolvedPalette } from "@/lib/storefront/palette";
-import { invoiceWords } from "./words";
+import { invoicePayment, invoiceTvaLabel, invoiceWords } from "./words";
 
 export type InvoiceRawItem = {
   name: string;
@@ -239,7 +238,7 @@ export function buildInvoice(raw: InvoiceRaw): InvoiceView {
   if (o.tva_rate != null && tvaAmount > 0) {
     const included = o.tva_included !== false;
     // Included TVA is information only (amount 0 in the sum); added TVA counts.
-    totals.push({ key: "tva", label: tvaLabel(num(o.tva_rate), included), amount: included ? 0 : tvaAmount, text: tvaValue(tvaAmount, included), muted: included });
+    totals.push({ key: "tva", label: invoiceTvaLabel(W, num(o.tva_rate), included), amount: included ? 0 : tvaAmount, text: tvaValue(tvaAmount, included), muted: included });
   }
 
   const notes: string[] = [];
@@ -262,7 +261,7 @@ export function buildInvoice(raw: InvoiceRaw): InvoiceView {
 
   // ---- payment words (the back office's own: counter / Whish received / nothing to pay)
   const whishPaid = o.payment_method === "whish" && (o.status === "paid" || o.whish_status === "received");
-  const payment = whishPaid ? W.paidWhish : shopPaymentText({ method: o.method, payment: o.payment_method ?? "cod", source: o.source, total });
+  const payment = whishPaid ? W.paidWhish : invoicePayment(W, { method: o.method, payment: o.payment_method ?? "cod", source: o.source, total });
 
   // ---- policy (restaurants: none)
   const days = raw.shop.exchange_days;

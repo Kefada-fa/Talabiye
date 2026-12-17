@@ -146,6 +146,9 @@ export async function getKitchenOrder(orderId: string): Promise<(KitchenOrder & 
 // read with an explicit column list (never cost / extras_cost).
 // ---------------------------------------------------------------------
 export type ReceiptOrder = KitchenOrder & {
+  /** The customer's language: the receipt (= a restaurant's invoice) is drawn in it (Step 13.6). */
+  lang: "en" | "ar" | "fr";
+  paymentMethod: "cod" | "whish";
   shop: { name: string; address: string | null; phone: string | null; lbpRate: number | null };
   priced: { name: string; option: string | null; quantity: number; extras: string[]; total: number; free: boolean }[];
   /** The loyalty reward (a discount already in the total). */
@@ -185,7 +188,7 @@ export async function getReceiptOrder(orderId: string, client?: Awaited<ReturnTy
   const { data } = await supabase
     .from("orders")
     .select(
-      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, cash_rate, exchange_credit, exchange_fee, exchange_kept, exchange_refund, gift_wrap, gift_message, refund_owed, refunded, exchange_parent:exchange_of (display_number), ` +
+      `${KITCHEN_SELECT}, shop_id, subtotal, delivery_fee, courier_fee, extra_fees, total, tva_rate, tva_included, tva_amount, tva_number, reward_label, reward_amount, discount, cash_received, cash_received_lbp, cash_change, cash_rate, exchange_credit, exchange_fee, exchange_kept, exchange_refund, gift_wrap, gift_message, refund_owed, refunded, exchange_parent:exchange_of (display_number), customer_language, ` +
         "receipt_lines:order_items (name, option_label, quantity, unit_price, addons, removals, deal_choices, reward_free, created_at), " +
         "shops (name, address_text, call_number, whatsapp_number, lbp_on, lbp_rate, default_language)",
     )
@@ -200,6 +203,8 @@ export async function getReceiptOrder(orderId: string, client?: Awaited<ReturnTy
     ...readKitchenOrder(o),
     payment: shopPaymentText({ method: String(o.method ?? "delivery"), payment: o.payment_method === "whish" ? "whish" : "cod",
       source: typeof o.source === "string" ? o.source : null, total: Number(o.total ?? 0) }),
+    lang: o.customer_language === "ar" || o.customer_language === "fr" ? o.customer_language : "en",
+    paymentMethod: o.payment_method === "whish" ? "whish" : "cod",
     // A counter sale without a name = "Walk-in customer".
     customer: readKitchenOrder(o).customer || (o.source === "counter" ? t.backoffice.newOrder.counter.walkIn : null),
     shop: {

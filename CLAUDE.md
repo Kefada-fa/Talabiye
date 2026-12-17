@@ -1278,6 +1278,19 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     runs it after Live polls / actions and new orders. `email_resend(order)` (members, right email_resend) → `InvoiceMail` line on
     the Live panel + invoice page. `orders.email_status` = the shop alert only. Test addresses (example.com, .test…) are never
     really emailed (`isTestAddress`); without RESEND_API_KEY everything lands in the dev inbox (attachments too).
+    Fix (migration 20270105130000): the trigger also fires on `customer_email` when the email is ADDED in the same save
+    (order_create adds it right after the insert); an email added / corrected later never sends by itself (Resend).
+  - **13.6 Arabic:** invoice, gift slip, 80 mm receipt and the email follow the ORDER's language (`customer_language`, else the
+    shop's default): `invoiceWords(lang)` (`lib/invoices/words.ts`) = EN from en.ts + a built-in AR set with the SAME keys
+    (unit-tested), incl. payment words (`invoicePayment`), TVA label (`invoiceTvaLabel`) and receipt words (`W.receipt`). Values
+    inside Arabic sentences are wrapped in first-strong isolates (U+2068…U+2069) so "$23.00" never flips. `dir` rtl + logical
+    CSS; owner / customer texts get `dir="auto"` (one `<p>` per policy line); no letter-spacing / italics in Arabic. Font: Noto
+    Naskh Arabic (`lib/invoices/fonts.ts`, no next/font fallback) listed AFTER the theme font BY NAME (`'Manrope'`, never
+    `var(--font-…)`, whose Arial fallback would catch Arabic on Windows). The packing slip stays English (for packers).
+    `ReceiptOrder.lang / paymentMethod`. PDF_LAYOUT_VERSION 2. Owner texts stay as typed (ownerText; `invoice_policy.ar` used).
+  - **13.6 demo:** glow-demo has an Arabic GIFT order with an email (gift wrap + message; its invoice email is queued) and an
+    `invoice_policy` in en + ar; the seed's last table lists one `invoice_link` per demo shop. `npm run demo:photos` also draws
+    each demo shop's LOGO (initials circle) when missing.
 
 ## Notifications
 

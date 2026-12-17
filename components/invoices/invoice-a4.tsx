@@ -11,6 +11,7 @@ import { formatLebanesePhone } from "@/lib/phone";
 import { invoiceColors, type InvoiceView, packingLines } from "@/lib/invoices/invoice";
 import { invoiceWords } from "@/lib/invoices/words";
 import { THEME_FONT_VARS } from "@/lib/storefront/fonts";
+import { INVOICE_ARABIC_FAMILY, INVOICE_ARABIC_VAR } from "@/lib/invoices/fonts";
 import { THEMES, type ThemeId } from "@/lib/storefront/themes";
 import type { ResolvedPalette } from "@/lib/storefront/palette";
 
@@ -28,11 +29,13 @@ function Frame({ view, theme, palette, children }: Props & { children: React.Rea
     <article
       dir={view.dir}
       lang={view.lang}
-      className={`${THEME_FONT_VARS[theme]} invoice-page relative mx-auto flex min-h-[297mm] w-full max-w-[210mm] flex-col bg-white shadow-sm print:shadow-none`}
+      className={`${THEME_FONT_VARS[theme]} ${INVOICE_ARABIC_VAR} invoice-page relative mx-auto flex min-h-[297mm] w-full max-w-[210mm] flex-col bg-white shadow-sm print:shadow-none`}
       style={{
         color: c.ink,
-        fontFamily: `var(${f.body.cssVar}), system-ui, sans-serif`,
-        ["--inv-heading" as string]: `var(${f.heading.cssVar}), Georgia, serif`,
+        // Arabic: the theme font BY NAME (Latin letters), then the Arabic font — never next/font's Arial fallback, which
+        // has Arabic letters on Windows and would catch them first.
+        fontFamily: view.lang === "ar" ? `'${f.body.family}', ${INVOICE_ARABIC_FAMILY}, system-ui, sans-serif` : `var(${f.body.cssVar}), system-ui, sans-serif`,
+        ["--inv-heading" as string]: view.lang === "ar" ? `'${f.heading.family}', ${INVOICE_ARABIC_FAMILY}, Georgia, serif` : `var(${f.heading.cssVar}), Georgia, serif`,
         printColorAdjust: "exact",
         WebkitPrintColorAdjust: "exact",
       }}
@@ -57,11 +60,11 @@ function Band({ view, palette, title, sub }: { view: InvoiceView; palette: Resol
         </div>
         <div className="min-w-0">
           <p className="break-words text-[11mm] leading-tight" style={{ color: c.bandInk, fontFamily: "var(--inv-heading)" }}>{view.shop.name}</p>
-          {view.shop.tagline && <p className="mt-1 text-[3.4mm] uppercase tracking-[0.2em]" style={{ color: c.bandMuted }}>{view.shop.tagline}</p>}
+          {view.shop.tagline && <p className="mt-1 text-[3.4mm] uppercase tracking-[0.2em] rtl:tracking-normal" style={{ color: c.bandMuted }} dir="auto">{view.shop.tagline}</p>}
         </div>
       </div>
       <div className="shrink-0 text-end">
-        <p className="text-[10mm] italic leading-none" style={{ color: c.bandInk, fontFamily: "var(--inv-heading)" }}>{title}</p>
+        <p className="text-[10mm] italic leading-none rtl:not-italic" style={{ color: c.bandInk, fontFamily: "var(--inv-heading)" }}>{title}</p>
         <p className="mt-2 text-[5mm] font-bold" style={{ color: c.bandInk }}>{view.number}</p>
         <p className="text-[4mm]" style={{ color: c.bandInk }}>{sub}</p>
       </div>
@@ -70,7 +73,7 @@ function Band({ view, palette, title, sub }: { view: InvoiceView; palette: Resol
 }
 
 function Label({ children, color }: { children: React.ReactNode; color: string }) {
-  return <p className="text-[3.3mm] font-bold uppercase tracking-[0.12em]" style={{ color }}>{children}</p>;
+  return <p className="text-[3.3mm] font-bold uppercase tracking-[0.12em] rtl:tracking-normal" style={{ color }}>{children}</p>;
 }
 
 function Footer({ view, palette }: { view: InvoiceView; palette: ResolvedPalette }) {
@@ -84,7 +87,7 @@ function Footer({ view, palette }: { view: InvoiceView; palette: ResolvedPalette
     <footer className="mt-4 text-center">
       <p className="text-[7mm]" style={{ color: c.accentInk, fontFamily: "var(--inv-heading)" }}>{fill(W.thanks, { shop: view.shop.name })}</p>
       {contacts.length > 0 && <p className="mt-1 text-[3.8mm]" style={{ color: c.muted }}>{contacts.join(" · ")}</p>}
-      <p className="mt-3 text-[2.8mm] uppercase tracking-[0.15em]" style={{ color: c.muted }}>{fill(W.powered, { brand: brand.name })}</p>
+      <p className="mt-3 text-[2.8mm] uppercase tracking-[0.15em] rtl:tracking-normal" style={{ color: c.muted }}>{fill(W.powered, { brand: brand.name })}</p>
     </footer>
   );
 }
@@ -95,10 +98,10 @@ function BilledTo({ view, palette }: { view: InvoiceView; palette: ResolvedPalet
   return (
     <div className="min-w-0">
       <Label color={c.muted}>{W.billedTo}</Label>
-      <p className="mt-2 text-[5.5mm] font-semibold">{view.billedTo.name || "—"}</p>
+      <p className="mt-2 text-[5.5mm] font-semibold" dir="auto">{view.billedTo.name || "—"}</p>
       {view.billedTo.phone && <p className="text-[4.2mm]" style={{ color: c.muted }} dir="ltr">{phoneText(view.billedTo.phone)}</p>}
       {view.billedTo.address ? (
-        view.billedTo.address.map((l, i) => <p key={i} className="text-[4mm]" style={{ color: c.muted }}>{l}</p>)
+        view.billedTo.address.map((l, i) => <p key={i} className="text-[4mm]" style={{ color: c.muted }} dir="auto">{l}</p>)
       ) : (
         <p className="text-[4mm]" style={{ color: c.muted }}>{W.pickup}</p>
       )}
@@ -118,7 +121,7 @@ export function InvoiceA4(props: Props) {
       {view.cancelled && (
         <p
           aria-label={W.cancelled}
-          className="pointer-events-none absolute start-1/2 top-[120mm] -translate-x-1/2 -rotate-12 rounded-lg border-[1.2mm] px-6 py-2 text-[14mm] font-black uppercase tracking-[0.2em] opacity-80 rtl:translate-x-1/2"
+          className="pointer-events-none absolute start-1/2 top-[120mm] -translate-x-1/2 -rotate-12 rounded-lg border-[1.2mm] px-6 py-2 text-[14mm] font-black uppercase tracking-[0.2em] rtl:tracking-normal opacity-80 rtl:translate-x-1/2"
           style={{ color: "#B42318", borderColor: "#B42318" }}
         >
           {W.cancelled}
@@ -148,7 +151,7 @@ export function InvoiceA4(props: Props) {
             {view.lines.map((l, i) => (
               <tr key={i} style={{ borderBlockEnd: "1px solid #E7E2E0" }}>
                 <td className={`${cell} pe-3`}>
-                  <p className="font-semibold">{l.name}</p>
+                  <p className="font-semibold" dir="auto">{l.name}</p>
                   {l.code && <p className="text-[3.4mm]" style={{ color: c.muted }}>{fill(W.code, { code: l.code })}</p>}
                 </td>
                 {view.optionHeader && <td className={`${cell} pe-2`}>{l.options}</td>}
@@ -185,7 +188,7 @@ export function InvoiceA4(props: Props) {
           <section className="mt-[6mm] rounded-[2.5mm] px-[5mm] py-[3.5mm]" style={{ border: `1px solid ${c.rule}` }}>
             <Label color={c.accentInk}>{W.gift}</Label>
             {view.gift.wrap && <p className="mt-1 text-[4mm]">{W.giftWrap}</p>}
-            {view.gift.message && <p className="mt-1 whitespace-pre-line text-[4mm]">{W.giftMessage}: {view.gift.message}</p>}
+            {view.gift.message && <p className="mt-1 whitespace-pre-line text-[4mm]">{W.giftMessage}: <bdi>{view.gift.message}</bdi></p>}
           </section>
         )}
 
@@ -193,7 +196,9 @@ export function InvoiceA4(props: Props) {
           {view.policy && (
             <section className="rounded-[2.5mm] px-[5mm] py-[4mm]" style={{ border: `1.5px solid ${c.rule}` }}>
               <Label color={c.accentInk}>{W.policyTitle}</Label>
-              <p className="mt-1.5 whitespace-pre-line text-[4mm] leading-relaxed">{view.policy}</p>
+              <div className="mt-1.5 text-[4mm] leading-relaxed">
+                {view.policy.split("\n").map((line, i) => <p key={i} dir="auto" className="min-h-[1em]">{line}</p>)}
+              </div>
             </section>
           )}
           <Footer view={view} palette={palette} />
@@ -214,12 +219,12 @@ export function GiftSlip(props: Props) {
       <div className="flex flex-1 flex-col px-[12mm] pt-[9mm] pb-[8mm]">
         <div>
           <Label color={c.muted}>{W.giftFor}</Label>
-          <p className="mt-2 text-[5.5mm] font-semibold">{view.billedTo.name || "—"}</p>
+          <p className="mt-2 text-[5.5mm] font-semibold" dir="auto">{view.billedTo.name || "—"}</p>
         </div>
         {view.gift?.message && (
           <section className="mt-[7mm] rounded-[2.5mm] px-[6mm] py-[6mm] text-center" style={{ background: c.tint }}>
             <Label color={c.accentInk}>{W.giftMessage}</Label>
-            <p className="mt-2 whitespace-pre-line text-[6mm]" style={{ fontFamily: "var(--inv-heading)" }}>{view.gift.message}</p>
+            <p className="mt-2 whitespace-pre-line text-[6mm]" style={{ fontFamily: "var(--inv-heading)" }} dir="auto">{view.gift.message}</p>
           </section>
         )}
         <table className="mt-[8mm] w-full border-collapse text-[4.2mm]">
@@ -233,7 +238,7 @@ export function GiftSlip(props: Props) {
           <tbody>
             {view.lines.map((l, i) => (
               <tr key={i} style={{ borderBlockEnd: "1px solid #E7E2E0" }}>
-                <td className="py-[3.2mm] pe-3 font-semibold">{l.name}</td>
+                <td className="py-[3.2mm] pe-3 font-semibold"><span dir="auto">{l.name}</span></td>
                 {view.optionHeader && <td className="py-[3.2mm] pe-2">{l.options}</td>}
                 <td className="py-[3.2mm] text-end">{l.qty}</td>
               </tr>
@@ -266,16 +271,16 @@ export function PackingSlip(props: Props & { note: string | null; method: "deliv
         <div className="flex items-start justify-between gap-8">
           <div className="min-w-0">
             <Label color={c.muted}>{W.shipTo}</Label>
-            <p className="mt-2 text-[5.5mm] font-semibold">{view.billedTo.name || "—"}</p>
+            <p className="mt-2 text-[5.5mm] font-semibold" dir="auto">{view.billedTo.name || "—"}</p>
             {view.billedTo.phone && <p className="text-[4.2mm]" style={{ color: c.muted }} dir="ltr">{phoneText(view.billedTo.phone)}</p>}
             {view.billedTo.address ? (
-              view.billedTo.address.map((l, i) => <p key={i} className="text-[4mm]" style={{ color: c.muted }}>{l}</p>)
+              view.billedTo.address.map((l, i) => <p key={i} className="text-[4mm]" style={{ color: c.muted }} dir="auto">{l}</p>)
             ) : (
               <p className="text-[4mm]" style={{ color: c.muted }}>{W.pickup}</p>
             )}
           </div>
           <div className="shrink-0 text-end">
-            <p className="text-[6mm] font-bold uppercase tracking-[0.08em]" style={{ color: c.accentInk }}>{method === "pickup" ? W.methodPickup : W.methodDelivery}</p>
+            <p className="text-[6mm] font-bold uppercase tracking-[0.08em] rtl:tracking-normal" style={{ color: c.accentInk }}>{method === "pickup" ? W.methodPickup : W.methodDelivery}</p>
             <p className="mt-1 text-[4.2mm] font-semibold">{plural(pieces, W.pieces)}</p>
           </div>
         </div>
@@ -305,7 +310,7 @@ export function PackingSlip(props: Props & { note: string | null; method: "deliv
               <tr key={i} style={{ borderBlockEnd: "1px solid #E7E2E0" }}>
                 <td className="py-[3.2mm] align-top"><span aria-hidden className="inline-block size-[5mm] rounded-[1mm]" style={{ border: `1.5px solid ${c.ink}` }} /></td>
                 <td className="py-[3.2mm] pe-3 align-top">
-                  <p className="font-semibold">{l.name}</p>
+                  <p className="font-semibold" dir="auto">{l.name}</p>
                   {l.code && <p className="text-[3.4mm]" style={{ color: c.muted }}>{fill(W.code, { code: l.code })}</p>}
                   {!view.optionHeader && l.options && <p className="text-[3.6mm]" style={{ color: c.muted }}>{l.options}</p>}
                 </td>
@@ -317,7 +322,7 @@ export function PackingSlip(props: Props & { note: string | null; method: "deliv
         </table>
         <div className="mt-auto flex items-end justify-between gap-6 pt-[10mm]">
           <p className="text-[4mm]" style={{ color: c.muted }}>{W.packedBy}: ____________________</p>
-          <p className="text-[3.2mm] uppercase tracking-[0.15em]" style={{ color: c.muted }}>{fill(W.powered, { brand: brand.name })}</p>
+          <p className="text-[3.2mm] uppercase tracking-[0.15em] rtl:tracking-normal" style={{ color: c.muted }}>{fill(W.powered, { brand: brand.name })}</p>
         </div>
       </div>
     </Frame>

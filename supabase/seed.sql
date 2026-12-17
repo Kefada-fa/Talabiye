@@ -630,6 +630,23 @@ begin
   update public.orders set created_at = now() - interval '45 minutes', whish_due_at = now() - interval '15 minutes', customer_language = 'ar'
    where id = (r ->> 'order_id')::uuid;
 
+  -- Step 13.6: a GIFT order in Arabic with an email: gift wrap + message (→ the gift slip), the invoice + receipt + email
+  -- in Arabic, right to left. Confirmed → its "Order confirmed" email is queued (example address: never really sent;
+  -- in development it lands in the dev inbox).
+  r := public.place_order('glow-demo', 'نادين', '70111013', 'delivery', 'Beirut', 'Beirut', 'Achrafieh', null, 'Street 5', null, null,
+    jsonb_build_array(jsonb_build_object('product_id', v_serum, 'variant_id', null, 'quantity', 1)), true,
+    jsonb_build_object('language', 'ar', 'gift_wrap', true, 'gift_message', 'عيد ميلاد سعيد يا ريم!'));
+  perform private.set_order_email((r ->> 'order_id')::uuid, 'nadine@example.com');
+  update public.orders set created_at = now() - interval '35 minutes', customer_language = 'ar' where id = (r ->> 'order_id')::uuid;
+  update public.orders set status = 'pending' where id = (r ->> 'order_id')::uuid; -- → confirmed
+
+  -- Step 13.6: the invoice's own policy in English AND Arabic (the other demo shops build it from their policy text).
+  update public.shops
+     set invoice_policy = jsonb_build_object(
+           'en', 'Exchanges within 3 days of delivery, unused and in the original packaging. Sale items are final.',
+           'ar', 'الاستبدال خلال 3 أيام من التوصيل، غير مستعمل وبتغليفه الأصلي. القطع المخفّضة لا تُستبدل.')
+   where id = v_shop;
+
   -- Step 11 B1: two delivery companies; the orders on the way went out in hand-over #1
   -- (with tracking numbers); Tony's cash is still with City Express.
   -- Step 11 B3: City Express charges $3 a delivery and $2 a returned parcel; Fast Lane
@@ -1046,7 +1063,14 @@ begin
 end $$;
 
 -- ---------- Check the result ----------
-select s.slug, s.theme, count(p.id) as items, jsonb_array_length(s.sections) as sections
+-- invoice_link = one demo invoice per shop (glow-demo: the Arabic gift order). Open it on your site's address,
+-- e.g. http://localhost:3000<invoice_link> (it moves to the shop's own address by itself).
+select s.slug, s.theme, count(p.id) as items, jsonb_array_length(s.sections) as sections,
+       (select '/' || s.slug || '/invoice/' || o.invoice_token
+          from public.orders o
+         where o.shop_id = s.id and o.table_bill_id is null and o.status in ('pending', 'paid')
+         order by (o.gift_wrap and o.customer_language = 'ar') desc, o.created_at desc
+         limit 1) as invoice_link
 from public.shops s
 left join public.products p on p.shop_id = s.id
 where s.slug in ('kefada-demo', 'glow-demo', 'pulse-demo', 'menu-demo', 'bloom-demo')

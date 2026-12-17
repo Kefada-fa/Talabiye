@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import type { RenderKind } from "./render-token";
 
 /** Bump when the drawing itself changes (layout / fonts), so every cached PDF is made again. */
-export const PDF_LAYOUT_VERSION = 1;
+export const PDF_LAYOUT_VERSION = 2;
 
 export function pdfFingerprint(kind: RenderKind, drawn: unknown): string {
   return createHash("sha256").update(JSON.stringify({ v: PDF_LAYOUT_VERSION, kind, drawn })).digest("hex").slice(0, 32);

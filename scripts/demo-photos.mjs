@@ -5,7 +5,8 @@
 //     bloom-demo. Any other address is refused (your real shops are never
 //     touched). Optional: name some of them, e.g. `npm run demo:photos glow-demo`.
 //   • Fills only what is MISSING: items without a photo, page-section
-//     pictures (hero, tiles, lookbook, promo…) and the About photo.
+//     pictures (hero, tiles, lookbook, promo…), the About photo and the
+//     shop logo (initials in a circle: shop header, invoices).
 //     Safe to run again.
 //   • Reads NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY from .env.local.
 //     The key is never printed or logged. This file is a tool you run on
@@ -195,6 +196,32 @@ async function fillCategories(shop, look) {
   return n;
 }
 
+/** The shop's logo: its initials in a circle (512 px, like Settings → Shop info's logo). */
+async function drawLogo(name, look) {
+  const [bg, accent, ink] = look;
+  const initials = name.replace(/\bdemo\b/i, "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "S";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+    <rect width="512" height="512" fill="${bg}"/>
+    <circle cx="256" cy="256" r="236" fill="${accent}"/>
+    <circle cx="256" cy="256" r="206" fill="none" stroke="${bg}" stroke-width="6" stroke-opacity="0.7"/>
+    <text x="50%" y="56%" text-anchor="middle" dominant-baseline="middle" font-family="Georgia, 'Times New Roman', serif" font-size="190" font-weight="700" fill="${bg}">${esc(initials)}</text>
+  </svg>`;
+  void ink;
+  return sharp(Buffer.from(svg)).webp({ quality: 85 }).toBuffer();
+}
+
+async function fillLogo(shop, look) {
+  if (shop.logo_path) return 0;
+  const path = `${shop.id}/logo-${randomUUID()}.webp`;
+  await upload("shop-assets", path, await drawLogo(shop.name, look));
+  const { error } = await db.from("shops").update({ logo_path: path }).eq("id", shop.id).in("slug", DEMO_SLUGS);
+  if (error) {
+    await db.storage.from("shop-assets").remove([path]);
+    throw new Error(`saving the logo failed: ${error.message}`);
+  }
+  return 1;
+}
+
 async function fillAbout(shop, look) {
   if (shop.about_photo_path) return 0;
   const path = `${shop.id}/about-${randomUUID()}.webp`;
@@ -210,7 +237,7 @@ async function fillAbout(shop, look) {
 // ---------- run ----------
 let problems = 0;
 for (const slug of slugs) {
-  const { data: shop, error } = await db.from("shops").select("id, slug, name, sections, about_photo_path").eq("slug", slug).maybeSingle();
+  const { data: shop, error } = await db.from("shops").select("id, slug, name, sections, about_photo_path, logo_path").eq("slug", slug).maybeSingle();
   if (error) fail(`Could not read the shops: ${error.message}`);
   if (!shop) {
     console.log(`- ${slug}: not found (run supabase/seed.sql first)`);
@@ -223,7 +250,8 @@ for (const slug of slugs) {
     const sections = await fillSections(shop, look);
     const about = await fillAbout(shop, look);
     const cats = await fillCategories(shop, look);
-    console.log(`✔ ${slug}: ${items} item photo(s), ${sections} section picture(s), ${about} About photo, ${cats} category photo(s)`);
+    const logo = await fillLogo(shop, look);
+    console.log(`✔ ${slug}: ${items} item photo(s), ${sections} section picture(s), ${about} About photo, ${cats} category photo(s), ${logo} logo`);
   } catch (e) {
     problems += 1;
     console.log(`✖ ${slug}: ${e.message}`);

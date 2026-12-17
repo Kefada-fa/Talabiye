@@ -24,7 +24,8 @@ export async function getPackingData(shopId: string, ids: string[]): Promise<Pac
   return ids.flatMap((id) => {
     const o = byId.get(id);
     if (!o) return [];
-    const d = toInvoiceRaw(o, shop);
+    // The packing slip is for the shop's packers: always in English (the customer's language is for the invoice).
+    const d = toInvoiceRaw({ ...o, customer_language: "en" }, shop);
     const note = typeof o.notes === "string" && o.notes.trim() ? o.notes.trim() : null;
     return [{ ...d, note, method: (o.method as PackingItem["method"]) ?? "delivery" }];
   });

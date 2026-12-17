@@ -86,7 +86,7 @@ export function buildInvoiceEmail(input: InvoiceEmailInput): { subject: string; 
 <div style="text-align:center">${logo}<p style="margin:0 0 18px;font-size:16px;font-weight:bold">${esc(shop)}</p></div>
 <p style="margin:0 0 6px;font-size:15px">${esc(hello)}</p>
 <p style="margin:0 0 18px;font-size:15px">${esc(fill(E.confirmed, { number: view.number, shop }))}</p>
-<p style="margin:0 0 6px;font-size:13px;font-weight:bold;text-transform:uppercase;letter-spacing:1px;color:#5c5c58">${esc(E.items)}</p>
+<p style="margin:0 0 6px;font-size:13px;font-weight:bold;text-transform:uppercase;${dir === "rtl" ? "" : "letter-spacing:1px;"}color:#5c5c58">${esc(E.items)}</p>
 <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
 ${lines.map((l) => `<tr><td style="padding:6px 0;border-bottom:1px solid #eeeae6">${esc(`${l.qty} × ${l.label}`)}</td><td style="padding:6px 0;border-bottom:1px solid #eeeae6;text-align:${end};white-space:nowrap">${esc(l.amount)}</td></tr>`).join("\n")}
 </table>
