@@ -1,4 +1,5 @@
 import "server-only";
+import { emailErrorText } from "@/lib/notifications/email-mode";
 import { canEditOrder } from "./edit";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/i18n";
@@ -315,7 +316,7 @@ export type InvoiceMailState = {
 export function invoiceMailState(rows: Record<string, unknown>[] | null): InvoiceMailState | null {
   const r = (rows ?? []).slice().sort((a, b) => String(b.sent_at ?? b.created_at).localeCompare(String(a.sent_at ?? a.created_at)))[0];
   if (!r) return null;
-  const error = typeof r.last_error === "string" ? r.last_error.replace(/^skipped: /, "").slice(0, 120) : null;
+  const error = typeof r.last_error === "string" ? emailErrorText(r.last_error) : null;
   const status = String(r.status);
   const state = status === "sent" ? "sent" : status === "failed" ? "failed" : status === "pending" && error ? "retry" : "waiting";
   return {

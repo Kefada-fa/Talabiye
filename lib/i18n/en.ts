@@ -877,6 +877,12 @@ export const en = {
     to: "To: {to}",
     showEmail: "Show the email",
     file: "Attachment: {name} ({kb} KB)",
+    mode: {
+      inbox: "EMAIL_MODE = inbox: nothing leaves this computer, every email is only here.",
+      "resend-test": "EMAIL_MODE = resend-test: really sent through Resend, but ONLY to {to} (subject \"[to …]\"). A copy is kept here.",
+      live: "EMAIL_MODE = live: emails go to the real customers.",
+      broken: "Email setup problem: {error}",
+    },
   },
   my: {
     title: "My orders",
@@ -1135,10 +1141,10 @@ export const en = {
       mail: {
         sent: "Invoice emailed to {email} · {time}",
         waiting: "Invoice email on its way to {email}",
-        retry: "Invoice email didn't go yet ({error}). Trying again at {time}.",
-        failed: "Invoice email failed ({error})",
+        retry: "Email failed: {error} — trying again at {time}.",
+        failed: "Email failed: {error}",
         none: "Invoice not emailed yet",
-        resend: "Resend invoice email",
+        resend: "Resend email",
         send: "Email the invoice",
         queued: "Sending the invoice email…",
       },

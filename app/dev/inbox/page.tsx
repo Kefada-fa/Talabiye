@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { fill, t } from "@/lib/i18n";
 import { devInboxOn, readDevMail } from "@/lib/notifications/dev-inbox";
+import { emailSetup } from "@/lib/notifications/email-mode";
 
 /*
  * DEV INBOX (development only): the emails the app would have sent (sign-in codes…), newest first.
@@ -29,9 +30,16 @@ export default function DevInboxPage() {
 async function Inbox() {
   await connection();
   if (!devInboxOn()) notFound();
+  const setup = emailSetup(process.env);
+  const mode = setup.ok
+    ? fill(D.mode[setup.mode], { to: setup.testTo ?? "" })
+    : fill(D.mode.broken, { error: setup.error });
+  const banner = <p role="status" className={`rounded-xl p-3 text-sm font-semibold ${setup.ok && setup.mode === "inbox" ? "bg-neutral-100" : "bg-amber-100"}`}>{mode}</p>;
   const mails = await readDevMail();
-  if (mails.length === 0) return <p className="rounded-xl border p-4">{D.empty}</p>;
+  if (mails.length === 0) return <>{banner}<p className="rounded-xl border p-4">{D.empty}</p></>;
   return (
+    <>
+    {banner}
     <ul className="flex flex-col gap-4">
       {mails.map((m) => (
         <li key={m.id} className="flex flex-col gap-2 rounded-xl border p-4">
@@ -52,5 +60,6 @@ async function Inbox() {
         </li>
       ))}
     </ul>
+    </>
   );
 }

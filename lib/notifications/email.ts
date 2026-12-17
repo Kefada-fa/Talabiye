@@ -2,19 +2,17 @@ import "server-only";
 import { brand } from "@/config/brand";
 import { saveDevMail } from "./dev-inbox";
 import { isTestAddress } from "./test-address";
+import { emailSetup, routeEmail } from "./email-mode";
 
 /**
- * Sends one email.
+ * Sends one email, following EMAIL_MODE (lib/notifications/email-mode.ts):
+ * - inbox (default): never sent; saved to the dev inbox (http://localhost:3000/dev/inbox) in development.
+ * - resend-test: sent through Resend from onboarding@resend.dev, but ONLY to EMAIL_TEST_TO (subject "[to <real
+ *   recipient>] …"), with a dev inbox copy.
+ * - live (production only, verified RESEND_FROM_EMAIL): real recipients; test domains (example.com…) are skipped.
  *
- * - With RESEND_API_KEY set: sends through Resend (https://resend.com).
- * - Without it (local testing): prints the email to the server console
- *   and reports success, so you can test the whole flow without an account.
- *   In development it is ALSO saved to the dev inbox: http://localhost:3000/dev/inbox
- *
- * RESEND_API_KEY is SERVER-ONLY. Never prefix it with NEXT_PUBLIC_.
- * RESEND_FROM_EMAIL must be an address on a domain you verified in Resend.
- * Until you verify one, "onboarding@resend.dev" can only send to the
- * email address of your own Resend account.
+ * RESEND_API_KEY is SERVER-ONLY (.env.local). Never prefix it with NEXT_PUBLIC_, never log it.
+ * A Resend refusal throws: the outbox keeps the message in last_error and retries.
  */
 export async function sendEmail(options: {
   to: string;
@@ -27,35 +25,28 @@ export async function sendEmail(options: {
   /** The sender's display name (default: the platform's name), e.g. "Glow Beauty (via Talabiye)". */
   fromName?: string;
 }): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
+  const setup = emailSetup(process.env);
+  if (!setup.ok) throw new Error(`email setup: ${setup.error}`); // the server also refuses to start (instrumentation.ts)
+  const route = routeEmail(setup, options.to, options.subject);
 
-  if (!apiKey) {
+  if (route.inboxCopy) {
     await saveDevMail({ to: options.to, subject: options.subject, text: options.text, html: options.html, attachments: options.attachments }).catch((e) =>
       console.error("[email] dev inbox:", e instanceof Error ? e.message : e),
     );
-    console.info(
-      [
-        "",
-        "📧 [email — not sent, no RESEND_API_KEY; logged instead]",
-        `To:      ${options.to}`,
-        `Subject: ${options.subject}`,
-        ...(options.attachments?.length ? [`Files:   ${options.attachments.map((a) => a.filename).join(", ")}`] : []),
-        "----------------------------------------",
-        options.text,
-        "----------------------------------------",
-        "",
-      ].join("\n"),
-    );
+  }
+  if (!route.send) {
+    console.info(`📧 [email — EMAIL_MODE=inbox, not sent] to ${options.to}: ${options.subject}${options.attachments?.length ? ` (+ ${options.attachments.map((a) => a.filename).join(", ")})` : ""}`);
     return;
   }
 
-  // Reserved test domains (demo customers: @example.com, @example.test…) never receive mail: don't send.
-  if (isTestAddress(options.to)) {
+  // live: reserved test domains (demo customers: @example.com, @example.test…) never receive mail.
+  if (setup.mode === "live" && isTestAddress(options.to)) {
     console.info(`[email] skipped test address ${options.to}: ${options.subject}`);
     return;
   }
 
-  const fromAddress = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
+  const apiKey = process.env.RESEND_API_KEY ?? "";
+  const fromAddress = setup.from;
 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -66,8 +57,8 @@ export async function sendEmail(options: {
     },
     body: JSON.stringify({
       from: `${(options.fromName ?? brand.name).replace(/[<>"\r\n]/g, "")} <${fromAddress}>`,
-      to: [options.to],
-      subject: options.subject,
+      to: [route.send.to],
+      subject: route.send.subject,
       text: options.text,
       html: options.html,
       ...(options.attachments?.length

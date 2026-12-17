@@ -1307,8 +1307,11 @@ How it works:
 3. `processOutbox` calls `claim_notifications()` (service_role only; SKIP
    LOCKED, so no double sends), sends, then marks rows `sent`, back to
    `pending` (retry) or `failed` after 3 attempts (`last_error` saved).
-4. Email: Resend via `RESEND_API_KEY`; without a key, emails are printed to
-   the server console and marked sent. Push: stub in `lib/notifications/push.ts`.
+4. Email follows **`EMAIL_MODE`** (`lib/notifications/email-mode.ts`, unit-tested): `inbox` (default: never sent, dev
+   inbox only), `resend-test` (Resend from onboarding@resend.dev, ALWAYS to `EMAIL_TEST_TO`, subject "[to <recipient>]",
+   + a dev inbox copy), `live` (production only, real APP_URL, verified `RESEND_FROM_EMAIL`; skips example.com…). A broken
+   setup stops the server at start (`instrumentation.ts`); the dev inbox page shows the mode. Resend refusals go to
+   `last_error` (Live: "Email failed: <Resend's message>", `emailErrorText`). Push: stub in `lib/notifications/push.ts`.
 
 Server-only secrets: `SUPABASE_SECRET_KEY` (admin client
 `lib/supabase/admin.ts`, bypasses RLS — only for the notification sender,
