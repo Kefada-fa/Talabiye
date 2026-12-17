@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { fill, plural, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
@@ -42,6 +43,8 @@ async function CustomerContent({ params }: { params: PageProps<"/dashboard/custo
   const { id } = await params;
   const c = /^[0-9a-f-]{36}$/i.test(id) && can(ctx.current.role, "customers_view") ? await getCustomer(id) : null;
   if (!c) return <Card><p className="text-bo-muted">{T.notFound}</p></Card>;
+  // Another shop was picked in the switcher (it keeps the same page): go to THAT shop's customers.
+  if (c.shopId !== ctx.current.id) redirect("/dashboard/customers");
   const role = ctx.current.role;
   const slug = ctx.current.slug;
   const newOrderHref = c.contact && c.phone ? `/dashboard/live/new?phone=${encodeURIComponent(c.phone)}` : "/dashboard/live/new";

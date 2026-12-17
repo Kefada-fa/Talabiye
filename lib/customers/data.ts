@@ -84,6 +84,8 @@ export type CustomerOrder = {
 export type CustomerAddress = Record<"governorate" | "district" | "city" | "neighbourhood" | "area_name" | "street" | "building" | "floor" | "apartment" | "details" | "landmark", string | null> & { lastAt: string };
 export type CustomerDetail = {
   id: string;
+  /** The customer's shop: the page shows it only while this shop is the one picked in the switcher. */
+  shopId: string;
   contact: boolean;
   name: string | null;
   lang: "en" | "ar" | "fr";
@@ -118,7 +120,7 @@ export async function getCustomer(personId: string): Promise<CustomerDetail | nu
   const d = data as Row;
   const l = (d.loyalty ?? {}) as Row;
   return {
-    id: String(d.id), contact: d.contact === true, name: str(d.name), lang: lang(d.lang), phone: str(d.phone),
+    id: String(d.id), shopId: String(d.shop_id), contact: d.contact === true, name: str(d.name), lang: lang(d.lang), phone: str(d.phone),
     phones: Array.isArray(d.phones) ? (d.phones as unknown[]).filter((p): p is string => typeof p === "string") : [],
     email: str(d.email), accountId: str(d.account_id), orders: num(d.orders), spent: num(d.spent),
     average: d.average == null ? null : num(d.average), firstAt: str(d.first_at), lastAt: str(d.last_at), sources: sources(d.sources),
