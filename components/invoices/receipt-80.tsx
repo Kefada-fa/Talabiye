@@ -1,6 +1,6 @@
 import { fill, t } from "@/lib/i18n";
 import { INVOICE_ARABIC_FAMILY, INVOICE_ARABIC_VAR } from "@/lib/invoices/fonts";
-import { invoicePayment, invoiceTvaLabel, invoiceWords } from "@/lib/invoices/words";
+import { feeLabel, invoicePayment, invoiceTvaLabel, invoiceWords } from "@/lib/invoices/words";
 import { totalsView } from "@/lib/orders/exchange";
 import { formatPrice } from "@/lib/format";
 import { tvaValue } from "@/lib/checkout/tva";
@@ -56,7 +56,7 @@ export function ReceiptSheet({ o }: { o: ReceiptOrder }) {
       {tv.credit > 0 && <Row label={fill(r.exchangeCredit, { number: o.exchangeOf ?? "" })} value={`−${formatPrice(tv.credit)}`} />}
       {tv.discount > 0 && <Row label={tv.free ? r.freeOrder : r.discount} value={`−${formatPrice(tv.discount)}`} />}
       {o.method === "delivery" && !o.courier && <Row label={o.exchangeOf ? r.exchangeFee : r.delivery} value={tv.fee === 0 ? r.free : formatPrice(tv.fee)} />}
-      {o.extraFees.map((x, i) => <Row key={i} label={x.label} value={formatPrice(x.amount)} />)}
+      {o.extraFees.map((x, i) => <Row key={i} label={feeLabel(W, x.label)} value={formatPrice(x.amount)} />)}
       {o.tva && o.tva.amount > 0 && <Row label={invoiceTvaLabel(W, o.tva.rate, o.tva.included)} value={tvaValue(o.tva.amount, o.tva.included)} />}
       <hr className="my-1 border-black" />
       <Row label={r.total} value={formatPrice(o.total)} bold />

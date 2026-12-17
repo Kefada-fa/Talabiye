@@ -1291,6 +1291,10 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
   - **13.6 demo:** glow-demo has an Arabic GIFT order with an email (gift wrap + message; its invoice email is queued) and an
     `invoice_policy` in en + ar; the seed's last table lists one `invoice_link` per demo shop. `npm run demo:photos` also draws
     each demo shop's LOGO (initials circle) when missing.
+  - **S13-1:** the private invoice link is checked in `proxy.ts` (`gateInvoice`, `lib/invoices/gate.ts`) BEFORE the page streams
+    → real 404 / 429 statuses; the page reads the result from the `x-sf-invoice` header (stripped from requests; one
+    invoice_open try per visit). Its frame ("Invoice GLOD-0013", Download PDF) follows the order's language + dir; the
+    floating WhatsApp hides there. The DEFAULT gift wrap fee line is translated (`feeLabel`); owner labels stay as typed.
 
 ## Notifications
 

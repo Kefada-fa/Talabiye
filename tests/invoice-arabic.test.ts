@@ -87,3 +87,13 @@ test("Arabic email: subject + greeting in Arabic, rtl, numbers unchanged; no let
 test("the packing slip lines don't depend on the language", () => {
   assert.deepEqual(packingLines(buildInvoice(raw("ar"))), packingLines(buildInvoice(raw("en"))));
 });
+
+test("Arabic: the default gift wrap fee line is translated; the owner's own label stays as typed", () => {
+  const r = raw("ar");
+  r.order.extra_fees = [{ label: "Gift wrap", amount: 2 }, { label: "Luxury box", amount: 5 }];
+  const labels = buildInvoice(r).totals.filter((l) => l.key === "fee").map((l) => l.label);
+  assert.deepEqual(labels, ["تغليف هدية", "Luxury box"]);
+  const en = buildInvoice({ ...r, order: { ...r.order, customer_language: "en" } }).totals.filter((l) => l.key === "fee").map((l) => l.label);
+  assert.deepEqual(en, ["Gift wrap", "Luxury box"]);
+  assert.equal(plain(invoiceWords("ar").pageHeading).replace("{number}", "GLOD-0013"), "فاتورة GLOD-0013");
+});

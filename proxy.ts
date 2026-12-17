@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isMainHost, rootDomain, SHOP_HEADER, shopFromHost } from "@/lib/storefront/shop-url";
+import { gateInvoice, INVOICE_HEADER, INVOICE_PAGE } from "@/lib/invoices/gate";
 
 /**
  * Proxy (Next.js 16's name for "middleware"). Runs before every page:
@@ -15,6 +16,8 @@ import { isMainHost, rootDomain, SHOP_HEADER, shopFromHost } from "@/lib/storefr
  *      phone on http://192.168.x.x:3000) keep the /kefada/… addresses.
  *   3. LOGIN: refreshes the Supabase session on back-office / login pages
  *      and sends logged-out /dashboard visitors to /login.
+ *   4. PRIVATE INVOICE LINK (<shop>/invoice/<token>): checked HERE, before the page streams, so a wrong link
+ *      answers a real 404 (too many tries: 429); the page gets the result in the x-sf-invoice header.
  */
 
 /** Top-level pages of the PLATFORM (never a shop). */
@@ -47,6 +50,16 @@ export async function proxy(request: NextRequest) {
   // Nobody outside may claim to be on a shop subdomain.
   const headers = new Headers(request.headers);
   headers.delete(SHOP_HEADER);
+  headers.delete(INVOICE_HEADER);
+
+  /** The invoice page of shop `slug` at in-shop path `path`: decided here, sent along with the rewrite / next. */
+  const invoiceStatus = async (slug: string, path: string): Promise<number> => {
+    const m = INVOICE_PAGE.exec(path);
+    if (!m) return 200;
+    const g = await gateInvoice(slug, m[1], request.headers);
+    headers.set(INVOICE_HEADER, g.status === 200 ? g.orderId : String(g.status));
+    return g.status;
+  };
 
   // ---- 1. a shop's own subdomain
   const shop = shopFromHost(host, root);
@@ -60,9 +73,10 @@ export async function proxy(request: NextRequest) {
       return goTo(`${url.protocol}//${host}${rest}${url.search}`, 307);
     }
     headers.set(SHOP_HEADER, shop);
+    const status = await invoiceStatus(shop, url.pathname);
     const target = url.clone();
     target.pathname = `/${shop}${url.pathname === "/" ? "" : url.pathname}`;
-    return NextResponse.rewrite(target, { request: { headers } });
+    return NextResponse.rewrite(target, { status, request: { headers } });
   }
 
   // ---- 2. old /<shop>/… links on the main domain → the subdomain
@@ -74,7 +88,11 @@ export async function proxy(request: NextRequest) {
     return goTo(`${url.protocol}//${first}.${root}${rest}${url.search}`, status);
   }
 
-  if (!AUTH_PATHS.test(url.pathname)) return NextResponse.next({ request: { headers } });
+  if (!AUTH_PATHS.test(url.pathname)) {
+    // No subdomains (or another host): /<shop>/invoice/<token> is checked here too.
+    const status = first && !PLATFORM.includes(first) ? await invoiceStatus(first, url.pathname.slice(first.length + 1)) : 200;
+    return NextResponse.next({ status, request: { headers } });
+  }
 
   // ---- 3. login session (back office + login pages only)
   let response = NextResponse.next({ request: { headers } });

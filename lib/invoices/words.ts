@@ -53,6 +53,9 @@ const AR: InvoiceWords = isolate({
     footer: "وصلك هذا البريد لأنك طلبت من {shop} بهذا العنوان.",
   },
   invoice: "فاتورة",
+  pageHeading: "فاتورة {number}",
+  pageDownload: "تحميل PDF",
+  giftWrapFee: "تغليف هدية",
   giftSlip: "إيصال هدية",
   billedTo: "فاتورة باسم",
   payment: "الدفع",
@@ -145,6 +148,12 @@ export function invoicePayment(W: InvoiceWords, o: { method: string; payment: st
   if (o.source === "counter") return W.pay.counter[pay];
   const m = o.method === "pickup" || o.method === "dine_in" ? o.method : "delivery";
   return W.pay[m][pay];
+}
+
+/** A fee line's label: the DEFAULT gift wrap label (saved in English on the order) in the invoice's language; the
+ * owner's own label stays as typed. */
+export function feeLabel(W: InvoiceWords, label: string): string {
+  return label === EN.giftWrapFee ? W.giftWrapFee : label;
 }
 
 /** "TVA 11% (included)" / "TVA 11%" in the invoice's language. */

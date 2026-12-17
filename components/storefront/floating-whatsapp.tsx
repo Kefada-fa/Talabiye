@@ -12,8 +12,9 @@ import { t } from "@/lib/i18n";
  */
 export function FloatingWhatsApp({ number }: { number: string }) {
   const path = usePathname();
-  // Hidden on checkout and on the review page (it would cover the form and its counter).
-  if (/\/checkout\/?$/.test(path) || /\/review\/[^/]+\/?$/.test(path)) return null;
+  // Hidden on checkout, the review page (it would cover the form and its counter) and the private invoice
+  // (it would cover the Amount column on phones).
+  if (/\/checkout\/?$/.test(path) || /\/review\/[^/]+\/?$/.test(path) || /\/invoice\/[^/]+\/?$/.test(path)) return null;
   return (
     <a
       href={waLink(number)}

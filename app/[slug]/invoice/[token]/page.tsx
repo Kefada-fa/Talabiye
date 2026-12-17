@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { headers } from "next/headers";
+import { readInvoiceGate } from "@/lib/invoices/gate";
+import { invoiceWords } from "@/lib/invoices/words";
 import { fill, t } from "@/lib/i18n";
 import { getShopBySlug } from "@/lib/storefront/data";
 import { shopBaseFor } from "@/lib/storefront/shop-base";
@@ -40,7 +43,11 @@ async function Invoice({ params }: { params: Props["params"] }) {
   const shop = await getShopBySlug(slug);
   if (!shop) notFound();
   const base = await shopBaseFor(slug);
-  const r = await openInvoice(shop.id, token);
+  // proxy.ts already checked the link (real 404 / 429 status) and passed the result; else check here.
+  const gate = readInvoiceGate(await headers());
+  const r = gate
+    ? gate.status === 200 ? ({ ok: true, orderId: gate.orderId } as const) : ({ ok: false, reason: gate.status === 429 ? "slow" : "not_found" } as const)
+    : await openInvoice(shop.id, token);
   const d = r.ok ? await getInvoiceDataForRender(r.orderId) : null;
   if (!r.ok || !d) {
     const slow = !r.ok && r.reason === "slow";
@@ -54,11 +61,13 @@ async function Invoice({ params }: { params: Props["params"] }) {
   }
   const receipt = d.restaurant ? await getReceiptOrder(d.orderId, createAdminClient() as never) : null;
   const view = buildInvoice(d.raw);
+  // The page's own words follow the ORDER's language too (Arabic = right to left).
+  const W = invoiceWords(view.lang);
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sf-heading text-2xl font-semibold">{fill(T.heading, { number: view.number })}</h1>
-        <a href={shopHref(base, `/invoice/${token}/pdf`)} download className={`${btn} bg-sf-accent text-sf-on-accent`}>{T.download}</a>
+      <div dir={view.dir} lang={view.lang} className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-sf-heading text-2xl font-semibold">{fill(W.pageHeading, { number: view.number })}</h1>
+        <a href={shopHref(base, `/invoice/${token}/pdf`)} download className={`${btn} bg-sf-accent text-sf-on-accent`}>{W.pageDownload}</a>
       </div>
       <FitSheet>
         {receipt ? <ReceiptSheet o={receipt} /> : <InvoiceA4 view={view} theme={d.theme} palette={d.palette} />}

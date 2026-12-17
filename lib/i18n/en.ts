@@ -872,7 +872,7 @@ export const en = {
   },
   devInbox: {
     title: "Dev inbox",
-    intro: "Emails the app would have sent (development only, no RESEND_API_KEY). Newest first.",
+    intro: "Emails the app would have sent (development only). Newest first.",
     empty: "No emails yet. Ask for a sign-in code on a shop's My account page.",
     to: "To: {to}",
     showEmail: "Show the email",
@@ -928,8 +928,6 @@ export const en = {
   // Step 13.3: the private invoice link <shop>/invoice/<token>.
   invoicePage: {
     title: "Your invoice",
-    heading: "Invoice {number}",
-    download: "Download PDF",
     print: "Print",
     notFoundTitle: "Invoice not found",
     notFoundText: "This invoice link doesn't work. Please ask the shop for a new one.",
@@ -3847,7 +3845,7 @@ export const en = {
 
       invoices: {
         title: "Invoices",
-        intro: "How your invoice numbers look.",
+        intro: "Invoice number, design and return policy",
         prefix: "Invoice prefix",
         prefixHint: "2 to 5 capital letters or numbers, e.g. KF → KF-0001.",
         example: "Next invoices look like {example}.",
@@ -4074,6 +4072,10 @@ export const en = {
       footer: "You get this email because you ordered from {shop} with this address.",
     },
     invoice: "Invoice",
+    // The private invoice page's own frame (in the order's language) + the default gift wrap fee line
+    pageHeading: "Invoice {number}",
+    pageDownload: "Download PDF",
+    giftWrapFee: "Gift wrap",
     giftSlip: "Gift slip",
     billedTo: "Billed to",
     payment: "Payment",

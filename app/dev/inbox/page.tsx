@@ -19,7 +19,6 @@ export default function DevInboxPage() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
       <h1 className="text-2xl font-bold">{D.title}</h1>
-      <p className="text-sm text-neutral-600">{D.intro}</p>
       <Suspense fallback={<p>{t.common.loading}</p>}>
         <Inbox />
       </Suspense>
@@ -34,7 +33,13 @@ async function Inbox() {
   const mode = setup.ok
     ? fill(D.mode[setup.mode], { to: setup.testTo ?? "" })
     : fill(D.mode.broken, { error: setup.error });
-  const banner = <p role="status" className={`rounded-xl p-3 text-sm font-semibold ${setup.ok && setup.mode === "inbox" ? "bg-neutral-100" : "bg-amber-100"}`}>{mode}</p>;
+  // inbox mode: the short intro + the mode; other modes: ONLY the mode line (emails really go out).
+  const banner = setup.ok && setup.mode === "inbox" ? (
+    <>
+      <p className="text-sm text-neutral-600">{D.intro}</p>
+      <p role="status" className="rounded-xl bg-neutral-100 p-3 text-sm font-semibold">{mode}</p>
+    </>
+  ) : <p role="status" className={`rounded-xl p-3 text-sm font-semibold ${setup.ok && setup.mode === "inbox" ? "bg-neutral-100" : "bg-amber-100"}`}>{mode}</p>;
   const mails = await readDevMail();
   if (mails.length === 0) return <>{banner}<p className="rounded-xl border p-4">{D.empty}</p></>;
   return (

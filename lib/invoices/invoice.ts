@@ -10,7 +10,7 @@ import { totalsView } from "@/lib/orders/exchange";
 import { tvaValue } from "@/lib/checkout/tva";
 import { ownerText, isLang, type Lang, type Localized } from "@/lib/i18n/owner-text";
 import { mix, readableShade, type ResolvedPalette } from "@/lib/storefront/palette";
-import { invoicePayment, invoiceTvaLabel, invoiceWords } from "./words";
+import { feeLabel, invoicePayment, invoiceTvaLabel, invoiceWords } from "./words";
 
 export type InvoiceRawItem = {
   name: string;
@@ -233,7 +233,7 @@ export function buildInvoice(raw: InvoiceRaw): InvoiceView {
   if (o.reward_label && num(o.reward_amount) > 0) totals.push({ key: "reward", label: o.reward_label, amount: -num(o.reward_amount), text: `−${money(num(o.reward_amount))}` });
   const courier = o.courier_fee != null;
   if (o.method === "delivery" && !courier) totals.push({ key: "delivery", label: W.delivery, amount: tv.fee, text: tv.fee === 0 ? W.free : money(tv.fee) });
-  for (const x of o.extra_fees ?? []) totals.push({ key: "fee", label: x.label, amount: num(x.amount), text: money(num(x.amount)) });
+  for (const x of o.extra_fees ?? []) totals.push({ key: "fee", label: feeLabel(W, x.label), amount: num(x.amount), text: money(num(x.amount)) });
   const tvaAmount = num(o.tva_amount);
   if (o.tva_rate != null && tvaAmount > 0) {
     const included = o.tva_included !== false;
