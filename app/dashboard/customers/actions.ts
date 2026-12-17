@@ -27,3 +27,56 @@ export async function saveCustomerNoteAction(personId: string, note: string): Pr
   revalidatePath(`/dashboard/customers/${personId}`);
   return { ok: true };
 }
+
+type Result = { ok: true; head: string } | { ok: false; error: string };
+const C = t.backoffice.customers;
+const linkError = (msg: string | undefined): string =>
+  msg?.includes("two_accounts") ? C.bothEmails : msg?.includes("already_linked") ? C.alreadyLinked : C.error;
+
+/** Step 14.2: both customers must be in the shop picked in the switcher (the database checks the shop + right again). */
+async function bothHere(ids: string[]): Promise<boolean> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !can(ctx.current.role, "customer_link") || !ids.every(isUuid)) return false;
+  for (const id of ids) {
+    const c = await getCustomer(id);
+    if (!c || c.shopId !== ctx.current.id) return false;
+  }
+  return true;
+}
+
+export async function linkCustomerAction(personId: string, otherId: string): Promise<Result> {
+  if (personId === otherId || !(await bothHere([personId, otherId]))) return { ok: false, error: C.error };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customer_link", { p_person: personId, p_other: otherId });
+  if (error) {
+    if (!error.message.includes("two_accounts") && !error.message.includes("already_linked")) console.error("[customer link]", error.message);
+    return { ok: false, error: linkError(error.message) };
+  }
+  revalidatePath("/dashboard/customers");
+  return { ok: true, head: String((data as { head?: string })?.head ?? personId) };
+}
+
+export async function unlinkCustomerAction(personId: string): Promise<Result> {
+  if (!(await bothHere([personId]))) return { ok: false, error: C.error };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customer_unlink", { p_person: personId });
+  if (error) {
+    console.error("[customer unlink]", error.message);
+    return { ok: false, error: C.error };
+  }
+  revalidatePath("/dashboard/customers");
+  return { ok: true, head: String((data as { head?: string })?.head ?? personId) };
+}
+
+/** "Link with another customer": the shop's customers matching a search (max 8). */
+export async function searchCustomersAction(q: string): Promise<{ id: string; name: string | null; phone: string | null; email: string | null; orders: number }[]> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !can(ctx.current.role, "customers_view") || typeof q !== "string" || q.trim().length < 2) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customers_find", { p_shop: ctx.current.id, p_q: q.trim().slice(0, 80), p_limit: 8 });
+  if (error) return [];
+  const rows = ((data as { rows?: Record<string, unknown>[] })?.rows ?? []);
+  return rows.map((r) => ({
+    id: String(r.id), name: (r.name as string) ?? null, phone: (r.phone as string) ?? null, email: (r.email as string) ?? null, orders: Number(r.orders ?? 0),
+  }));
+}

@@ -1313,6 +1313,16 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     `/dashboard/customers/<person>` (WhatsApp, "+ New order for this customer" = `/dashboard/live/new?phone=…` → the phone
     lookup fills the rest, rewards card with the SAME History / Adjust windows as Settings → Loyalty, private note,
     addresses, every order with Invoice + Private link, history). Data `lib/customers/data.ts`.
+  - **14.2 link + export (migration 20270106110000):** `customer_link(person, other)` / `customer_unlink(person)` (right
+    customer_link; same shop only, one level: every record's `linked_to` = the head). A group holds AT MOST ONE email account
+    (P0010 `two_accounts`); the group with the email account stays the head; notes are joined on the head; history lines.
+    Unlinking a head hands the group (+ note) to the oldest other record. `customer_links(person)` = the group's records +
+    "Maybe the same person" (same phone on their orders, or same name; max 5) — NEVER linked automatically. Customer page
+    box `CustomerLinks` (asks inside the page; search "Link with another customer"). `customers_export(shop, q, filters,
+    sort)` (right customers_export, max 5000) writes ONE shop-level `customer_history` line (person_id null) "Exported N
+    customers"; `customers_exports(shop)` = last 20 ("Export history" on the list). Both list + export use
+    `private.customers_query`; the page list never carries notes. CSV `/dashboard/customers/export?<same filters>` =
+    `customersCsv` (`lib/customers/csv.ts`): without customers_contact_view the Phone / Email COLUMNS are left out.
 
 ## Notifications
 

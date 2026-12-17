@@ -6,7 +6,7 @@ import { fill, plural, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { can } from "@/lib/backoffice/rights";
-import { getCustomer, type CustomerOrder } from "@/lib/customers/data";
+import { getCustomer, getCustomerLinks, type CustomerOrder } from "@/lib/customers/data";
 import { invoiceLink } from "@/lib/invoices/share";
 import { invoiceState, isFinished } from "@/lib/orders/invoices";
 import { addressLines } from "@/lib/orders/address";
@@ -16,6 +16,7 @@ import { waLink } from "@/lib/whatsapp";
 import { Card } from "@/components/backoffice/ui";
 import { InvoiceChip } from "@/components/backoffice/invoices/invoice-chip";
 import { CustomerLoyalty, CustomerNote } from "@/components/backoffice/customers/customer-bits";
+import { CustomerLinks } from "@/components/backoffice/customers/customer-links";
 
 export const metadata: Metadata = { title: t.backoffice.customers.title };
 
@@ -46,6 +47,7 @@ async function CustomerContent({ params }: { params: PageProps<"/dashboard/custo
   // Another shop was picked in the switcher (it keeps the same page): go to THAT shop's customers.
   if (c.shopId !== ctx.current.id) redirect("/dashboard/customers");
   const role = ctx.current.role;
+  const links = await getCustomerLinks(c.id);
   const slug = ctx.current.slug;
   const newOrderHref = c.contact && c.phone ? `/dashboard/live/new?phone=${encodeURIComponent(c.phone)}` : "/dashboard/live/new";
   return (
@@ -116,6 +118,11 @@ async function CustomerContent({ params }: { params: PageProps<"/dashboard/custo
           {c.noteAt && c.noteBy && <p className="mt-2 text-xs text-bo-muted">{fill(T.noteBy, { name: c.noteBy, date: dayTime.format(Date.parse(c.noteAt)) })}</p>}
         </Card>
       </div>
+
+      <Card>
+        <h2 className={h2}>{T.records}</h2>
+        <CustomerLinks personId={c.id} records={links.records} suggestions={links.suggestions} canLink={can(role, "customer_link")} />
+      </Card>
 
       <Card>
         <h2 className={h2}>{T.addresses}</h2>

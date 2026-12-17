@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'customers_export', 'customers_exports', 'customer_link', 'customer_unlink', 'customer_links', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -5357,6 +5357,22 @@ returns uuid language sql security definer as $f$
     join public.shop_customer_keys k on k.customer_id = o.customer_id
     join public.shop_customers p on p.id = k.person_id
    where o.id = pg_temp.last_order_id() $f$;
+-- Step 14.2: the phone person of 70555111 and the email person of test@example.test (kefada-demo).
+create or replace function pg_temp.pa()
+returns uuid language sql security definer as $f$
+  select k.person_id from public.shop_customer_keys k join public.customers c on c.id = k.customer_id
+   where c.shop_id = pg_temp.demo_id() and c.phone = '+96170555111' $f$;
+create or replace function pg_temp.pb(p_email text default 'test@example.test')
+returns uuid language sql security definer as $f$
+  select k.person_id from public.shop_customer_keys k join public.customer_accounts a on a.id = k.account_id
+   where a.shop_id = pg_temp.demo_id() and a.email = p_email $f$;
+create or replace function pg_temp.glow_person()
+returns uuid language sql security definer as $f$
+  select k.person_id from public.shop_customer_keys k join public.customers c on c.id = k.customer_id where c.phone = '+96170555222' $f$;
+create or replace function pg_temp.gid_orders(p uuid)
+returns integer language sql security definer as $f$
+  select x.orders from private.customer_rows(pg_temp.demo_id()) x
+   where x.gid = (select coalesce(linked_to, id) from public.shop_customers where id = p) $f$;
 -- Its "Order confirmed" outbox row.
 create or replace function pg_temp.inv_row()
 returns uuid language sql security definer as $f$
@@ -7151,6 +7167,109 @@ insert into sec_results (who, test, result) values
       and private.can(pg_temp.demo_id(), 'customer_link') and private.can(pg_temp.demo_id(), 'customer_block')
       and private.can(pg_temp.demo_id(), 'back_in_stock_view') and private.can(pg_temp.demo_id(), 'settings_search')$q$, 'rows',
     p_setup => $q$select pg_temp.as_staff()$q$)),
+-- Step 14.2: link / unlink / export
+('staff', 'customer links: "Maybe the same person" = the phone record of the email customer''s orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from jsonb_array_elements(public.customer_links(pg_temp.pb()) -> 'suggestions') s
+       where s ->> 'id' = pg_temp.pa()::text and s ->> 'reason' = 'phone' and (s ->> 'can_link')::boolean$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test')$q$)),
+('staff', 'customer links: staff can link a phone customer with an email customer',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (public.customer_link(pg_temp.pa(), pg_temp.pb()) ->> 'head') = pg_temp.pb()::text$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test')$q$)),
+('database', 'customer links: once linked = ONE customer with both orders, two records',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where pg_temp.gid_orders(pg_temp.pa()) = 2 and pg_temp.gid_orders(pg_temp.pb()) = 2
+         and (select count(*) from private.customer_rows(pg_temp.demo_id()) x where '+96170555111' = any (x.phones)) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customer_link(pg_temp.pa(), pg_temp.pb())$q$)),
+('staff', 'customer links: the customer page lists both records of the group',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where jsonb_array_length(public.customer_links(pg_temp.pa()) -> 'records') = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customer_link(pg_temp.pa(), pg_temp.pb())$q$)),
+('database', 'customer links: linking writes a history line + keeps both notes on the head',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.shop_customers h where h.id = pg_temp.pb() and h.note = E'Email note\nPhone note'
+         and exists (select 1 from public.customer_history x where x.person_id = h.id and x.text like 'Linked %')
+         and (select linked_to from public.shop_customers where id = pg_temp.pa()) = h.id
+         and (select note from public.shop_customers where id = pg_temp.pa()) is null$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff();
+      select public.customer_note_save(pg_temp.pa(), 'Phone note'); select public.customer_note_save(pg_temp.pb(), 'Email note');
+      select public.customer_link(pg_temp.pa(), pg_temp.pb())$q$)),
+('staff', 'customer links: two email accounts can''t be linked',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.customer_link(pg_temp.pb(), pg_temp.pb('other@example.test'))$q$, 'error', 'two_accounts',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.demo_order(p_phone => '70555333'); select private.set_order_email(pg_temp.last_order_id(), 'other@example.test')$q$)),
+('staff', 'customer links: a group already holding an email can''t take a second one through a phone record',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.customer_link(pg_temp.pa(), pg_temp.pb('other@example.test'))$q$, 'error', 'two_accounts',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customer_link(pg_temp.pa(), pg_temp.pb());
+      select pg_temp.demo_order(p_phone => '70555333'); select private.set_order_email(pg_temp.last_order_id(), 'other@example.test')$q$)),
+('database', 'customer links: unlink puts the record back on its own',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where pg_temp.gid_orders(pg_temp.pa()) = 1 and pg_temp.gid_orders(pg_temp.pb()) = 1
+         and exists (select 1 from public.customer_history h where h.person_id = pg_temp.pa() and h.text like 'Unlinked %')$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customer_link(pg_temp.pa(), pg_temp.pb()); select public.customer_unlink(pg_temp.pa())$q$)),
+('staff', 'customer links: unlinking the head hands the group (and its note) to the other record',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (public.customer_unlink(pg_temp.pb()) ->> 'head') = pg_temp.pa()::text
+         and (public.customer_view(pg_temp.pa()) ->> 'note') = 'Kept'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customer_link(pg_temp.pa(), pg_temp.pb()); select public.customer_note_save(pg_temp.pb(), 'Kept')$q$)),
+('non-member', 'customer links: another shop''s member can''t link',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
+    $q$select public.customer_link(pg_temp.pa(), pg_temp.pb())$q$, 'error', 'Customer not found',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test')$q$)),
+('staff', 'customer links: customers of two different shops can''t be linked',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.customer_link(pg_temp.pa(), pg_temp.glow_person())$q$,
+    'error', 'Customer not found',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products p where p.shop_id = (select id from public.shops where slug = 'glow-demo') and p.stock is distinct from 0 limit 1), 'variant_id', null, 'quantity', 1)),
+        '70555222', 'delivery', 'Beirut', 'Beirut', true, 'glow-demo', 'Street 1')$q$)),
+('staff', 'customers export: staff export the list → one shop history line "Exported N customers"',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where jsonb_array_length(public.customers_export(pg_temp.demo_id(), '70555111') -> 'rows') = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test')$q$)),
+('staff', 'customers export: the shop history shows "Exported 2 customers" with who',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (public.customers_exports(pg_temp.demo_id()) -> 0 ->> 'text') = 'Exported 2 customers'
+         and (public.customers_exports(pg_temp.demo_id()) -> 0 ->> 'who') is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customers_export(pg_temp.demo_id(), '70555111')$q$)),
+('staff', 'customers export: the rows carry the note; the page list never does',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where exists (select 1 from jsonb_array_elements(public.customers_export(pg_temp.demo_id(), '70555111') -> 'rows') r where r ->> 'note' = 'VIP')
+         and not exists (select 1 from jsonb_array_elements(pg_temp.cust('70555111') -> 'rows') r where r ? 'note')$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customer_note_save(pg_temp.pa(), 'VIP')$q$)),
+('non-member', 'customers export: another shop''s member can''t export',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
+    $q$select public.customers_export(pg_temp.demo_id())$q$, 'error', 'right_missing')),
+('anon', 'customers export: the public can''t export or link',
+  pg_temp.sec_check('anon', null, $q$select public.customer_link(gen_random_uuid(), gen_random_uuid())$q$, 'denied')),
 -- Step 13.5: the customer's "Order confirmed" email (outbox)
 ('database', 'invoice email: confirming a website order with an email queues ONE email to that address (lower case)',
   pg_temp.sec_check(null, null,

@@ -147,3 +147,49 @@ export async function customerOfOrder(orderId: string): Promise<string | null> {
   const { data } = await supabase.rpc("customer_of_order", { p_order: orderId });
   return typeof data === "string" ? data : null;
 }
+
+export type CustomerRecord = { id: string; head: boolean; phone: string | null; email: string | null };
+export type CustomerSuggestion = { id: string; name: string | null; phone: string | null; email: string | null; reason: "phone" | "name"; orders: number; lastAt: string | null; canLink: boolean };
+
+/** Step 14.2: the group's phone / email records + "Maybe the same person". */
+export async function getCustomerLinks(personId: string): Promise<{ records: CustomerRecord[]; suggestions: CustomerSuggestion[] }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customer_links", { p_person: personId });
+  if (error || !data) return { records: [], suggestions: [] };
+  const d = data as Row;
+  return {
+    records: Array.isArray(d.records) ? (d.records as Row[]).map((r) => ({ id: String(r.id), head: r.head === true, phone: str(r.phone), email: str(r.email) })) : [],
+    suggestions: Array.isArray(d.suggestions) ? (d.suggestions as Row[]).map((r) => ({
+      id: String(r.id), name: str(r.name), phone: str(r.phone), email: str(r.email), reason: r.reason === "phone" ? "phone" : "name",
+      orders: num(r.orders), lastAt: str(r.last_at), canLink: r.can_link !== false,
+    })) : [],
+  };
+}
+
+export type ExportRow = CustomerRow & { firstAt: string | null; phones: string[]; note: string | null };
+
+/** Step 14.2: the list for the CSV (right customers_export; writes the "Exported N customers" line). */
+export async function exportCustomers(shopId: string, f: CustomerFilters): Promise<{ rows: ExportRow[]; contact: boolean; loyalty: LoyaltyInfo } | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customers_export", { p_shop: shopId, p_q: f.q || null, p_filters: rpcFilters(f), p_sort: f.sort });
+  if (error) {
+    console.error("[customers export]", error.message);
+    return null;
+  }
+  const d = (data ?? {}) as Row;
+  return {
+    contact: d.contact === true,
+    loyalty: loyaltyOf(d.loyalty),
+    rows: Array.isArray(d.rows) ? (d.rows as Row[]).map((r) => ({
+      ...readRow(r), firstAt: str(r.first_at), note: str(r.note),
+      phones: Array.isArray(r.phones) ? (r.phones as unknown[]).filter((p): p is string => typeof p === "string") : [],
+    })) : [],
+  };
+}
+
+export async function getExports(shopId: string): Promise<{ at: string; text: string; who: string }[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customers_exports", { p_shop: shopId });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Row[]).map((h) => ({ at: String(h.at), text: String(h.text), who: String(h.who) }));
+}

@@ -39,3 +39,38 @@ test("customer filters: address round trip + what the database gets", () => {
   assert.equal(isFiltered(readCustomerFilters({ sort: "spent" })), false);
   assert.equal(customersHref(readCustomerFilters({})), "/dashboard/customers");
 });
+
+import { customersCsv } from "../lib/customers/csv";
+import type { ExportRow } from "../lib/customers/data";
+
+const row = (o: Partial<ExportRow> = {}): ExportRow => ({
+  id: "x", name: "نادين", phone: "+96170111013", email: "nadine@example.com", area: "Hamra", lang: "ar", orders: 3, spent: 64.5,
+  lastAt: "2026-12-10T10:00:00Z", firstAt: "2026-11-01T21:30:00Z", sources: ["website", "whatsapp"], refusedHere: 0, refusedElsewhere: 1,
+  stamps: 4, points: 120, ready: 1, hasAccount: true, phones: ["+96170111013", "+96103123456"], note: "=SUM(A1) VIP", ...o,
+});
+const lines = (csv: string) => csv.replace(/^﻿/, "").trim().split("\r\n");
+
+test("customers CSV: every phone, Lebanon dates, formulas made harmless, BOM for Excel", () => {
+  const csv = customersCsv([row()], { contact: true, loyalty: { kind: "points", perCard: 0 } });
+  assert.ok(csv.startsWith("﻿"));
+  const [head, first] = lines(csv);
+  assert.match(head, /"Phone","Email"/);
+  assert.match(head, /"Points","Rewards ready"/);
+  assert.doesNotMatch(head, /Stamps/);
+  assert.match(first, /^"نادين",/);
+  assert.match(first, /nadine@example\.com/);
+  assert.match(first, /"64\.50","2026-11-01","2026-12-10","Website, WhatsApp","120","1","1","'=SUM\(A1\) VIP"$/);
+  assert.match(first, / \/ /); // two phones, one cell
+});
+
+test("customers CSV: without the contact right, NO phone / email columns at all", () => {
+  const csv = customersCsv([row()], { contact: false, loyalty: { kind: "off", perCard: 0 } });
+  const [head, first] = lines(csv);
+  assert.doesNotMatch(head, /Phone|Email|Points|Stamps/);
+  assert.doesNotMatch(first, /961|nadine/);
+});
+
+test("customers CSV: no email account = empty loyalty cells", () => {
+  const [, first] = lines(customersCsv([row({ hasAccount: false })], { contact: true, loyalty: { kind: "stamps", perCard: 8 } }));
+  assert.match(first, /"Website, WhatsApp","","","1",/);
+});
