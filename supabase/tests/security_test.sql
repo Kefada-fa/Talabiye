@@ -7050,6 +7050,17 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null,
     $q$select 1 from public.notification_outbox where order_id = pg_temp.last_order_id() and event_type = 'order.confirmed'$q$, 'empty',
     p_setup => $q$select pg_temp.demo_order(); update public.orders set status = 'pending' where id = pg_temp.last_order_id()$q$)),
+('database', 'invoice email: an order the SHOP saves (pending, email added in the same save) is emailed',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.notification_outbox where order_id = pg_temp.last_order_id() and event_type = 'order.confirmed'
+         and recipient = 'walkin@example.test'$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(); update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+      select private.set_order_email(pg_temp.last_order_id(), 'walkin@example.test')$q$)),
+('database', 'invoice email: an email added LATER to an older order does not send by itself',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.notification_outbox where order_id = pg_temp.last_order_id() and event_type = 'order.confirmed'$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order(); update public.orders set status = 'pending', created_at = now() - interval '1 hour' where id = pg_temp.last_order_id();
+      select private.set_order_email(pg_temp.last_order_id(), 'later@example.test')$q$)),
 ('database', 'invoice email: it never changes the order''s email_status (= the shop''s new-order alert)',
   pg_temp.sec_check(null, null,
     $q$select 1 from public.orders where id = pg_temp.last_order_id() and email_status = 'none'$q$, 'rows',
