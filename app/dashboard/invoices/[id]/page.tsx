@@ -8,6 +8,7 @@ import { switchShopAction } from "@/lib/backoffice/actions";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
 import { getLiveDetail } from "@/lib/orders/live";
+import { customerOfOrder } from "@/lib/customers/data";
 import { invoiceState, isFinished } from "@/lib/orders/invoices";
 import { isOnlineOrder, isOrderSource, sourceLabel, type OrderSource } from "@/lib/orders/sources";
 import { exchangeBlock, exchangeOpen, exchangeUntil, totalsView } from "@/lib/orders/exchange";
@@ -77,6 +78,8 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
   // Exchange (Step 12 Part 7): the button, this order's exchanges, or the order it replaced.
   const ex = d ? await exchangeInfo(ctx.current.id, order) : null;
   const tv = d ? totalsView(d) : { credit: 0, discount: 0, fee: 0, free: false };
+  // Step 14: the customer's page (none for walk-ins / table rounds).
+  const person = d && can(ctx.current.role, "customers_view") ? await customerOfOrder(order.id) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -217,6 +220,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
                 <ShareInvoice token={d.invoiceToken} shopBase={shopUrl(ctx.current.slug)} shopName={ctx.current.name} number={d.number} name={d.customer} phone={d.phone} lang={d.lang} className={linkCls} />
               )}
               <PrintButton href={`/dashboard/kitchen/receipt/${d.id}`} className={linkCls} label={<>{p.printReceipt}</>} />
+              {person && <Link href={`/dashboard/customers/${person}`} className={linkCls}>{t.backoffice.customers.customerLink}</Link>}
             </div>
           </Card>
         </div>

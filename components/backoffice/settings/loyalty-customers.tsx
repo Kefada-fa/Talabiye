@@ -170,7 +170,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
   );
 }
 
-function HistoryDialog({ customer, onClose }: { customer: LoyaltyCustomer; onClose: () => void }) {
+export function HistoryDialog({ customer, onClose }: { customer: LoyaltyCustomer; onClose: () => void }) {
   const [h, setH] = useState<LoyaltyHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -241,7 +241,7 @@ function HistoryDialog({ customer, onClose }: { customer: LoyaltyCustomer; onClo
   );
 }
 
-function AdjustDialog({ customer, unit, perCard, onClose, onSaved }: {
+export function AdjustDialog({ customer, unit, perCard, onClose, onSaved }: {
   customer: LoyaltyCustomer; unit: "stamp" | "point"; perCard: number; onClose: () => void; onSaved: () => void;
 }) {
   const [sign, setSign] = useState<1 | -1>(1);

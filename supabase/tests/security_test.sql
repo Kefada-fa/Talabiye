@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -5344,6 +5344,19 @@ begin
   perform private.set_order_email(pg_temp.last_order_id(), 'Buyer@Example.test');
   update public.orders set status = 'pending' where id = pg_temp.last_order_id();
 end $f$;
+-- Step 14: the customers list of kefada-demo as staff (searching p_q), and one row of it by phone.
+create or replace function pg_temp.cust(p_q text default null, p_filters jsonb default '{}'::jsonb, p_sort text default 'last')
+returns jsonb language sql as $f$ select public.customers_find(pg_temp.demo_id(), p_q, p_filters, p_sort) $f$;
+create or replace function pg_temp.cust_row(p_phone text default '70123456')
+returns jsonb language sql as $f$
+  select r from jsonb_array_elements(public.customers_find(pg_temp.demo_id(), p_phone) -> 'rows') r limit 1 $f$;
+-- The person of the last order (looked up with admin rights).
+create or replace function pg_temp.last_person()
+returns uuid language sql security definer as $f$
+  select coalesce(p.linked_to, p.id) from public.orders o
+    join public.shop_customer_keys k on k.customer_id = o.customer_id
+    join public.shop_customers p on p.id = k.person_id
+   where o.id = pg_temp.last_order_id() $f$;
 -- Its "Order confirmed" outbox row.
 create or replace function pg_temp.inv_row()
 returns uuid language sql security definer as $f$
@@ -7035,6 +7048,109 @@ insert into sec_results (who, test, result) values
 ('owner', 'Step 13 rights: owners edit the invoice settings',
   pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'invoice_settings_edit')$q$, 'rows',
     p_setup => $q$select pg_temp.as_owner()$q$)),
+-- Step 14.1: Customers
+('database', 'customers: every phone record gets a person automatically (no setup)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.customers c where not exists (select 1 from public.shop_customer_keys k where k.customer_id = c.id)
+       union all select 1 from public.customer_accounts a where not exists (select 1 from public.shop_customer_keys k where k.account_id = a.id)$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111')$q$)),
+('database', 'customers: search ignores Arabic letter variants, accents and Arabic digits (= normalizeSearch)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where private.search_norm('  أحمد  إبراهيم ') = 'احمد ابراهيم' and private.search_norm('مدرسة') = 'مدرسه'
+         and private.search_norm('مُصطفى') = 'مصطفي' and private.search_norm('Élodie ÇA') = 'elodie ca'
+         and private.search_norm('٠٣ ١٢٣') = '03 123' and private.search_norm('رؤى') = 'روي'$q$, 'rows')),
+('database', 'customers: phone / email are hidden without the contact right (masking)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where private.mask_phone('+96170123456') = '70 ••• 456' and private.mask_email('rana@gmail.com') = 'ra•••@gmail.com'$q$, 'rows')),
+('staff', 'customers: staff see the shop''s customer with their orders (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (pg_temp.cust_row('70555111') ->> 'orders')::int = 2 and pg_temp.cust_row('70555111') ->> 'phone' = '+96170555111'
+         and (pg_temp.cust() ->> 'total')::int >= 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111'); select pg_temp.demo_order(p_phone => '70555111')$q$)),
+('staff', 'customers: cancelled / refused / returned orders don''t count (orders + total spent)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (pg_temp.cust_row('70555111') ->> 'orders')::int = 1
+         and (pg_temp.cust_row('70555111') ->> 'spent')::numeric = (select total from public.orders where id = current_setting('test.kept')::uuid)$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111'); select set_config('test.kept', pg_temp.last_order_id()::text, false);
+      select pg_temp.demo_order(p_phone => '70555111');
+      update public.orders set status = 'cancelled', cancel_reason = 'test' where id = pg_temp.last_order_id();
+      select pg_temp.demo_order(p_phone => '70555111'); update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+      update public.orders set status = 'refused' where id = pg_temp.last_order_id()$q$)),
+('staff', 'customers: an exchange is NOT an extra order; its money back lowers total spent',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (pg_temp.cust_row('70555111') ->> 'orders')::int = 1
+         and (pg_temp.cust_row('70555111') ->> 'spent')::numeric
+             = (select total from public.orders where id = current_setting('test.kept')::uuid) - 2$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111'); select set_config('test.kept', pg_temp.last_order_id()::text, false);
+      select pg_temp.demo_order(p_phone => '70555111');
+      update public.orders set source = 'exchange', exchange_of = current_setting('test.kept')::uuid where id = pg_temp.last_order_id();
+      update public.orders set refund_owed = total + 2 where id = pg_temp.last_order_id()$q$)),
+('staff', 'customers: only THIS shop''s customers (glow-demo''s are never listed)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from jsonb_array_elements(pg_temp.cust('70555222') -> 'rows')$q$, 'empty',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.order_with(jsonb_build_array(jsonb_build_object('product_id', (select id from public.products p where p.shop_id = (select id from public.shops where slug = 'glow-demo') and p.stock is distinct from 0 limit 1), 'variant_id', null, 'quantity', 1)),
+        '70555222', 'delivery', 'Beirut', 'Beirut', true, 'glow-demo', 'Street 1')$q$)),
+('staff', 'customers: filters new / returning and sort by orders',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where exists (select 1 from jsonb_array_elements(pg_temp.cust(null, '{"kind": "returning"}') -> 'rows') r where r ->> 'phone' = '+96170555111')
+         and not exists (select 1 from jsonb_array_elements(pg_temp.cust(null, '{"kind": "new"}') -> 'rows') r where r ->> 'phone' = '+96170555111')
+         and (pg_temp.cust(null, '{}', 'orders') -> 'rows' -> 0 ->> 'orders')::int >= 2$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111'); select pg_temp.demo_order(p_phone => '70555111')$q$)),
+('staff', 'customers: the customer page lists every order (also cancelled) + stats',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where jsonb_array_length(public.customer_view(pg_temp.last_person()) -> 'order_list') = 2
+         and (public.customer_view(pg_temp.last_person()) ->> 'orders')::int = 1
+         and jsonb_array_length(public.customer_view(pg_temp.last_person()) -> 'addresses') = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); update public.orders set status = 'cancelled', cancel_reason = 'test' where id = pg_temp.last_order_id()$q$)),
+('database', 'customers: an email customer''s page shows the phone of their orders + gets the order',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.shop_customer_keys k join public.orders o on o.account_id = k.account_id
+       where o.id = pg_temp.last_order_id()
+         and (select x.phones from private.customer_rows(pg_temp.demo_id()) x join public.shop_customers p on p.id = x.gid
+               where p.id = k.person_id) = array['+96170123456']
+         and (select x.orders from private.customer_rows(pg_temp.demo_id()) x where x.gid = k.person_id) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test')$q$)),
+('staff', 'customers: staff save the private note → a history line with who',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (public.customer_note_save(pg_temp.last_person(), 'Prefers evening delivery') ->> 'ok')::boolean$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order(p_phone => '70555111')$q$)),
+('database', 'customers: a note change writes the history line',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.customer_history h join public.shop_customers p on p.id = h.person_id
+        where h.person_id = pg_temp.last_person() and h.text = 'Note changed' and h.actor_label <> 'System'
+          and p.note = 'VIP' and p.note_by is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111'); select pg_temp.as_staff();
+      select public.customer_note_save(pg_temp.last_person(), 'VIP')$q$)),
+('staff', 'customers: a note over 2000 characters is refused',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.customer_note_save(pg_temp.last_person(), repeat('a', 2001))$q$, 'error', '2000 characters',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order(p_phone => '70555111')$q$)),
+('non-member', 'customers: another shop''s member can''t list, open or note them',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
+    $q$select public.customers_find(pg_temp.demo_id())$q$, 'error', 'right_missing')),
+('non-member', 'customers: another shop''s member can''t open a customer page',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
+    $q$select public.customer_view(pg_temp.last_person())$q$, 'error', 'Customer not found',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111')$q$)),
+('anon', 'customers: the public can''t call the customer functions',
+  pg_temp.sec_check('anon', null, $q$select public.customers_find(gen_random_uuid())$q$, 'denied')),
+('staff', 'customers: the tables themselves are closed (functions only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select * from public.shop_customers$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'Step 14 rights: every member can use the customer actions (temporary rule)',
+  pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'customers_view') and private.can(pg_temp.demo_id(), 'customers_contact_view')
+      and private.can(pg_temp.demo_id(), 'customers_export') and private.can(pg_temp.demo_id(), 'customer_note_edit')
+      and private.can(pg_temp.demo_id(), 'customer_link') and private.can(pg_temp.demo_id(), 'customer_block')
+      and private.can(pg_temp.demo_id(), 'back_in_stock_view') and private.can(pg_temp.demo_id(), 'settings_search')$q$, 'rows',
+    p_setup => $q$select pg_temp.as_staff()$q$)),
 -- Step 13.5: the customer's "Order confirmed" email (outbox)
 ('database', 'invoice email: confirming a website order with an email queues ONE email to that address (lower case)',
   pg_temp.sec_check(null, null,

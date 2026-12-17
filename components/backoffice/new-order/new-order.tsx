@@ -123,15 +123,16 @@ const chip = (on: boolean) =>
  * Phone = the key: a number that ordered here before fills in the name, email and its addresses (latest first).
  * order_create decides everything again (stock, prices, coverage, rights).
  */
-export function NewOrder({ setup, edit, exchange }: { setup: NewOrderSetup; edit?: EditData; exchange?: ExchangeData }) {
+export function NewOrder({ setup, edit, exchange, startPhone }: { setup: NewOrderSetup; edit?: EditData; exchange?: ExchangeData; startPhone?: string }) {
   // A fresh form after each saved order (the page itself may be kept by the router).
   const [round, setRound] = useState({ n: 0, counter: false });
   if (edit) return <NewOrderForm key={edit.id} setup={setup} startCounter={false} onSaved={() => {}} edit={edit} />;
   if (exchange) return <NewOrderForm key={exchange.id} setup={setup} startCounter={false} onSaved={() => {}} exchange={exchange} />;
-  return <NewOrderForm key={round.n} setup={setup} startCounter={round.counter} onSaved={(counter) => setRound((r) => ({ n: r.n + 1, counter }))} />;
+  // "+ New order for this customer" (Customers page): the phone is filled in, so the lookup fills the rest.
+  return <NewOrderForm key={round.n} setup={setup} startCounter={round.counter} startPhone={round.n === 0 ? startPhone : undefined} onSaved={(counter) => setRound((r) => ({ n: r.n + 1, counter }))} />;
 }
 
-function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup: NewOrderSetup; startCounter: boolean; onSaved: (counter: boolean) => void; edit?: EditData; exchange?: ExchangeData }) {
+function NewOrderForm({ setup, startCounter, onSaved, edit, exchange, startPhone }: { setup: NewOrderSetup; startCounter: boolean; onSaved: (counter: boolean) => void; edit?: EditData; exchange?: ExchangeData; startPhone?: string }) {
   const router = useRouter();
   const reader: Reader = { lang: setup.lang, def: setup.lang };
   const [now] = useState(() => Date.now());
@@ -158,7 +159,7 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange }: { setup:
   const [tableId, setTableId] = useState<string | null>(null);
   const table = setup.tables.find((x) => x.id === tableId) ?? null;
   const [source, setSource] = useState<OrderSource | null>(null);
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(startPhone ?? "");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [addr, setAddr] = useState<Address>(edit?.addr ?? NO_ADDRESS);

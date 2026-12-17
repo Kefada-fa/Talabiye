@@ -1296,6 +1296,24 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     invoice_open try per visit). Its frame ("Invoice GLOD-0013", Download PDF) follows the order's language + dir; the
     floating WhatsApp hides there. The DEFAULT gift wrap fee line is translated (`feeLabel`); owner labels stay as typed.
 
+- **Step 14 = Customers (14.1 done, migration 20270106100000):** `shop_customers` (one PERSON per shop: private `note`,
+    `linked_to` = head of a linked group, 14.2) + `shop_customer_keys` (person ↔ phone record `customers` or email
+    account `customer_accounts`; made by triggers on their insert, so nothing to set up) + `customer_history` (who changed
+    what). No direct access: functions only. NUMBERS ARE NEVER STORED: `private.customer_orders` / `customer_rows` work them
+    out live from the orders (an order belongs to its email account's person, else its phone's; closed table bills = one
+    order for the earning account). Counted = not cancelled / refused / returned; **exchange orders never count as an order**,
+    their money back (refund owed / refunded / exchange_refund) lowers total spent. Phones of a group = its phone records +
+    the phones on its orders. `customers_find(shop, q, filters, sort, offset, limit)` (filters ready / kind new|returning /
+    quiet 60 days / refused elsewhere / area / source; sorts last / spent / orders / rewards), `customer_view(person)`,
+    `customer_note_save` (≤ 2000, history line), `customer_of_order` ("Customer page" link on the invoice page). Search =
+    `private.search_norm` = `normalizeSearch()` (same test cases). Without `customers_contact_view` phone / email come
+    masked (`private.mask_phone` "70 ••• 456"). Rights (own names, every member for now): customers_view,
+    customers_contact_view, customers_export, customer_note_edit, customer_link, customer_block, back_in_stock_view,
+    settings_search. Pages `/dashboard/customers` (filters in the address, `lib/customers/filters.ts`, Load more) and
+    `/dashboard/customers/<person>` (WhatsApp, "+ New order for this customer" = `/dashboard/live/new?phone=…` → the phone
+    lookup fills the rest, rewards card with the SAME History / Adjust windows as Settings → Loyalty, private note,
+    addresses, every order with Invoice + Private link, history). Data `lib/customers/data.ts`.
+
 ## Notifications
 
 How it works:
