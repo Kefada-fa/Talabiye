@@ -108,6 +108,7 @@ async function LiveLoader({ searchParams }: { searchParams: PageProps<"/dashboar
           printOnConfirm: settings.restaurantOn && settings.kitchenPrintOnConfirm,
           canDownload: can(ctx.current.role, "invoice_download"),
           canShare: can(ctx.current.role, "invoice_share"),
+          canResend: can(ctx.current.role, "email_resend"),
           canPack: can(ctx.current.role, "packing_print"),
           restaurant: settings.restaurantOn,
           defaultPrep: settings.prepMax ?? settings.prepMin ?? 20,

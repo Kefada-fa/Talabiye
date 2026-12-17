@@ -1268,6 +1268,16 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     fields, unit-tested). One A4 page per order (`.invoice-page + .invoice-page` page break). Buttons: Live panel "Packing slip" and
     the bulk bar "Packing slips (N)" ONLY in the Confirmed column (Ready and later = already packed), + always on the full
     invoice page (reprint); never in Restaurant mode. Data `lib/invoices/packing-data.ts`.
+  - **13.5 invoice email (migration 20270105120000):** the SAME outbox: event `order.confirmed` (to `orders.customer_email`),
+    queued by trigger `private.enqueue_order_confirmed` when an order leaves unconfirmed (website) or is inserted pending / paid
+    (shop-entered, counter); never table rounds. `claim_notifications` takes due rows (`next_attempt_at`, < 4 tries); server-only
+    `notification_sent(id)` (history "Invoice emailed to …") / `notification_failed(id, error, final)` (back-off 1 / 10 / 60 min, then
+    failed; final = cancelled order / suspended shop). Email = `buildInvoiceEmail` (`lib/invoices/invoice-email.ts`, from the invoice
+    VIEW so it matches the PDF; words `invoiceDoc.email`) + `invoiceMailFor` (`invoice-email-data.ts`: PDF attached — restaurants the
+    receipt —, tracking / invoice / My account links; no PDF = sent without). Sent by `processOutbox`; `kickOutbox()` (≤ every 10 s)
+    runs it after Live polls / actions and new orders. `email_resend(order)` (members, right email_resend) → `InvoiceMail` line on
+    the Live panel + invoice page. `orders.email_status` = the shop alert only. Test addresses (example.com, .test…) are never
+    really emailed (`isTestAddress`); without RESEND_API_KEY everything lands in the dev inbox (attachments too).
 
 ## Notifications
 
@@ -1333,7 +1343,7 @@ Plan (no redesign needed):
 - **Unsaved-changes warning** covers tab close and in-app links, not the
   browser's Back button.
 - **Before going live:** remove or protect the `/health` page.
-- **Outbox retries only run after a new checkout** until a cron is added.
+- **Outbox retries run after a checkout and on Live polls** (`kickOutbox`); a cron would also cover quiet hours.
 - **DB error messages are English only** (place_order); translate later by
   mapping them to error codes.
 

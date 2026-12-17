@@ -18,6 +18,7 @@ import { ReturnChips } from "@/components/backoffice/live/delivery-bits";
 import { InvoiceChip } from "@/components/backoffice/invoices/invoice-chip";
 import { PrintButton } from "@/components/backoffice/print-sheet";
 import { ShareInvoice } from "@/components/backoffice/share-invoice";
+import { InvoiceMail } from "@/components/backoffice/invoice-mail";
 import { shopUrl } from "@/lib/storefront/shop-url";
 import { StatusChip, type OrderStatus } from "@/components/backoffice/status-chip";
 import { Card, TextLink } from "@/components/backoffice/ui";
@@ -204,6 +205,7 @@ async function InvoiceContent({ params }: { params: PageProps<"/dashboard/invoic
             <p className="text-sm">{fill(p.payment, { method: d.payment })}</p>
             {d.exchangeKept !== null && d.exchangeKept > 0 && <p className="text-sm text-bo-muted">{fill(t.backoffice.newOrder.exchange.kept, { amount: formatPrice(d.exchangeKept) })}</p>}
             <RefundBox orderId={d.id} owed={d.refundOwed} refunded={d.refunded} later={d.statusValue === "cancelled" || d.statusValue === "refused" || d.stage === "returned" ? null : d.exchangeRefund} allowed={can(ctx.current.role, "refund")} />
+            {d.method !== "dine_in" && <InvoiceMail orderId={d.id} mail={d.invoiceMail} email={d.email.value} confirmed={d.statusValue !== "unconfirmed"} allowed={can(ctx.current.role, "email_resend")} />}
             {d.cash && <p className="text-sm text-bo-muted">{fill(p.cash, { usd: formatPrice(d.cash.usd), change: d.cash.changeText })}</p>}
             <div className="flex flex-wrap gap-x-4">
               {ex && !ex.restaurant && <PrintButton href={`/dashboard/invoices/${d.id}/print`} className={linkCls} label={<>{t.backoffice.invoiceSheet.invoice}</>} />}

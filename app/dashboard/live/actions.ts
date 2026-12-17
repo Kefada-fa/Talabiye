@@ -9,6 +9,7 @@ import type { BulkAction, Move } from "@/lib/orders/stages";
 import { isReturnReason } from "@/lib/orders/returns";
 import { NO_COMPANY, parseFee } from "@/lib/orders/balances";
 import { shopUrl } from "@/lib/storefront/shop-url";
+import { kickOutbox } from "@/lib/notifications/outbox";
 
 /*
  * Live area actions (members). The shop always comes from the server's
@@ -43,6 +44,8 @@ function friendly(error: { message: string }): string {
 async function board(): Promise<BoardResult> {
   const ctx = await getDashboardContext();
   if (!ctx.current) return { ok: false, error: L.errors.generic };
+  // Confirms queue the customer's invoice email; every board refresh also sends what's due (retries).
+  kickOutbox();
   const b = await getLiveBoard(ctx.current.id);
   return b ? { ok: true, board: b } : { ok: false, error: L.errors.generic };
 }
@@ -57,6 +60,7 @@ export async function getLiveNeedsAction(shopId?: string): Promise<LiveNeeds> {
   const ctx = await getDashboardContext();
   const id = shopId && ctx.shops.some((s) => s.id === shopId) ? shopId : ctx.current?.id;
   if (!id) return NO_NEEDS;
+  kickOutbox();
   try {
     await (await createClient()).rpc("table_expire_held", { p_shop: id });
   } catch {
@@ -115,6 +119,15 @@ async function orderRpc(fn: string, args: Record<string, unknown>): Promise<Boar
 export async function setOrderEmailAction(orderId: string, email: string): Promise<BoardResult> {
   if (!UUID.test(orderId) || typeof email !== "string" || email.length > 254) return { ok: false, error: L.errors.generic };
   return orderRpc("order_set_email", { p_order: orderId, p_email: email.trim() || null });
+}
+
+/** Step 13.5: email the invoice again (to the order's current email; right email_resend, checked in the DB). */
+export async function resendInvoiceEmailAction(orderId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!UUID.test(orderId)) return { ok: false, error: L.errors.generic };
+  const { error } = await (await createClient()).rpc("email_resend", { p_order: orderId });
+  if (error) return { ok: false, error: error.code === "42501" ? L.errors.generic : friendly(error) };
+  kickOutbox(true);
+  return { ok: true };
 }
 
 /** "Whish received": paid at once, the order keeps moving. */

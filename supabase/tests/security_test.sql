@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -5336,6 +5336,19 @@ create or replace function pg_temp.itok()
 returns text language sql security definer as $f$ select invoice_token from public.orders where id = pg_temp.last_order_id() $f$;
 create or replace function pg_temp.dev()
 returns text language sql as $f$ select repeat('ab', 16) $f$;
+-- Step 13.5: a website order with an email, then confirmed (unconfirmed → pending).
+create or replace function pg_temp.inv_mail()
+returns void language plpgsql security definer as $f$
+begin
+  perform pg_temp.demo_order();
+  perform private.set_order_email(pg_temp.last_order_id(), 'Buyer@Example.test');
+  update public.orders set status = 'pending' where id = pg_temp.last_order_id();
+end $f$;
+-- Its "Order confirmed" outbox row.
+create or replace function pg_temp.inv_row()
+returns uuid language sql security definer as $f$
+  select id from public.notification_outbox where order_id = pg_temp.last_order_id() and event_type = 'order.confirmed'
+$f$;
 -- Opens My orders on this "phone" for the last order's customer.
 -- The last order's customer's own My orders link (never the tracking link).
 create or replace function pg_temp.my_tok()
@@ -7022,6 +7035,85 @@ insert into sec_results (who, test, result) values
 ('owner', 'Step 13 rights: owners edit the invoice settings',
   pg_temp.sec_check(null, null, $q$select 1 where private.can(pg_temp.demo_id(), 'invoice_settings_edit')$q$, 'rows',
     p_setup => $q$select pg_temp.as_owner()$q$)),
+-- Step 13.5: the customer's "Order confirmed" email (outbox)
+('database', 'invoice email: confirming a website order with an email queues ONE email to that address (lower case)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.notification_outbox where order_id = pg_temp.last_order_id() and event_type = 'order.confirmed'
+         and channel = 'email' and recipient = 'buyer@example.test' and status = 'pending'
+       having count(*) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.inv_mail(); update public.orders set status = 'paid' where id = pg_temp.last_order_id()$q$)),
+('database', 'invoice email: nothing while the order is still unconfirmed',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.notification_outbox where order_id = pg_temp.last_order_id() and event_type = 'order.confirmed'$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order(); select private.set_order_email(pg_temp.last_order_id(), 'buyer@example.test')$q$)),
+('database', 'invoice email: a confirmed order without an email queues nothing',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.notification_outbox where order_id = pg_temp.last_order_id() and event_type = 'order.confirmed'$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order(); update public.orders set status = 'pending' where id = pg_temp.last_order_id()$q$)),
+('database', 'invoice email: it never changes the order''s email_status (= the shop''s new-order alert)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.orders where id = pg_temp.last_order_id() and email_status = 'none'$q$, 'rows',
+    p_setup => $q$update public.shop_notification_settings set email_enabled = false where shop_id = pg_temp.demo_id();
+      select pg_temp.inv_mail()$q$)),
+('server', 'invoice email: a failed try waits (1 min) and is not claimed again at once',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 from public.notification_outbox where id = pg_temp.inv_row() and status = 'pending' and last_error = 'boom'
+         and next_attempt_at > now() + interval '50 seconds'
+         and not exists (select 1 from public.claim_notifications(100) c where c.id = pg_temp.inv_row())$q$, 'rows',
+    p_setup => $q$select pg_temp.inv_mail(); select count(*) from public.claim_notifications(100);
+      select public.notification_failed(pg_temp.inv_row(), 'boom')$q$)),
+('server', 'invoice email: the 2nd failure waits 10 min, the 3rd 60 min',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 from public.notification_outbox where id = pg_temp.inv_row() and status = 'pending'
+         and next_attempt_at > now() + interval '55 minutes'$q$, 'rows',
+    p_setup => $q$select pg_temp.inv_mail();
+      update public.notification_outbox set attempts = 2 where id = pg_temp.inv_row();
+      select count(*) from public.claim_notifications(100);
+      select public.notification_failed(pg_temp.inv_row(), 'boom')$q$)),
+('server', 'invoice email: after the 4th try it is marked failed (with the error)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 from public.notification_outbox where id = pg_temp.inv_row() and status = 'failed' and last_error = 'still down'$q$, 'rows',
+    p_setup => $q$select pg_temp.inv_mail();
+      update public.notification_outbox set attempts = 3 where id = pg_temp.inv_row();
+      select count(*) from public.claim_notifications(100);
+      select public.notification_failed(pg_temp.inv_row(), 'still down')$q$)),
+('server', 'invoice email: sent → the history line "Invoice emailed to …"',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 from public.order_history where order_id = pg_temp.last_order_id() and text = 'Invoice emailed to buyer@example.test'
+         and exists (select 1 from public.notification_outbox where id = pg_temp.inv_row() and status = 'sent')$q$, 'rows',
+    p_setup => $q$select pg_temp.inv_mail(); select count(*) from public.claim_notifications(100);
+      select public.notification_sent(pg_temp.inv_row())$q$)),
+('anon', 'invoice email: the public can''t mark emails sent / failed',
+  pg_temp.sec_check('anon', null, $q$select public.notification_sent(gen_random_uuid())$q$, 'denied')),
+('staff', 'invoice email: members can''t mark emails sent / failed either',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select public.notification_failed(gen_random_uuid(), 'x')$q$, 'denied')),
+('staff', 'invoice email: staff can resend a sent invoice email',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.email_resend(pg_temp.last_order_id()) ->> 'to' = 'buyer@example.test'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.inv_mail();
+      update public.notification_outbox set status = 'sent', attempts = 1, sent_at = now() - interval '5 minutes' where id = pg_temp.inv_row()$q$)),
+('database', 'invoice email: a resend queues it again (fresh tries, one more send) + a history line with who',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.notification_outbox n where n.id = pg_temp.inv_row() and n.status = 'pending' and n.attempts = 0 and n.sends = 1
+         and exists (select 1 from public.order_history h where h.order_id = pg_temp.last_order_id() and h.text like 'Invoice email resent to buyer@example.test by %')$q$, 'rows',
+    p_setup => $q$select pg_temp.inv_mail();
+      update public.notification_outbox set status = 'sent', attempts = 1, sent_at = now() - interval '5 minutes' where id = pg_temp.inv_row();
+      select pg_temp.as_staff(); select public.email_resend(pg_temp.last_order_id())$q$)),
+('staff', 'invoice email: resend is refused while the email is still on its way',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.email_resend(pg_temp.last_order_id())$q$, 'error', 'already on its way',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.inv_mail()$q$)),
+('staff', 'invoice email: resend needs an email on the order',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.email_resend(pg_temp.last_order_id())$q$, 'error', 'no email address',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order();
+      update public.orders set status = 'pending' where id = pg_temp.last_order_id()$q$)),
+('non-member', 'invoice email: another shop''s member can''t resend',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
+    $q$select public.email_resend(pg_temp.last_order_id())$q$, 'error', 'Not your order',
+    p_setup => $q$select pg_temp.inv_mail()$q$)),
+('anon', 'invoice email: the public can''t resend',
+  pg_temp.sec_check('anon', null, $q$select public.email_resend(gen_random_uuid())$q$, 'denied')),
 ('owner', 'invoice settings: an owner saves the policy + codes off',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
     $q$update public.shops set invoice_policy = '{"en": "All sales final."}', invoice_show_codes = false where id = pg_temp.demo_id() returning id$q$, 'rows',

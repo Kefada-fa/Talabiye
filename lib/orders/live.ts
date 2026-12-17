@@ -298,9 +298,33 @@ export type LiveDetail = ReceiptOrder & {
   whishItemsOnly: boolean;
   /** Step 10b++: the customer's stamp card / points + ready rewards (null = no loyalty). */
   loyalty: LoyaltyBrief | null;
+  /** Step 13.5: the customer's invoice email (newest outbox row of the order), null = none queued yet. */
+  invoiceMail: InvoiceMailState | null;
   /** The customer's email + whether the OWNER can still correct it (null why = yes). */
   email: { value: string | null; owner: boolean; why: "table" | "earned" | "reward" | null };
 };
+
+export type InvoiceMailState = {
+  to: string;
+  state: "sent" | "waiting" | "retry" | "failed";
+  at: string | null; // sent at / next try at
+  error: string | null;
+};
+
+/** The newest invoice email row (resends reuse the row; a corrected email = a new row). */
+export function invoiceMailState(rows: Record<string, unknown>[] | null): InvoiceMailState | null {
+  const r = (rows ?? []).slice().sort((a, b) => String(b.sent_at ?? b.created_at).localeCompare(String(a.sent_at ?? a.created_at)))[0];
+  if (!r) return null;
+  const error = typeof r.last_error === "string" ? r.last_error.replace(/^skipped: /, "").slice(0, 120) : null;
+  const status = String(r.status);
+  const state = status === "sent" ? "sent" : status === "failed" ? "failed" : status === "pending" && error ? "retry" : "waiting";
+  return {
+    to: String(r.recipient ?? ""),
+    state,
+    at: state === "sent" ? (r.sent_at as string | null) : state === "retry" ? (r.next_attempt_at as string | null) : null,
+    error: state === "retry" || state === "failed" ? error : null,
+  };
+}
 
 /** One order for the side panel (RLS: only the member's shops). */
 export async function getLiveDetail(orderId: string): Promise<LiveDetail | null> {
@@ -316,6 +340,13 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
   ]);
   const { data: hist } = await supabase.from("order_history").select("at, text, actor_label").eq("order_id", orderId).order("at", { ascending: false }).limit(40);
   const { data: emailInfo } = await supabase.rpc("order_email_info", { p_order: orderId });
+  const { data: mails } = await supabase
+    .from("notification_outbox")
+    .select("recipient, status, attempts, last_error, sent_at, next_attempt_at, created_at")
+    .eq("order_id", orderId)
+    .eq("event_type", "order.confirmed")
+    .order("created_at", { ascending: false })
+    .limit(5);
   const ei = (emailInfo ?? {}) as { email?: string | null; owner?: boolean; why?: string | null };
   const o = extra.data as Record<string, unknown> | null;
   if (!receipt || !o) return null;
@@ -342,6 +373,7 @@ export async function getLiveDetail(orderId: string): Promise<LiveDetail | null>
     paymentMethod: o.payment_method === "whish" ? "whish" : "cod",
     whishItemsOnly: o.whish_items_only === true,
     loyalty,
+    invoiceMail: invoiceMailState(mails as Record<string, unknown>[] | null),
     email: {
       value: typeof ei.email === "string" ? ei.email : null,
       owner: ei.owner === true,

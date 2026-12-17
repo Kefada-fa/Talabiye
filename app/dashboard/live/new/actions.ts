@@ -9,6 +9,7 @@ import { cleanEmail } from "@/lib/account/email";
 import { PICKABLE_SOURCES } from "@/lib/orders/sources";
 import { isPaymentMethod } from "@/lib/checkout/payment";
 import { readAmount } from "@/lib/orders/counter";
+import { kickOutbox } from "@/lib/notifications/outbox";
 
 /*
  * "+ New order" (members). The shop comes from the dashboard context, never from the browser; order_create checks
@@ -170,7 +171,10 @@ export async function createOrderAction(input: NewOrderInput): Promise<CreateRes
     return { ok: false, error: /violates|syntax|invalid input|permission|function|column|relation/i.test(error.message) ? E.generic : error.message };
   }
   const d = data as Record<string, unknown>;
-  if (d.ok === true) return { ok: true, orderId: String(d.order_id), number: String(d.display_number ?? "") };
+  if (d.ok === true) {
+    kickOutbox(true); // an order with an email: its invoice email goes now
+    return { ok: true, orderId: String(d.order_id), number: String(d.display_number ?? "") };
+  }
   const list = <T,>(k: string, f: (x: Record<string, unknown>) => T) => (Array.isArray(d[k]) ? (d[k] as Record<string, unknown>[]).map(f) : []);
   return {
     ok: false,

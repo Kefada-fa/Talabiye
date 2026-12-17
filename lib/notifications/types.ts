@@ -4,7 +4,7 @@ export type OutboxRow = {
   created_at: string;
   shop_id: string;
   order_id: string;
-  event_type: "order.created";
+  event_type: "order.created" | "order.confirmed"; // order.confirmed = the customer's invoice email (Step 13.5)
   channel: "email" | "push";
   recipient: string; // email address, or device_push_tokens.id for push
   status: "pending" | "sending" | "sent" | "failed";
@@ -12,6 +12,8 @@ export type OutboxRow = {
   last_error: string | null;
   claimed_at: string | null;
   sent_at: string | null;
+  next_attempt_at: string; // back-off: 1 min, 10 min, 60 min after each failure
+  sends: number; // +1 on each "Resend invoice email"
 };
 
 /** Everything a new-order message needs. */
@@ -37,5 +39,5 @@ export type OrderDetails = {
   total: number;
 };
 
-/** Max attempts per message (same as claim_notifications in the database). */
-export const MAX_ATTEMPTS = 3;
+/** Max attempts per message (same as claim_notifications / notification_failed in the database). */
+export const MAX_ATTEMPTS = 4;

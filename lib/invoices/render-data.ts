@@ -5,8 +5,9 @@ import { INVOICE_ORDER_COLUMNS, INVOICE_SHOP_COLUMNS, toInvoiceRaw, type Invoice
 type Row = Record<string, unknown>;
 
 /**
- * Any order by id with the ADMIN client — ONLY for the PDF render page, after it checked its signed token
- * (lib/invoices/render-token.ts). Same explicit columns: still never costs or profit.
+ * Any order by id with the ADMIN client — ONLY server-side after a check: the PDF render page (signed token,
+ * lib/invoices/render-token.ts), the private invoice link (invoice_open) and the invoice email (outbox row).
+ * Same explicit columns: still never costs or profit.
  */
 export async function getInvoiceDataForRender(orderId: string): Promise<(InvoiceData & { shopId: string }) | null> {
   const admin = createAdminClient();

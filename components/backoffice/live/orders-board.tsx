@@ -3,6 +3,7 @@
 import { loyaltyLine } from "@/lib/loyalty/rules";
 import { PrintButton, printSilently } from "@/components/backoffice/print-sheet";
 import { ShareInvoice } from "@/components/backoffice/share-invoice";
+import { InvoiceMail } from "@/components/backoffice/invoice-mail";
 import { usePoll } from "@/lib/backoffice/use-poll";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
@@ -46,6 +47,7 @@ export type BoardSetup = {
   /** Rights (lib/backoffice/rights.ts), worked out on the server. */
   canDownload: boolean;
   canShare: boolean;
+  canResend: boolean;
   canPack: boolean;
   restaurant: boolean;
   defaultPrep: number;
@@ -527,6 +529,9 @@ function OrderPanel({
               )}
               {d.method !== "dine_in" && (
                 <EmailLine key={d.email.value ?? ""} email={d.email} source={d.source} busy={busy} onSave={(v) => onRun(() => setOrderEmailAction(d.id, v))} />
+              )}
+              {d.method !== "dine_in" && d.statusValue !== "unconfirmed" && (
+                <InvoiceMail key={`${d.email.value ?? ""}-${d.invoiceMail?.state ?? ""}`} orderId={d.id} mail={d.invoiceMail} email={d.email.value} confirmed allowed={setup.canResend} onSent={() => void onRun(() => getLiveBoardAction())} />
               )}
               {d.refused > 0 && (
                 <p role="note" className="rounded-xl bg-status-refused-bg p-2 text-sm font-semibold text-status-refused-fg">{plural(d.refused, L.panel.refusedWarn)}</p>

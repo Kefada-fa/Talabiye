@@ -1,4 +1,6 @@
 import "server-only";
+import { after } from "next/server";
+import { invoiceMailFor } from "@/lib/invoices/invoice-email-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "./email";
 import { loadOrderDetails } from "./order-details";
@@ -14,12 +16,15 @@ import { MAX_ATTEMPTS, type OrderDetails, type OutboxRow } from "./types";
  *   1. claims up to `limit` due rows (claim_notifications marks them
  *      "sending" and counts the attempt — two servers never take the same row),
  *   2. sends each one (email now, push later),
- *   3. marks it "sent", or puts it back to "pending" to retry, or "failed"
- *      after 3 attempts (with the error saved in last_error).
+ *   3. marks it "sent" (notification_sent: the invoice email also writes the
+ *      history line), or notification_failed: back to "pending" after 1, 10,
+ *      then 60 minutes, "failed" after the 4th try (error in last_error).
  *
- * Called right after checkout (in the background, via after()). Rows that
- * failed earlier are retried the next time it runs. Later we can also run
- * it on a schedule (cron) so retries don't wait for the next order.
+ * Events: order.created = the shop's new-order alert; order.confirmed = the
+ * customer's "Order confirmed" email with the invoice PDF (Step 13.5).
+ *
+ * Called right after checkout (after()) and by kickOutbox() on Live's polls,
+ * confirms and new orders, so waiting emails and retries go out soon.
  *
  * Needs SUPABASE_SECRET_KEY (server-only). Without it, it logs a warning
  * and does nothing — the rows simply wait in the outbox.
@@ -47,35 +52,38 @@ export async function processOutbox({ limit = 20 }: { limit?: number } = {}): Pr
 
   const jobs = (data ?? []) as OutboxRow[];
   const orderCache = new Map<string, Promise<OrderDetails>>();
+  const details = (id: string) => {
+    if (!orderCache.has(id)) orderCache.set(id, loadOrderDetails(admin, id));
+    return orderCache.get(id)!;
+  };
 
   for (const job of jobs) {
     try {
-      if (!orderCache.has(job.order_id)) {
-        orderCache.set(job.order_id, loadOrderDetails(admin, job.order_id));
-      }
-      const order = await orderCache.get(job.order_id)!;
-
-      if (job.channel === "email") {
-        const email = buildOrderCreatedEmail(order);
+      if (job.event_type === "order.confirmed" && job.channel === "email") {
+        // The customer's invoice email. Same key on retries (never twice), a new one per resend.
+        const mail = await invoiceMailFor(job.order_id);
+        if ("skip" in mail) {
+          await admin.rpc("notification_failed", { p_id: job.id, p_error: `skipped: ${mail.skip}`, p_final: true });
+          result.failed++;
+          continue;
+        }
+        await sendEmail({ to: job.recipient, ...mail, idempotencyKey: `outbox-${job.id}-${job.sends}` });
+      } else if (job.channel === "email") {
+        const email = buildOrderCreatedEmail(await details(job.order_id));
         await sendEmail({ to: job.recipient, ...email, idempotencyKey: `outbox-${job.id}` });
       } else if (job.channel === "push") {
-        await sendPush(job, order);
+        await sendPush(job, await details(job.order_id));
       } else {
         throw new Error(`Unknown channel: ${String(job.channel)}`);
       }
 
-      await admin
-        .from("notification_outbox")
-        .update({ status: "sent", sent_at: new Date().toISOString(), last_error: null })
-        .eq("id", job.id);
+      const { error: doneError } = await admin.rpc("notification_sent", { p_id: job.id });
+      if (doneError) console.error("[notifications] could not mark sent:", doneError.message);
       result.sent++;
     } catch (e) {
       const message = (e instanceof Error ? e.message : String(e)).slice(0, 2000);
       const giveUp = job.attempts >= MAX_ATTEMPTS;
-      await admin
-        .from("notification_outbox")
-        .update({ status: giveUp ? "failed" : "pending", last_error: message })
-        .eq("id", job.id);
+      await admin.rpc("notification_failed", { p_id: job.id, p_error: message });
       if (giveUp) result.failed++;
       else result.retrying++;
       console.error(
@@ -90,4 +98,23 @@ export async function processOutbox({ limit = 20 }: { limit?: number } = {}): Pr
     );
   }
   return result;
+}
+
+let lastKick = 0;
+
+/**
+ * Sends what's due, in the background, at most every 10 s per server (Live polls every few seconds; claiming is
+ * safe with several servers anyway). Call it from server actions / route handlers only.
+ */
+export function kickOutbox(force = false): void {
+  const now = Date.now();
+  if (!force && now - lastKick < 10_000) return;
+  lastKick = now;
+  try {
+    after(async () => {
+      await processOutbox({ limit: 10 }).catch((e) => console.error("[notifications]", e instanceof Error ? e.message : e));
+    });
+  } catch {
+    // outside a request (tests, scripts): nothing to do
+  }
 }

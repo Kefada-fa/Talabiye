@@ -43,6 +43,11 @@ async function Inbox() {
             {/* The email's own HTML, in a sandbox (no scripts, no forms, no links that run). */}
             <iframe title={m.subject} sandbox="" srcDoc={m.html} className="h-96 w-full rounded-lg border" />
           </details>
+          {(m.files ?? []).map((f) => (
+            <a key={f.name} href={`/dev/inbox/file/${f.name}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline">
+              📎 {fill(D.file, { name: f.filename ?? f.name, kb: Math.max(1, Math.round(f.size / 1024)) })}
+            </a>
+          ))}
           <pre className="whitespace-pre-wrap break-words rounded-lg bg-neutral-100 p-3 text-sm">{m.text}</pre>
         </li>
       ))}

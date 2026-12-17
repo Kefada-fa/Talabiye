@@ -876,6 +876,7 @@ export const en = {
     empty: "No emails yet. Ask for a sign-in code on a shop's My account page.",
     to: "To: {to}",
     showEmail: "Show the email",
+    file: "Attachment: {name} ({kb} KB)",
   },
   my: {
     title: "My orders",
@@ -1130,6 +1131,17 @@ export const en = {
       copyLink: "Copy invoice link",
       copied: "Link copied",
       shareText: "Hi {name}, here is your invoice {number} from {shop}: {link}",
+      // Step 13.5: the customer's "Order confirmed" email
+      mail: {
+        sent: "Invoice emailed to {email} · {time}",
+        waiting: "Invoice email on its way to {email}",
+        retry: "Invoice email didn't go yet ({error}). Trying again at {time}.",
+        failed: "Invoice email failed ({error})",
+        none: "Invoice not emailed yet",
+        resend: "Resend invoice email",
+        send: "Email the invoice",
+        queued: "Sending the invoice email…",
+      },
     },
     // Settings → Loyalty (Step 10b++, lib/loyalty/rules.ts)
     loyalty: {
@@ -4042,6 +4054,19 @@ export const en = {
 
   // Step 13: the shop's invoice, gift slip (customer-facing words; Arabic = lib/invoices/words.ts).
   invoiceDoc: {
+    // Step 13.5: the customer's "Order confirmed" email (lib/invoices/invoice-email.ts)
+    email: {
+      subject: "Your order {number} from {shop} is confirmed",
+      hello: "Hi {name},",
+      helloNoName: "Hi,",
+      confirmed: "Your order {number} is confirmed. Thank you for ordering from {shop}!",
+      items: "Your order",
+      attached: "Your invoice is attached as a PDF.",
+      seeInvoice: "See your invoice",
+      track: "Follow your order",
+      account: "Your orders and rewards",
+      footer: "You get this email because you ordered from {shop} with this address.",
+    },
     invoice: "Invoice",
     giftSlip: "Gift slip",
     billedTo: "Billed to",
