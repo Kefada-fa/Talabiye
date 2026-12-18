@@ -35,12 +35,23 @@ function saveRecent(ids: string[]) {
  * phone (no sidebar there). Only the box that is on screen answers "/".
  * Results are real links, so the "unsaved changes" warning still asks before leaving the page.
  */
-export function SettingsSearch({ variant = "page", ...ctx }: SearchContext & { variant?: "page" | "sidebar" }) {
+export function SettingsSearch({
+  variant = "page",
+  onDone,
+  ...ctx
+}: SearchContext & {
+  /** sidebar = computer, dark; page = Settings pages on a phone; sheet = the phone top bar's search screen (S14-1). */
+  variant?: "page" | "sidebar" | "sheet";
+  /** Called after a result is picked or Esc closes it (the phone search screen closes itself). */
+  onDone?: () => void;
+}) {
   const dark = variant === "sidebar";
+  const sheet = variant === "sheet";
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
+  // The phone search screen (mounted only after a tap) opens with the list showing: recent places.
+  const [open, setOpen] = useState(variant === "sheet");
   const [active, setActive] = useState(0);
-  const [recent, setRecent] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[]>(() => (variant === "sheet" ? readRecent() : []));
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -84,6 +95,7 @@ export function SettingsSearch({ variant = "page", ...ctx }: SearchContext & { v
     saveRecent(ids);
     setOpen(false);
     setQ("");
+    onDone?.();
     // Same address again (already on this page with this ?find=) → highlight again without navigating.
     const here = window.location.pathname + window.location.search;
     if (here === r.href) {
@@ -99,6 +111,7 @@ export function SettingsSearch({ variant = "page", ...ctx }: SearchContext & { v
       else {
         setOpen(false);
         input.current?.blur();
+        onDone?.();
       }
       return;
     }
@@ -119,7 +132,7 @@ export function SettingsSearch({ variant = "page", ...ctx }: SearchContext & { v
   const expanded = open && (results.length > 0 || !!q.trim());
 
   return (
-    <div ref={box} className={dark ? "relative px-3 pb-2" : "relative mb-5 max-w-xl md:hidden"}>
+    <div ref={box} className={dark ? "relative px-3 pb-2" : sheet ? "relative min-w-0 flex-1" : "relative mb-5 max-w-xl md:hidden"}>
       <label htmlFor={`${id}-input`} className="sr-only">{S.label}</label>
       <div
         className={
@@ -139,6 +152,7 @@ export function SettingsSearch({ variant = "page", ...ctx }: SearchContext & { v
           aria-autocomplete="list"
           aria-activedescendant={expanded && results.length ? optionId(active) : undefined}
           autoComplete="off"
+          autoFocus={sheet}
           enterKeyHint="go"
           value={q}
           placeholder={dark ? S.label : S.placeholder}
@@ -180,7 +194,7 @@ export function SettingsSearch({ variant = "page", ...ctx }: SearchContext & { v
               </button>
             </div>
           )}
-          <ul ref={list} id={listId} role="listbox" aria-label={S.label} className="max-h-[60vh] overflow-y-auto py-1">
+          <ul ref={list} id={listId} role="listbox" aria-label={S.label} className={`${sheet ? "max-h-[75vh]" : "max-h-[60vh]"} overflow-y-auto py-1`}>
             {results.map((r, i) => (
               <li key={r.entry.id} id={optionId(i)} role="option" aria-selected={i === active}>
                 <Link

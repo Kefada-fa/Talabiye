@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { can } from "@/lib/backoffice/rights";
@@ -25,6 +25,7 @@ export async function saveCustomerNoteAction(personId: string, note: string): Pr
     return { ok: false, error: t.backoffice.customers.error };
   }
   revalidatePath(`/dashboard/customers/${personId}`);
+  refresh(); // S14-1: the customer page shows the change at once (same reply, no manual reload)
   return { ok: true };
 }
 
@@ -53,6 +54,7 @@ export async function linkCustomerAction(personId: string, otherId: string): Pro
     return { ok: false, error: linkError(error.message) };
   }
   revalidatePath("/dashboard/customers");
+  refresh(); // S14-1: the customer page shows the change at once (same reply, no manual reload)
   return { ok: true, head: String((data as { head?: string })?.head ?? personId) };
 }
 
@@ -65,6 +67,7 @@ export async function unlinkCustomerAction(personId: string): Promise<Result> {
     return { ok: false, error: C.error };
   }
   revalidatePath("/dashboard/customers");
+  refresh(); // S14-1: the customer page shows the change at once (same reply, no manual reload)
   return { ok: true, head: String((data as { head?: string })?.head ?? personId) };
 }
 
@@ -96,6 +99,7 @@ export async function blockCustomerAction(personId: string, reason: string): Pro
     return { ok: false, error: error.message.includes("block_reason") ? C.blockShort : C.error };
   }
   revalidatePath("/dashboard/customers");
+  refresh(); // S14-1: the customer page shows the change at once (same reply, no manual reload)
   return { ok: true };
 }
 
@@ -111,5 +115,6 @@ export async function unblockCustomerAction(personId: string): Promise<{ ok: tru
     return { ok: false, error: C.error };
   }
   revalidatePath("/dashboard/customers");
+  refresh(); // S14-1: the customer page shows the change at once (same reply, no manual reload)
   return { ok: true };
 }

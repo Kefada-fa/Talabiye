@@ -48,8 +48,9 @@ export function CustomerLinks({ personId, records, suggestions, canLink }: {
       setAsk(null);
       setQ("");
       // Linking may make the other one the main record; unlinking the opened record keeps you on the group.
-      router.push(`/dashboard/customers/${ask.kind === "link" ? r.head : ask.pick.id === personId ? r.head : personId}`);
-      router.refresh();
+      // (The action already refreshed this page: S14-1.)
+      const target = ask.kind === "link" ? r.head : ask.pick.id === personId ? r.head : personId;
+      if (target !== personId) router.push(`/dashboard/customers/${target}`);
     });
   };
 

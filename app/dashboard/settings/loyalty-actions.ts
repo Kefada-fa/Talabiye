@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { createClient } from "@/lib/supabase/server";
@@ -113,5 +114,6 @@ export async function loyaltyAdjustAction(accountId: string, qty: number, reason
     if (error.code === "42501") return { ok: false, error: s.errors.notOwner };
     return { ok: false, error: error.code === "22023" ? error.message : s.errors.generic };
   }
+  refresh(); // the customer page's rewards card shows the new number at once (S14-1)
   return { ok: true };
 }

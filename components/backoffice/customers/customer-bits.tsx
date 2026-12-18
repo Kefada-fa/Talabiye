@@ -16,7 +16,6 @@ export function CustomerNote({ personId, note, canEdit }: { personId: string; no
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
-  const router = useRouter();
   const changed = text.trim() !== (note ?? "").trim();
   return (
     <form
@@ -27,10 +26,8 @@ export function CustomerNote({ personId, note, canEdit }: { personId: string; no
         setError(null);
         start(async () => {
           const r = await saveCustomerNoteAction(personId, text);
-          if (r.ok) {
-            setSaved(true);
-            router.refresh();
-          } else setError(r.error);
+          if (r.ok) setSaved(true); // the action refreshed the page (S14-1)
+          else setError(r.error);
         });
       }}
     >

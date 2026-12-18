@@ -61,6 +61,7 @@ test("customers CSV: every phone, Lebanon dates, formulas made harmless, BOM for
   assert.match(first, /nadine@example\.com/);
   assert.match(first, /"64\.50","2026-11-01","2026-12-10","Website, WhatsApp","120","1","1","'=SUM\(A1\) VIP"$/);
   assert.match(first, / \/ /); // two phones, one cell
+  assert.match(first, /," \+961 70 111 013 \/ /, "S14-1: international form, no ' in front");
 });
 
 test("customers CSV: without the contact right, NO phone / email columns at all", () => {

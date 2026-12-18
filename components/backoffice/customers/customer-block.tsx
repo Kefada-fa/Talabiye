@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { fill, plural, t } from "@/lib/i18n";
 import { blockCustomerAction, unblockCustomerAction } from "@/app/dashboard/customers/actions";
 import type { CustomerBlock as Block } from "@/lib/customers/data";
@@ -14,7 +13,6 @@ const dayTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Beirut", day:
 export function CustomerBlockBox({ personId, blocked, refusedHere, canBlock }: {
   personId: string; blocked: Block | null; refusedHere: number; canBlock: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +20,7 @@ export function CustomerBlockBox({ personId, blocked, refusedHere, canBlock }: {
   const done = (r: { ok: true } | { ok: false; error: string }) => {
     if (!r.ok) { setError(r.error); return; }
     setOpen(false); setReason(""); setError(null);
-    router.refresh();
+    // (The action already refreshed the page: S14-1.)
   };
 
   if (blocked) {

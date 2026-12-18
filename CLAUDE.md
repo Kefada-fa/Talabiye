@@ -1362,6 +1362,12 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     `lib/settings/search.ts` (normalizeSearch, word starts, typos 1–2 letters). `?find=<id>` → `FindHighlighter` opens the
     hidden tab panel(s), scrolls, highlights (`.bo-find`), focuses; a field not on screen (switch off) → its card.
     "/" focuses the box, Esc clears / closes, "Recently opened" (localStorage `bo:settings-recent`, 5).
+  - **S14-1 (migration 20270107100000):** Customers search also takes an order number ("GLOD-0015" exactly, "0015" / "#15");
+    customer history lines name records by the FULL phone (`private.local_phone` "70 111 014"). Customer actions (note, link,
+    unlink, block, unblock, loyalty adjust) call `refresh()` from next/cache (Next 16: the page updates in the same reply —
+    don't rely on router.refresh() after an action). Settings search: "&" = "and", punctuation ignored (`words()`); phones get
+    a 🔍 in the top bar (`AppShell` search screen, `variant="sheet"`); computers unchanged. CSV phones = `phonesCell`
+    (" +961 70 111 014": a leading space keeps Excel from reading "+…" as a formula).
 
 ## Notifications
 

@@ -7228,6 +7228,26 @@ insert into sec_results (who, test, result) values
          and exists (select 1 from public.customer_history h where h.person_id = pg_temp.pa() and h.text like 'Unlinked %')$q$, 'rows',
     p_setup => $q$select pg_temp.demo_order(p_phone => '70555111');
       select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customer_link(pg_temp.pa(), pg_temp.pb()); select public.customer_unlink(pg_temp.pa())$q$)),
+('staff', 'S14-1 customers search: the order number finds its customer ("KEF-0012" in any case, "0012", "#12")',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (select count(*) from jsonb_array_elements(pg_temp.cust(lower((select display_number from public.orders where id = pg_temp.last_order_id()))) -> 'rows') r) = 1
+         and pg_temp.cust(lower((select display_number from public.orders where id = pg_temp.last_order_id()))) -> 'rows' -> 0 ->> 'phone' = '+96170555222'
+         and pg_temp.cust((select lpad(order_number::text, 4, '0') from public.orders where id = pg_temp.last_order_id())) -> 'rows' @> '[{"phone": "+96170555222"}]'
+         and pg_temp.cust((select '#' || order_number from public.orders where id = pg_temp.last_order_id())) -> 'rows' @> '[{"phone": "+96170555222"}]'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111'); select pg_temp.demo_order(p_phone => '70555222')$q$)),
+('staff', 'S14-1 customers search: an order number of ANOTHER shop finds nobody here',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where jsonb_array_length(pg_temp.cust((select display_number from public.orders o join public.shops s on s.id = o.shop_id
+                                                          where s.slug = 'glow-demo' order by o.order_number limit 1)) -> 'rows') = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('database', 'S14-1 history lines show the FULL phone ("Unlinked 70 555 111"), never "70 ••• 111"',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where exists (select 1 from public.customer_history h where h.person_id = pg_temp.pa() and h.text = 'Unlinked 70 555 111')
+         and not exists (select 1 from public.customer_history h where h.shop_id = pg_temp.demo_id() and h.text like '%•••%')
+         and private.local_phone('+9613123456') = '03 123 456'$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test'); select pg_temp.as_staff(); select public.customer_link(pg_temp.pa(), pg_temp.pb()); select public.customer_unlink(pg_temp.pa())$q$)),
 ('staff', 'customer links: unlinking the head hands the group (and its note) to the other record',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select 1 where (public.customer_unlink(pg_temp.pb()) ->> 'head') = pg_temp.pa()::text

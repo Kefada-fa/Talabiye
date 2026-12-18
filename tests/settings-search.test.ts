@@ -113,6 +113,15 @@ test("settings search: staff never see owner-only places; restaurant places only
   assert.ok(!top("back in stock", { role: "owner", restaurantOn: true }).includes("ordering.back-in-stock"));
 });
 
+test("settings search (S14-1): \"&\" = \"and\", punctuation ignored, in the query and the titles", () => {
+  const ids = top("return and exchange policy");
+  assert.ok(ids.includes("invoice.policy"), `Settings › Invoices › Return & exchange policy: ${ids.join(", ")}`);
+  assert.equal(searchSettings("return and exchange policy", owner).find((r) => r.entry.id === "invoice.policy")?.where, "Invoices");
+  assert.ok(top("return & exchange policy").includes("invoice.policy"));
+  assert.ok(top("return/exchange - policy").includes("invoice.policy"));
+  assert.ok(top("whish and deposits").includes("section:deposits"), "the page Whish & deposits");
+});
+
 test("settings search: highlight marks the matching part of the title", () => {
   assert.deepEqual(highlight("Minimum order", "order"), [{ text: "Minimum ", hit: false }, { text: "order", hit: true }]);
   assert.deepEqual(highlight("Délivery", "deli"), [{ text: "Déli", hit: true }, { text: "very", hit: false }]);

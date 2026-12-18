@@ -32,7 +32,8 @@ export function entryTitle(e: Pick<SearchEntry, "title">): string | null {
 }
 
 const sectionLabel = (slug: SettingsSectionSlug) => SETTINGS_SECTIONS.find((s) => s.slug === slug)?.label ?? "";
-const words = (s: string) => normalizeSearch(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** Search words: "&" counts as "and" (S14-1); "/", "-", "·" and other punctuation only separate words. Same for query + titles. */
+const words = (s: string) => normalizeSearch(s.replace(/&/g, " and ")).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /** Damerau-Levenshtein distance, stopping early above `max`. */
 function distance(a: string, b: string, max: number): number {
@@ -111,7 +112,7 @@ export function searchSettings(query: string, ctx: SearchContext, limit = 8): Se
     }
     if (!ok) continue;
     // A whole-title match first; sections and cards before their fields when the score is the same.
-    if (normalizeSearch(x.title) === normalizeSearch(query)) score += 5;
+    if (words(x.title).join(" ") === qs.join(" ")) score += 5;
     score += x.kind === "field" ? 0 : 0.5;
     out.push({ kind: x.kind, entry: x.entry, title: x.title, where: x.where, href: hrefOf(x.entry), score });
   }

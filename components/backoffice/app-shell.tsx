@@ -12,7 +12,7 @@ import { SettingsMenu } from "./settings/settings-menu";
 import { SettingsSearch } from "./settings/settings-search";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
-  InvoiceIcon, LiveIcon, LogoutIcon, MenuIcon, PlusIcon, PulseIcon, StarIcon, UsersIcon,
+  InvoiceIcon, LiveIcon, LogoutIcon, MenuIcon, PlusIcon, PulseIcon, SearchIcon, StarIcon, UsersIcon,
 } from "./icons";
 
 type ShopInfo = { id: string; name: string; slug: string; logoUrl: string | null };
@@ -44,6 +44,8 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 
 /** Page title for the phone top bar. */
 function titleFor(pathname: string): string {
+  // Pages that aren't in the menu but have their own name.
+  if (isActive(pathname, "/dashboard/back-in-stock")) return t.backoffice.backInStock.title;
   const match = [...NAV, MENU_ITEM as NavItem].reverse().find((n) => isActive(pathname, n.href, "exact" in n && n.exact));
   return match?.label ?? nav.home;
 }
@@ -88,6 +90,10 @@ export function AppShell({
   const [moreOpenOn, setMoreOpenOn] = useState<string | null>(null);
   const moreOpen = moreOpenOn === pathname;
   const setMoreOpen = (open: boolean) => setMoreOpenOn(open ? pathname : null);
+  // Phone: the settings search screen, closed again by any page change (S14-1).
+  const [searchOpenOn, setSearchOpenOn] = useState<string | null>(null);
+  const searchOpen = searchOpenOn === pathname;
+  const setSearchOpen = (open: boolean) => setSearchOpenOn(open ? pathname : null);
   // Computer sidebar: "Settings" opens / closes its list (open at first
   // when you're on a Settings page).
   const [settingsOpen, setSettingsOpen] = useState(() => isActive(pathname, SETTINGS_BASE));
@@ -189,6 +195,18 @@ export function AppShell({
         {/* Phone: top bar */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-bo-border bg-bo-card px-4 md:hidden print:hidden">
           <h1 className="truncate font-bo-heading text-lg font-semibold">{titleFor(pathname)}</h1>
+          <div className="flex shrink-0 items-center gap-2">
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label={t.backoffice.settings.search.label}
+              aria-expanded={searchOpen}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-bo-ink hover:bg-bo-page"
+            >
+              <SearchIcon className="h-6 w-6" />
+            </button>
+          )}
           <Link
             href={pathname.startsWith("/dashboard/inventory") ? "/dashboard/inventory/new" : "/dashboard/live/new"}
             aria-label={pathname.startsWith("/dashboard/inventory") ? t.backoffice.inventory.add : nav.newInvoice}
@@ -196,7 +214,25 @@ export function AppShell({
           >
             <PlusIcon className="h-6 w-6" />
           </Link>
+          </div>
         </header>
+
+        {/* Phone: the settings search screen (S14-1), from the top bar's search icon. */}
+        {search && searchOpen && (
+          <div className="fixed inset-0 z-40 bg-bo-page md:hidden print:hidden" role="dialog" aria-modal="true" aria-label={t.backoffice.settings.search.label}>
+            <div className="flex items-start gap-2 border-b border-bo-border bg-bo-card px-4 py-2">
+              <SettingsSearch variant="sheet" role={search.role} restaurantOn={restaurantOn} onDone={() => setSearchOpen(false)} />
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                aria-label={t.common.close}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-bo-page"
+              >
+                <CloseIcon className="h-6 w-6" />
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8 print:p-0">
           {/* Live is a wide board (tablet landscape first). */}
