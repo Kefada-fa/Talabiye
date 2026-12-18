@@ -143,6 +143,11 @@ FEATURES only, never for product rules.**
 - `supabase/tests/security_test.sql` checks the security rules (run it in the
   SQL Editor; every row must say PASS). Re-run it after every migration and
   add tests for every new table or function.
+  The whole file is now too long for the SQL Editor (it gives up after ~58 s and the
+  script keeps running on the server, holding tables): the user runs
+  `security_test_part1/2/3.sql`, made by `node scripts/split-security-test.mjs`
+  (every part keeps all helpers; only the test rows are shared out). ALWAYS re-run the
+  split after editing security_test.sql, and check each part passes locally.
 
 ## Storefront
 
