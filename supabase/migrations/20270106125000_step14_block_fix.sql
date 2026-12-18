@@ -8,9 +8,13 @@
 -- refuses that phone, the list / + New order / customer page show it as blocked, and Unblock (from either page)
 -- lifts it everywhere.
 
+-- Stop with a clear error after 10 s instead of waiting forever when another session is still using the table
+-- (e.g. an earlier try of this script that the SQL Editor gave up on). Safe to run again.
+set lock_timeout = '10s';
+
 alter table public.shop_customers
-  add column blocked_phones text[],
-  add column blocked_emails text[];
+  add column if not exists blocked_phones text[],
+  add column if not exists blocked_emails text[];
 create index if not exists shop_customers_blocked_idx on public.shop_customers (shop_id) where blocked_at is not null;
 
 -- The phones / emails of a group (records + its orders), as stored (+961… / lower case).
@@ -141,3 +145,5 @@ update public.shop_customers h
    set blocked_phones = nullif((select c.phones from private.group_contacts(h.id) c), '{}'),
        blocked_emails = nullif((select c.emails from private.group_contacts(h.id) c), '{}')
  where h.blocked_at is not null and h.linked_to is null;
+
+reset lock_timeout;
