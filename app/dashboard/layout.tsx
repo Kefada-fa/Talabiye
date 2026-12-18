@@ -8,6 +8,7 @@ import { AppShell } from "@/components/backoffice/app-shell";
 import { Card } from "@/components/backoffice/ui";
 import { logOutAction } from "@/lib/auth/actions";
 import { getRestaurantSettings } from "@/lib/restaurant/data";
+import { can } from "@/lib/backoffice/rights";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -57,6 +58,7 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
       shops={ctx.shops.map((s) => ({ id: s.id, name: s.name }))}
       initialNeeds={{ total: needs.total, tab: needs.tab }}
       restaurantOn={rest.settings.restaurantOn}
+      search={can(ctx.current.role, "settings_search") ? { role: ctx.current.role } : null}
     >
       {children}
     </AppShell>

@@ -9,6 +9,7 @@ import { logOutAction } from "@/lib/auth/actions";
 import { fill, t } from "@/lib/i18n";
 import { SETTINGS_BASE } from "@/lib/settings/sections";
 import { SettingsMenu } from "./settings/settings-menu";
+import { SettingsSearch } from "./settings/settings-search";
 import {
   BoxIcon, ChartIcon, CloseIcon, DotsIcon, ExternalIcon, GearIcon, HomeIcon,
   InvoiceIcon, LiveIcon, LogoutIcon, MenuIcon, PlusIcon, PulseIcon, StarIcon, UsersIcon,
@@ -61,8 +62,11 @@ export function AppShell({
   shops,
   initialNeeds,
   restaurantOn = false,
+  search = null,
   children,
 }: {
+  /** Settings search in the sidebar (Step 14.5): who is looking; null = no right / no box. */
+  search?: { role: "owner" | "staff" } | null;
   shop: ShopInfo;
   shops: { id: string; name: string }[];
   initialNeeds: Needs;
@@ -117,6 +121,7 @@ export function AppShell({
       {/* ---------- Computer: sidebar ---------- */}
       <aside className="sticky top-0 hidden h-screen print:hidden w-64 shrink-0 flex-col bg-bo-sidebar text-bo-sidebar-text md:flex">
         <ShopHeader shop={shop} shops={shops} pathname={pathname} />
+        {search && <SettingsSearch variant="sidebar" role={search.role} restaurantOn={restaurantOn} />}
         <nav aria-label={nav.menu} className="flex-1 overflow-y-auto px-3 py-2">
           <ul className="flex flex-col gap-1">
             {navItems.map((item) => {

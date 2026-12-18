@@ -31,9 +31,12 @@ function saveRecent(ids: string[]) {
  * Step 14.5: "Search settings" (Settings home + every section page). Typing lists matching pages, cards and
  * fields (lib/settings/search.ts: typos, Arabic, EN + AR keywords); a result goes to /dashboard/settings/<section>
  * ?find=<id>, where FindHighlighter opens the tab, scrolls and highlights. "/" jumps here, Esc clears / closes.
+ * variant "sidebar" = the computer's dark sidebar, above Home (every dashboard page); "page" = Settings pages on a
+ * phone (no sidebar there). Only the box that is on screen answers "/".
  * Results are real links, so the "unsaved changes" warning still asks before leaving the page.
  */
-export function SettingsSearch(ctx: SearchContext) {
+export function SettingsSearch({ variant = "page", ...ctx }: SearchContext & { variant?: "page" | "sidebar" }) {
+  const dark = variant === "sidebar";
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -56,8 +59,10 @@ export function SettingsSearch(ctx: SearchContext) {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      // Only the box that is on screen (the sidebar on a computer, the page box on a phone).
+      if (!input.current || input.current.offsetParent === null) return;
       e.preventDefault();
-      input.current?.focus();
+      input.current.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -114,10 +119,16 @@ export function SettingsSearch(ctx: SearchContext) {
   const expanded = open && (results.length > 0 || !!q.trim());
 
   return (
-    <div ref={box} className="relative mb-5 max-w-xl">
+    <div ref={box} className={dark ? "relative px-3 pb-2" : "relative mb-5 max-w-xl md:hidden"}>
       <label htmlFor={`${id}-input`} className="sr-only">{S.label}</label>
-      <div className="flex items-center gap-2 rounded-xl border border-bo-border bg-white px-3 focus-within:border-bo-accent focus-within:ring-2 focus-within:ring-bo-accent/30">
-        <span aria-hidden className="text-bo-muted">⌕</span>
+      <div
+        className={
+          dark
+            ? "flex items-center gap-2 rounded-xl border border-white/10 bg-bo-sidebar-active px-3 text-white focus-within:border-white/40"
+            : "flex items-center gap-2 rounded-xl border border-bo-border bg-white px-3 focus-within:border-bo-accent focus-within:ring-2 focus-within:ring-bo-accent/30"
+        }
+      >
+        <span aria-hidden className={dark ? "text-bo-sidebar-text" : "text-bo-muted"}>⌕</span>
         <input
           ref={input}
           id={`${id}-input`}
@@ -130,7 +141,7 @@ export function SettingsSearch(ctx: SearchContext) {
           autoComplete="off"
           enterKeyHint="go"
           value={q}
-          placeholder={S.placeholder}
+          placeholder={dark ? S.label : S.placeholder}
           maxLength={80}
           onChange={(e) => {
             setQ(e.target.value);
@@ -143,13 +154,17 @@ export function SettingsSearch(ctx: SearchContext) {
             setOpen(true);
           }}
           onKeyDown={onKeyDown}
-          className="min-h-11 w-full min-w-0 bg-transparent text-base outline-none"
+          className={`min-h-11 w-full min-w-0 bg-transparent outline-none ${dark ? "text-[15px] placeholder:text-bo-sidebar-text/80" : "text-base"}`}
         />
-        <kbd aria-hidden className="hidden rounded border border-bo-border px-1.5 text-xs text-bo-muted md:inline">/</kbd>
+        <kbd aria-hidden className={`hidden rounded border px-1.5 text-xs md:inline ${dark ? "border-white/20 text-bo-sidebar-text" : "border-bo-border text-bo-muted"}`}>/</kbd>
       </div>
 
       {expanded && (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-bo-border bg-white shadow-lg">
+        <div
+          className={`absolute top-full z-40 mt-1 overflow-hidden rounded-xl border border-bo-border bg-white text-bo-ink shadow-lg ${
+            dark ? "start-3 w-[min(24rem,calc(100vw-2rem))]" : "inset-x-0"
+          }`}
+        >
           {showingRecent && results.length > 0 && (
             <div className="flex items-center justify-between px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-bo-muted">
               <span>{S.recent}</span>

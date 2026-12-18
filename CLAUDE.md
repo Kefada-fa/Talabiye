@@ -1353,7 +1353,8 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     (`stock_wait_notified`) + "Email them" (`stock_wait_email` → outbox event `stock.back`: `order_id` null +
     `wait_id`; sent by processOutbox, skipped when sold out again / shop suspended), then "Still sold out"), notice on Home +
     Live (`stock_waits_back`, `BackInStockNotice`), link from Inventory, "Waiting for" on the customer page (`customer_waits`).
-  - **14.5 settings search (no migration):** "Search settings" box on Settings home + every section page (right
+  - **14.5 settings search (no migration):** "Search settings" box in the computer SIDEBAR above Home (every dashboard
+    page, `AppShell search`, dark `variant="sidebar"`); on a phone on Settings home + every section page (right
     settings_search). ONE list `lib/settings/search-registry.ts`: cards (SectionCard ids) + fields, title = an en.ts PATH,
     EN + AR keywords, `owner` (staff never see it), `only` restaurant / shop. Every kit field (TextField / Toggle / Choice /
     Field) in the settings files carries `find="<id>"` (or `find={null}` = found through its card) → `data-find`; a NEW
