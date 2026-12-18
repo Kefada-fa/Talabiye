@@ -1332,6 +1332,10 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     can't take this order online. Please contact the shop on WhatsApp." — never says blocked); shop-entered orders and
     staff table rounds (`app.staff_round`) are allowed. `customer_lookup` returns `blocked` + `person` → red
     "Blocked: <reason>" chip on + New order (links to the customer); list chip "Blocked" (customers_find rows `blocked`).
+    **Fix (migration 20270106125000):** a block covers EVERY phone + email shown on the customer's page: `customer_block`
+    saves the group's phones / emails (`private.group_contacts`: records + their orders) in `blocked_phones / blocked_emails`;
+    `private.group_block` also counts a customer whose phone record / email account is in such a list (checkout,
+    list, + New order, customer page); Unblock from either page lifts it (`private.group_blockers`).
 
 ## Notifications
 
