@@ -71,15 +71,15 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={onSave}
     >
-      <TextField label={p.name} value={v.name} onChange={(x) => sec.update("name", x)} error={e.name} max={100} />
-      <TextField label={p.tagline} hint={p.taglineHint} value={v.tagline} onChange={(x) => sec.update("tagline", x)} error={e.tagline} max={80} />
+      <TextField find="profile.name" label={p.name} value={v.name} onChange={(x) => sec.update("name", x)} error={e.name} max={100} />
+      <TextField find="profile.tagline" label={p.tagline} hint={p.taglineHint} value={v.tagline} onChange={(x) => sec.update("tagline", x)} error={e.tagline} max={80} />
       {/* The old Welcome text stays saved (the Welcome section shows it until you type your own there). */}
       <Note>
         {p.heroMoved}{" "}
         <Link href={`${SETTINGS_BASE}/page-sections`} className="font-semibold text-bo-accent underline">{p.heroMovedLink}</Link>
       </Note>
 
-      <Field label={p.address} hint={p.addressHint} htmlFor="shop-address">
+      <Field find="profile.address" label={p.address} hint={p.addressHint} htmlFor="shop-address">
         <div className="flex flex-wrap gap-2">
           <input id="shop-address" readOnly value={shopUrl} className={`${inputClass} flex-1 bg-bo-page`} />
           <button type="button" onClick={copy} className={secondaryButton} disabled={false}>
@@ -89,7 +89,7 @@ export function ProfileSection({ settings }: { settings: ShopSettings }) {
       </Field>
 
       <div className="grid gap-5 md:grid-cols-2">
-        <TextField label={p.whatsapp} hint={p.whatsappHint} value={v.whatsapp} onChange={(x) => sec.update("whatsapp", x)} error={e.whatsapp} type="tel" inputMode="tel" placeholder="70 123 456" />
+        <TextField find="profile.whatsapp" label={p.whatsapp} hint={p.whatsappHint} value={v.whatsapp} onChange={(x) => sec.update("whatsapp", x)} error={e.whatsapp} type="tel" inputMode="tel" placeholder="70 123 456" />
       </div>
       <Note>
         {p.socialMoved}{" "}

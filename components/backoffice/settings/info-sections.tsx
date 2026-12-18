@@ -45,19 +45,19 @@ export function CheckoutOptionsSection({ settings }: { settings: ShopSettings })
       savedAt={sec.savedAt}
       onSave={() => sec.save(saveCheckoutOptionsAction, (x) => validateCheckoutOptions(x).errors)}
     >
-      <Toggle label={c.giftWrapOn} checked={v.giftWrapOn} onChange={(x) => sec.update("giftWrapOn", x)} />
+      <Toggle find="checkout.gift-wrap" label={c.giftWrapOn} checked={v.giftWrapOn} onChange={(x) => sec.update("giftWrapOn", x)} />
       {v.giftWrapOn && (
         <div className="grid gap-5 border-s-4 border-bo-border ps-4 md:grid-cols-2">
-          <TextField label={c.giftWrapPrice} hint={c.giftWrapPriceHint} value={v.giftWrapPrice} onChange={(x) => sec.update("giftWrapPrice", x)}
+          <TextField find="checkout.gift-wrap-price" label={c.giftWrapPrice} hint={c.giftWrapPriceHint} value={v.giftWrapPrice} onChange={(x) => sec.update("giftWrapPrice", x)}
             error={e.giftWrapPrice} inputMode="decimal" prefix="$" />
-          <TextField label={c.giftWrapLabel} hint={c.giftWrapLabelHint} value={en(v.giftWrapLabel)} max={40}
+          <TextField find="checkout.gift-wrap-label" label={c.giftWrapLabel} hint={c.giftWrapLabelHint} value={en(v.giftWrapLabel)} max={40}
             onChange={(x) => sec.update("giftWrapLabel", withText(v.giftWrapLabel, "en", x))} error={e.giftWrapLabel} />
         </div>
       )}
 
-      <Toggle label={c.giftMessageOn} hint={c.giftMessageHint} checked={v.giftMessageOn} onChange={(x) => sec.update("giftMessageOn", x)} />
+      <Toggle find="checkout.gift-message" label={c.giftMessageOn} hint={c.giftMessageHint} checked={v.giftMessageOn} onChange={(x) => sec.update("giftMessageOn", x)} />
 
-      <Toggle label={c.dayChoiceOn} hint={c.dayChoiceHint} checked={v.dayChoiceOn} onChange={(x) => sec.update("dayChoiceOn", x)} />
+      <Toggle find="checkout.day-choice" label={c.dayChoiceOn} hint={c.dayChoiceHint} checked={v.dayChoiceOn} onChange={(x) => sec.update("dayChoiceOn", x)} />
       {v.dayChoiceOn && (
         <div className="grid gap-5 border-s-4 border-bo-border ps-4 md:grid-cols-2">
           <div className="flex flex-col gap-1.5">
@@ -70,12 +70,12 @@ export function CheckoutOptionsSection({ settings }: { settings: ShopSettings })
             </select>
             {e.dayTodayUntil && <p className="text-sm font-medium text-status-refused-fg">{e.dayTodayUntil}</p>}
           </div>
-          <TextField label={c.maxAhead} hint={c.maxAheadHint} value={v.dayMaxAhead} onChange={(x) => sec.update("dayMaxAhead", x)}
+          <TextField find="checkout.max-ahead" label={c.maxAhead} hint={c.maxAheadHint} value={v.dayMaxAhead} onChange={(x) => sec.update("dayMaxAhead", x)}
             error={e.dayMaxAhead} inputMode="numeric" className="max-w-28" />
         </div>
       )}
 
-      <Toggle label={c.landmarkOn} hint={c.landmarkHint} checked={v.landmarkOn} onChange={(x) => sec.update("landmarkOn", x)} />
+      <Toggle find="checkout.landmark" label={c.landmarkOn} hint={c.landmarkHint} checked={v.landmarkOn} onChange={(x) => sec.update("landmarkOn", x)} />
     </SectionCard>
   );
 }
@@ -166,7 +166,7 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
         <p className="text-sm text-bo-muted">{i.shopTypeHint}</p>
       </div>
 
-      <TextField label={i.about} hint={i.aboutHint} value={en(v.aboutText)} max={2000} multiline rows={5}
+      <TextField find="info.about" label={i.about} hint={i.aboutHint} value={en(v.aboutText)} max={2000} multiline rows={5}
         onChange={(x) => sec.update("aboutText", withText(v.aboutText, "en", x))} error={e.aboutText} />
       <ImagePicker
         kind="about"
@@ -186,17 +186,17 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
       </TabPanel>
 
       <TabPanel idBase="info" active={tab} id="contact">
-      <TextField label={i.contact} hint={i.contactHint} value={en(v.contactText)} max={1000} multiline rows={3}
+      <TextField find="info.contact" label={i.contact} hint={i.contactHint} value={en(v.contactText)} max={1000} multiline rows={3}
         onChange={(x) => sec.update("contactText", withText(v.contactText, "en", x))} error={e.contactText} />
-      <TextField label={i.address} hint={i.addressHint} value={en(v.addressText)} max={300} multiline rows={2}
+      <TextField find="info.address" label={i.address} hint={i.addressHint} value={en(v.addressText)} max={300} multiline rows={2}
         onChange={(x) => sec.update("addressText", withText(v.addressText, "en", x))} error={e.addressText} />
 
       <div className="grid gap-5 md:grid-cols-2">
-        <TextField label={i.callNumber} hint={i.callNumberHint} value={v.callNumber} onChange={(x) => sec.update("callNumber", x)}
+        <TextField find="info.call-number" label={i.callNumber} hint={i.callNumberHint} value={v.callNumber} onChange={(x) => sec.update("callNumber", x)}
           error={e.callNumber} type="tel" inputMode="tel" placeholder="01 123 456" />
       </div>
 
-      <TextField label={i.maps} hint={i.mapsHint} value={v.mapsUrl} onChange={(x) => sec.update("mapsUrl", x.trim())} error={e.mapsUrl}
+      <TextField find="info.maps" label={i.maps} hint={i.mapsHint} value={v.mapsUrl} onChange={(x) => sec.update("mapsUrl", x.trim())} error={e.mapsUrl}
         type="url" inputMode="url" placeholder="https://maps.app.goo.gl/…" />
       {oldMapLink && <Note tone="warning">{i.mapsOld}</Note>}
 
@@ -204,10 +204,10 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
         <legend className="mb-1 text-base font-semibold">{i.socialTitle}</legend>
         <p className="text-sm text-bo-muted">{i.socialHint}</p>
         <div className="grid gap-5 md:grid-cols-2">
-          <TextField label={s.profile.instagram} hint={s.profile.instagramHint} value={v.instagram} onChange={(x) => sec.update("instagram", x)} error={e.instagram} prefix="@" />
-          <TextField label={s.profile.facebook} hint={s.profile.facebookHint} value={v.facebook} onChange={(x) => sec.update("facebook", x)} error={e.facebook} type="url" inputMode="url" placeholder="https://facebook.com/…" />
-          <TextField label={i.tiktok} hint={i.tiktokHint} value={v.tiktok} onChange={(x) => sec.update("tiktok", x)} error={e.tiktok} prefix="@" />
-          <TextField label={i.x} hint={i.xHint} value={v.xHandle} onChange={(x) => sec.update("xHandle", x)} error={e.xHandle} prefix="@" />
+          <TextField find="info.instagram" label={s.profile.instagram} hint={s.profile.instagramHint} value={v.instagram} onChange={(x) => sec.update("instagram", x)} error={e.instagram} prefix="@" />
+          <TextField find="info.facebook" label={s.profile.facebook} hint={s.profile.facebookHint} value={v.facebook} onChange={(x) => sec.update("facebook", x)} error={e.facebook} type="url" inputMode="url" placeholder="https://facebook.com/…" />
+          <TextField find="info.tiktok" label={i.tiktok} hint={i.tiktokHint} value={v.tiktok} onChange={(x) => sec.update("tiktok", x)} error={e.tiktok} prefix="@" />
+          <TextField find="info.x" label={i.x} hint={i.xHint} value={v.xHandle} onChange={(x) => sec.update("xHandle", x)} error={e.xHandle} prefix="@" />
         </div>
       </fieldset>
 
@@ -216,12 +216,12 @@ export function ShopInfoSection({ settings }: { settings: ShopSettings }) {
       </TabPanel>
 
       <TabPanel idBase="info" active={tab} id="display">
-      <Toggle label={i.whatsappFloat} hint={i.whatsappFloatHint} checked={v.whatsappFloatOn} onChange={(x) => sec.update("whatsappFloatOn", x)} />
+      <Toggle find="info.whatsapp-float" label={i.whatsappFloat} hint={i.whatsappFloatHint} checked={v.whatsappFloatOn} onChange={(x) => sec.update("whatsappFloatOn", x)} />
 
-      <Toggle label={i.lbpOn} hint={i.lbpHint} checked={v.lbpOn} onChange={(x) => sec.update("lbpOn", x)} />
+      <Toggle find="info.lbp" label={i.lbpOn} hint={i.lbpHint} checked={v.lbpOn} onChange={(x) => sec.update("lbpOn", x)} />
       {v.lbpOn && (
         <div className="flex flex-col gap-2 border-s-4 border-bo-border ps-4">
-          <TextField label={i.lbpRate} value={v.lbpRate} onChange={(x) => sec.update("lbpRate", x)} error={e.lbpRate}
+          <TextField find="info.lbp-rate" label={i.lbpRate} value={v.lbpRate} onChange={(x) => sec.update("lbpRate", x)} error={e.lbpRate}
             inputMode="decimal" className="max-w-48" />
           {rate > 0 && (
             <Note>

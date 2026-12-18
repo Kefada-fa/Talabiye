@@ -104,7 +104,7 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
       tabBar={<TabBar idBase="rest" label={r.groups.tabsLabel} tabs={tabs} active={tab} onChange={setTab} />}
       head={
         <>
-          <Toggle label={r.master} hint={r.masterHint} checked={v.restaurantOn} onChange={(x) => sec.update("restaurantOn", x)} />
+          <Toggle find="restaurant.master" label={r.master} hint={r.masterHint} checked={v.restaurantOn} onChange={(x) => sec.update("restaurantOn", x)} />
 
           {/* Preset for food shops */}
           {!readOnly && (
@@ -144,16 +144,16 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
       }
     >
       <TabPanel idBase="rest" active={tab} id="menu">
-        <Toggle label={sw.addons} hint={sw.addonsHint} checked={v.addonsOn} onChange={(x) => sec.update("addonsOn", x)} />
-        <Toggle label={sw.badges} hint={sw.badgesHint} checked={v.badgesOn} onChange={(x) => sec.update("badgesOn", x)} />
-        <Toggle label={sw.deals} hint={sw.dealsHint} checked={v.dealsOn} onChange={(x) => sec.update("dealsOn", x)} />
+        <Toggle find="restaurant.addons" label={sw.addons} hint={sw.addonsHint} checked={v.addonsOn} onChange={(x) => sec.update("addonsOn", x)} />
+        <Toggle find="restaurant.badges" label={sw.badges} hint={sw.badgesHint} checked={v.badgesOn} onChange={(x) => sec.update("badgesOn", x)} />
+        <Toggle find="restaurant.deals" label={sw.deals} hint={sw.dealsHint} checked={v.dealsOn} onChange={(x) => sec.update("dealsOn", x)} />
         <Plus ids={PLUS_FEATURES.menu} />
       </TabPanel>
 
       <TabPanel idBase="rest" active={tab} id="ordering">
-        <Toggle label={sw.hoursOrdering} hint={sw.hoursOrderingHint} checked={v.hoursOrderingOn} onChange={(x) => sec.update("hoursOrderingOn", x)} />
+        <Toggle find="restaurant.hours-ordering" label={sw.hoursOrdering} hint={sw.hoursOrderingHint} checked={v.hoursOrderingOn} onChange={(x) => sec.update("hoursOrderingOn", x)} />
         {v.hoursOrderingOn && (
-          <Choice
+          <Choice find="restaurant.closed-mode"
             label={sw.closedMode}
             value={v.closedMode}
             options={[
@@ -163,7 +163,7 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
             onChange={(x) => sec.update("closedMode", x)}
           />
         )}
-        <Toggle label={sw.later} hint={sw.laterHint} checked={v.laterOn} onChange={(x) => sec.update("laterOn", x)} />
+        <Toggle find="restaurant.later" label={sw.later} hint={sw.laterHint} checked={v.laterOn} onChange={(x) => sec.update("laterOn", x)} />
         {v.laterOn && (
           <div className="flex flex-col gap-3 ps-1">
             <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -245,16 +245,16 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
 
       <TabPanel idBase="rest" active={tab} id="dine">
         <Group title={r.groups.dineIn}>
-          <Toggle label={sw.dineIn} hint={sw.dineInHint} checked={v.dineInOn} onChange={(x) => sec.update("dineInOn", x)} />
+          <Toggle find="restaurant.dine-in" label={sw.dineIn} hint={sw.dineInHint} checked={v.dineInOn} onChange={(x) => sec.update("dineInOn", x)} />
           {v.dineInOn && (
-            <Toggle label={sw.dineInNoQr} hint={sw.dineInNoQrHint} checked={v.dineInNoQr} onChange={(x) => sec.update("dineInNoQr", x)} />
+            <Toggle find="restaurant.dine-in-no-qr" label={sw.dineInNoQr} hint={sw.dineInNoQrHint} checked={v.dineInNoQr} onChange={(x) => sec.update("dineInNoQr", x)} />
           )}
           <Plus ids={PLUS_FEATURES.dineIn} />
         </Group>
 
         {v.dineInOn && (
           <Group title={tset.rules}>
-            <Toggle label={tset.okFirst} hint={tset.okFirstHint} checked={v.tableOkFirst} onChange={(x) => sec.update("tableOkFirst", x)} />
+            <Toggle find="restaurant.table-ok-first" label={tset.okFirst} hint={tset.okFirstHint} checked={v.tableOkFirst} onChange={(x) => sec.update("tableOkFirst", x)} />
             <div className="grid gap-3 sm:grid-cols-2">
               {([
                 ["tableRoundsMax", tset.roundsMax, TABLE_LIMITS.roundsMax, "1"],
@@ -284,18 +284,18 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
         )}
 
         <Group title={r.groups.kitchen}>
-          <Toggle label={sw.kitchenScreen} hint={sw.kitchenScreenHint} checked={v.kitchenScreenOn} onChange={(x) => sec.update("kitchenScreenOn", x)} />
+          <Toggle find="restaurant.kitchen-screen" label={sw.kitchenScreen} hint={sw.kitchenScreenHint} checked={v.kitchenScreenOn} onChange={(x) => sec.update("kitchenScreenOn", x)} />
           {v.kitchenScreenOn ? (
-            <Toggle label={sw.kitchenSound} hint={sw.kitchenSoundHint} checked={v.kitchenSoundOn} onChange={(x) => sec.update("kitchenSoundOn", x)} />
+            <Toggle find="restaurant.kitchen-sound" label={sw.kitchenSound} hint={sw.kitchenSoundHint} checked={v.kitchenSoundOn} onChange={(x) => sec.update("kitchenSoundOn", x)} />
           ) : (
-            <Toggle label={sw.kitchenPrint} hint={sw.kitchenPrintHint} checked={v.kitchenPrintOnConfirm} onChange={(x) => sec.update("kitchenPrintOnConfirm", x)} />
+            <Toggle find="restaurant.kitchen-print" label={sw.kitchenPrint} hint={sw.kitchenPrintHint} checked={v.kitchenPrintOnConfirm} onChange={(x) => sec.update("kitchenPrintOnConfirm", x)} />
           )}
         </Group>
 
         <Group title={r.groups.book}>
           {/* Greyed until the shop has a WhatsApp number and opening hours (turning it off always works). */}
           <fieldset disabled={!bookReady && !v.bookButtonOn} className="flex flex-col gap-2 disabled:opacity-60">
-            <Toggle label={sw.bookButton} hint={sw.bookButtonHint} checked={v.bookButtonOn} onChange={(x) => sec.update("bookButtonOn", x)} />
+            <Toggle find="restaurant.book-button" label={sw.bookButton} hint={sw.bookButtonHint} checked={v.bookButtonOn} onChange={(x) => sec.update("bookButtonOn", x)} />
           </fieldset>
           {!data.shop.whatsapp && <p className="text-sm font-medium text-bo-attention-text">{sw.bookNeedsWhatsapp}</p>}
           {!hasOpenHours(data.shop.hours) && <p className="text-sm font-medium text-bo-attention-text">{sw.bookNeedsHours}</p>}
@@ -303,7 +303,7 @@ export function RestaurantSettingsForm({ data }: { data: RestaurantData }) {
       </TabPanel>
 
       <TabPanel idBase="rest" active={tab} id="marketing">
-        <Toggle label={sw.upsells} hint={sw.upsellsHint} checked={v.upsellsOn} onChange={(x) => sec.update("upsellsOn", x)} />
+        <Toggle find="restaurant.upsells" label={sw.upsells} hint={sw.upsellsHint} checked={v.upsellsOn} onChange={(x) => sec.update("upsellsOn", x)} />
         {v.upsellsOn && (
           <div className="flex flex-col gap-2">
             <p className="text-base font-semibold">{sw.cartUpsell}</p>

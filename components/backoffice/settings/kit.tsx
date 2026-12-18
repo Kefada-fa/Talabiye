@@ -169,6 +169,7 @@ export function SectionCard({
   return (
     <section
       id={id}
+      data-find={id}
       aria-labelledby={`${id}-title`}
       className="scroll-mt-24 rounded-bo-card border border-bo-border bg-bo-card p-5 md:scroll-mt-6 md:p-6"
     >
@@ -218,6 +219,9 @@ export function SectionCard({
 }
 
 // ------------------------------------------------------------------ fields
+/** Settings search target: ?find=<name> scrolls here and highlights it (FindHighlighter). */
+const findProps = (find: string | null | undefined) => (find ? { "data-find": find, id: `find-${find}` } : {});
+
 export function Field({
   label,
   hint,
@@ -225,6 +229,7 @@ export function Field({
   children,
   htmlFor,
   counter,
+  find,
 }: {
   label: string;
   hint?: string;
@@ -232,9 +237,11 @@ export function Field({
   children: React.ReactNode;
   htmlFor: string;
   counter?: { count: number; max: number };
+  /** Settings search (Step 14.5): this field's name in lib/settings/search-registry.ts; null = covered by its card. */
+  find?: string | null;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5" {...findProps(find)}>
       <div className="flex items-baseline justify-between gap-2">
         <label htmlFor={htmlFor} className="text-sm font-semibold text-bo-ink">{label}</label>
         {counter && (
@@ -254,6 +261,8 @@ export function Field({
 
 type TextProps = {
   label: string;
+  /** Settings search name (see Field). */
+  find?: string | null;
   value: string;
   onChange: (v: string) => void;
   hint?: string;
@@ -283,6 +292,7 @@ export function TextField(p: TextProps) {
   };
   return (
     <Field
+      find={p.find}
       label={p.label}
       hint={p.hint}
       error={p.error}
@@ -324,15 +334,18 @@ export function Toggle({
   hint,
   checked,
   onChange,
+  find,
 }: {
   label: string;
   hint?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
+  /** Settings search name (see Field). */
+  find?: string | null;
 }) {
   const id = useId();
   return (
-    <div className="flex items-start justify-between gap-4">
+    <div className="flex items-start justify-between gap-4" {...findProps(find)}>
       <div className="min-w-0">
         <label htmlFor={id} className="text-base font-semibold text-bo-ink">{label}</label>
         {hint && <p className="mt-0.5 text-sm text-bo-muted">{hint}</p>}
@@ -364,15 +377,18 @@ export function Choice<V extends string>({
   value,
   options,
   onChange,
+  find,
 }: {
   label: string;
   value: V;
   options: { value: V; label: string }[];
   onChange: (v: V) => void;
+  /** Settings search name (see Field). */
+  find?: string | null;
 }) {
   const name = useId();
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex flex-col gap-2" {...findProps(find)}>
       <legend className="mb-1.5 text-sm font-semibold text-bo-ink">{label}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {options.map((o) => (

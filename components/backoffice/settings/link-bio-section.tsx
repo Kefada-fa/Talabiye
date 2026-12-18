@@ -61,7 +61,7 @@ export function LinkBioSection({ settings, products }: { settings: ShopSettings;
         <a href={url} target="_blank" rel="noopener" className={secondaryButton}>{lb().open} ↗</a>
       </div>
       <p className="text-sm text-bo-muted">{lb().bioHint}</p>
-      <Toggle label={lb().on} checked={bio.on} onChange={(on) => sec.setValue({ ...bio, on })} />
+      <Toggle find="link-bio.on" label={lb().on} checked={bio.on} onChange={(on) => sec.setValue({ ...bio, on })} />
 
       <ol className="flex flex-col gap-2">
         {bio.buttons.map((b, i) => (
@@ -76,7 +76,7 @@ export function LinkBioSection({ settings, products }: { settings: ShopSettings;
                 </span>
               )}
             </div>
-            <TextField
+            <TextField find={null}
               label={b.kind === "custom" ? lb().customLabel : lb().ownLabel}
               hint={b.kind === "custom" ? undefined : fill(lb().ownLabelHint, { label: names()[b.kind] })}
               value={b.label?.en ?? ""}

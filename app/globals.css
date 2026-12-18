@@ -172,6 +172,15 @@ body {
 .sf-blob { animation: sf-blob 18s ease-in-out infinite; }
 .sf-rise { animation: sf-rise 0.5s ease-out both; }
 .sf-highlight { animation: sf-highlight 2.4s ease-in-out 1; border-radius: 12px; }
+/* Settings search (Step 14.5): the place a search result opened. */
+@keyframes bo-find {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; background-color: transparent; }
+  12%, 75% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-bo-accent) 35%, transparent); background-color: color-mix(in srgb, var(--color-bo-accent) 7%, transparent); }
+}
+.bo-find { animation: bo-find 2.6s ease-in-out 1; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .bo-find { animation: none; box-shadow: 0 0 0 3px var(--color-bo-accent); }
+}
 
 /* Hero banner: its texts follow the banner's OWN height (a container
    query), so a short banner — e.g. a wide "Whole photo" on a phone — gets

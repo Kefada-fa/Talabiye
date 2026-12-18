@@ -35,10 +35,10 @@ export function TaxesSection({ settings }: { settings: ShopSettings }) {
       onSave={() => sec.save(saveTaxesAction, (y) => validateTaxes(y).errors)}
     >
       <Note>{x.accountant}</Note>
-      <Toggle label={x.on} hint={x.onHint} checked={v.tvaOn} onChange={(y) => sec.update("tvaOn", y)} />
+      <Toggle find="taxes.tva" label={x.on} hint={x.onHint} checked={v.tvaOn} onChange={(y) => sec.update("tvaOn", y)} />
       {v.tvaOn && (
         <div className="flex flex-col gap-5 border-s-4 border-bo-border ps-4">
-          <TextField label={x.rate} hint={x.rateHint} value={v.tvaRate} onChange={(y) => sec.update("tvaRate", y)}
+          <TextField find="taxes.rate" label={x.rate} hint={x.rateHint} value={v.tvaRate} onChange={(y) => sec.update("tvaRate", y)}
             error={e.tvaRate} inputMode="decimal" className="max-w-28" />
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-semibold">{x.mode}</legend>
@@ -57,8 +57,8 @@ export function TaxesSection({ settings }: { settings: ShopSettings }) {
               {fill(x.example, { text: `${tvaLabel(rate, v.tvaIncluded)} ${tvaValue(sample.amount, v.tvaIncluded)}` })}
             </p>
           )}
-          <Toggle label={x.delivery} checked={v.tvaOnDelivery} onChange={(y) => sec.update("tvaOnDelivery", y)} />
-          <TextField label={x.number} hint={x.numberHint} value={v.tvaNumber} onChange={(y) => sec.update("tvaNumber", y)}
+          <Toggle find="taxes.delivery" label={x.delivery} checked={v.tvaOnDelivery} onChange={(y) => sec.update("tvaOnDelivery", y)} />
+          <TextField find="taxes.number" label={x.number} hint={x.numberHint} value={v.tvaNumber} onChange={(y) => sec.update("tvaNumber", y)}
             error={e.tvaNumber} max={40} />
           <p className="text-sm text-bo-muted">{x.exemptNote}</p>
         </div>

@@ -112,7 +112,7 @@ function LoyaltySettingsForm({ data }: { data: LoyaltyData }) {
       {data.month && <MonthBox m={data.month} />}
 
       <SectionCard id="loyalty" title={L.title} intro={L.intro} dirty={sec.dirty}>
-        <Choice
+        <Choice find="loyalty.kind"
           label={L.kindLabel}
           value={v.kind}
           options={(["off", "stamps", "points"] as const).map((k) => ({ value: k, label: L.kinds[k] }))}
@@ -124,8 +124,8 @@ function LoyaltySettingsForm({ data }: { data: LoyaltyData }) {
           <fieldset className="flex min-w-0 flex-col gap-4 border-s-4 border-bo-border ps-4">
             <legend className="mb-2 font-bo-heading text-lg font-semibold">{L.stamp.title}</legend>
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-              <TextField label={L.stamp.min} hint={L.stamp.minHint} value={v.stampMin} onChange={(x) => set("stampMin", x)} inputMode="decimal" prefix="$" error={e.stampMin} />
-              <TextField label={L.stamp.perCard} hint={L.stamp.perCardHint} value={v.stampsPerCard} onChange={(x) => set("stampsPerCard", x)} inputMode="numeric" error={e.stampsPerCard} />
+              <TextField find="loyalty.stamp-min" label={L.stamp.min} hint={L.stamp.minHint} value={v.stampMin} onChange={(x) => set("stampMin", x)} inputMode="decimal" prefix="$" error={e.stampMin} />
+              <TextField find="loyalty.stamps-per-card" label={L.stamp.perCard} hint={L.stamp.perCardHint} value={v.stampsPerCard} onChange={(x) => set("stampsPerCard", x)} inputMode="numeric" error={e.stampsPerCard} />
             </div>
             <RewardFields
               legend={L.stamp.reward}
@@ -141,14 +141,14 @@ function LoyaltySettingsForm({ data }: { data: LoyaltyData }) {
                 if (p.variantId !== undefined) set("cardRewardVariantId", p.variantId);
               }}
             />
-            <TextField label={L.stamp.days} hint={L.stamp.daysHint} value={v.cardRewardDays} onChange={(x) => set("cardRewardDays", x)} inputMode="numeric" error={e.cardRewardDays} className="max-w-40" />
+            <TextField find="loyalty.card-reward-days" label={L.stamp.days} hint={L.stamp.daysHint} value={v.cardRewardDays} onChange={(x) => set("cardRewardDays", x)} inputMode="numeric" error={e.cardRewardDays} className="max-w-40" />
           </fieldset>
         )}
 
         {v.kind === "points" && (
           <fieldset className="flex min-w-0 flex-col gap-4 border-s-4 border-bo-border ps-4">
             <legend className="mb-2 font-bo-heading text-lg font-semibold">{L.points.title}</legend>
-            <TextField label={L.points.rate} hint={L.points.rateHint} value={v.pointsPerUsd} onChange={(x) => set("pointsPerUsd", x)} inputMode="numeric" error={e.pointsPerUsd} className="max-w-40" />
+            <TextField find="loyalty.points-rate" label={L.points.rate} hint={L.points.rateHint} value={v.pointsPerUsd} onChange={(x) => set("pointsPerUsd", x)} inputMode="numeric" error={e.pointsPerUsd} className="max-w-40" />
             <PointsRewards rows={v.rewards} products={products} errors={e} onChange={(rows) => set("rewards", rows)} />
           </fieldset>
         )}
@@ -161,7 +161,7 @@ function LoyaltySettingsForm({ data }: { data: LoyaltyData }) {
 
         <TypeChecks legend={L.earn.title} types={types} value={v.earnTypes} onChange={(x) => set("earnTypes", x)} error={e.earnTypes} />
         <TypeChecks legend={L.earn.use} types={types} value={v.useTypes} onChange={(x) => set("useTypes", x)} error={e.useTypes} />
-        <TextField label={L.expiry.label} hint={L.expiry.hint} value={v.expiryMonths} onChange={(x) => set("expiryMonths", x)} inputMode="numeric" error={e.expiryMonths} className="max-w-40" />
+        <TextField find="loyalty.expiry" label={L.expiry.label} hint={L.expiry.hint} value={v.expiryMonths} onChange={(x) => set("expiryMonths", x)} inputMode="numeric" error={e.expiryMonths} className="max-w-40" />
       </SectionCard>
 
       {(sec.dirty || sec.savedAt > 0 || sec.error) && (
@@ -249,7 +249,7 @@ function RewardFields({ legend, kind, value, productId, variantId, products, err
   const item = products.find((p) => p.id === productId);
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <Choice label={legend} value={kind} options={REWARD_KINDS.map((k) => ({ value: k, label: L.rewardKinds[k] }))} onChange={(k) => onChange({ kind: k })} />
+      <Choice find={null} label={legend} value={kind} options={REWARD_KINDS.map((k) => ({ value: k, label: L.rewardKinds[k] }))} onChange={(k) => onChange({ kind: k })} />
       {kind === "free_item" ? (
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold" htmlFor={`${id}-item`}>
@@ -271,7 +271,7 @@ function RewardFields({ legend, kind, value, productId, variantId, products, err
           {anyOptionWarning(item, variantId) && <div className="sm:col-span-2"><Note tone="warning">{anyOptionWarning(item, variantId)}</Note></div>}
         </div>
       ) : (
-        <TextField
+        <TextField find={null}
           label={kind === "amount" ? L.amount : L.percent}
           value={value}
           onChange={(x) => onChange({ value: x })}
@@ -314,9 +314,9 @@ function PointsRewards({ rows, products, errors, onChange }: {
               </div>
             </div>
             <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-              <TextField label={L.points.name} placeholder={L.points.namePlaceholder} value={r.name} onChange={(x) => patch(i, { name: x })} max={60} className="sm:col-span-1" />
-              <TextField label={L.points.cost} value={r.cost} onChange={(x) => patch(i, { cost: x })} inputMode="numeric" />
-              <TextField label={L.points.minOrder} value={r.minOrder} onChange={(x) => patch(i, { minOrder: x })} inputMode="decimal" prefix="$" />
+              <TextField find={null} label={L.points.name} placeholder={L.points.namePlaceholder} value={r.name} onChange={(x) => patch(i, { name: x })} max={60} className="sm:col-span-1" />
+              <TextField find={null} label={L.points.cost} value={r.cost} onChange={(x) => patch(i, { cost: x })} inputMode="numeric" />
+              <TextField find={null} label={L.points.minOrder} value={r.minOrder} onChange={(x) => patch(i, { minOrder: x })} inputMode="decimal" prefix="$" />
             </div>
             <RewardFields
               legend={L.points.type}

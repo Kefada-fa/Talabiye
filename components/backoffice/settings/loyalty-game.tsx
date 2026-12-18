@@ -51,18 +51,18 @@ export function LoyaltyGameForm({ data }: { data: LoyaltyData }) {
   return (
     <div className="flex flex-col gap-4 pb-2">
       <SectionCard id="loyalty-game" title={G.title} intro={G.intro} dirty={sec.dirty}>
-        <Choice label={G.kindLabel} value={v.kind} options={(["off", "wheel", "scratch"] as const).map((k) => ({ value: k, label: G.kinds[k] }))} onChange={setKind} />
+        <Choice find="game.kind" label={G.kindLabel} value={v.kind} options={(["off", "wheel", "scratch"] as const).map((k) => ({ value: k, label: G.kinds[k] }))} onChange={setKind} />
         {v.kind === "off" ? (
           <p className="text-sm text-bo-muted">{G.offHint}</p>
         ) : (
           <>
             <TypeChecks legend={G.types} types={types} value={v.types} onChange={(x) => set("types", x)} error={e.types} />
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-              <TextField label={G.min} hint={G.minHint} value={v.min} onChange={(x) => set("min", x)} inputMode="decimal" prefix="$" error={e.min} />
-              <TextField label={G.days} value={v.days} onChange={(x) => set("days", x)} inputMode="numeric" error={e.days} />
-              <TextField label={G.budget} hint={G.budgetHint} value={v.budget} onChange={(x) => set("budget", x)} inputMode="decimal" prefix="$" error={e.budget} />
-              <TextField label={G.prizeDays} hint={G.prizeDaysHint} value={v.prizeDays} onChange={(x) => set("prizeDays", x)} inputMode="numeric" error={e.prizeDays} />
-              <TextField label={G.prizeMin} value={v.prizeMin} onChange={(x) => set("prizeMin", x)} inputMode="decimal" prefix="$" error={e.prizeMin} />
+              <TextField find="game.min" label={G.min} hint={G.minHint} value={v.min} onChange={(x) => set("min", x)} inputMode="decimal" prefix="$" error={e.min} />
+              <TextField find="game.days" label={G.days} value={v.days} onChange={(x) => set("days", x)} inputMode="numeric" error={e.days} />
+              <TextField find="game.budget" label={G.budget} hint={G.budgetHint} value={v.budget} onChange={(x) => set("budget", x)} inputMode="decimal" prefix="$" error={e.budget} />
+              <TextField find="game.prize-days" label={G.prizeDays} hint={G.prizeDaysHint} value={v.prizeDays} onChange={(x) => set("prizeDays", x)} inputMode="numeric" error={e.prizeDays} />
+              <TextField find="game.prize-min" label={G.prizeMin} value={v.prizeMin} onChange={(x) => set("prizeMin", x)} inputMode="decimal" prefix="$" error={e.prizeMin} />
             </div>
             <Prizes rows={v.prizes} data={data} errors={e} chances={chances} onChange={(rows) => set("prizes", rows)} />
           </>
@@ -156,7 +156,7 @@ function Prizes({ rows, data, errors, chances, onChange }: {
                 </div>
               </div>
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                <TextField label={G.label} placeholder={G.labelPlaceholder} value={r.label} onChange={(x) => patch(i, { label: x })} max={40} />
+                <TextField find={null} label={G.label} placeholder={G.labelPlaceholder} value={r.label} onChange={(x) => patch(i, { label: x })} max={40} />
                 <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold" htmlFor={`${id}-k${i}`}>
                   {G.type}
                   <select
@@ -170,9 +170,9 @@ function Prizes({ rows, data, errors, chances, onChange }: {
                 </label>
               </div>
               <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-                {r.kind === "amount" && <TextField label={G.amount} value={r.value} onChange={(x) => patch(i, { value: x })} inputMode="decimal" prefix="$" />}
-                {r.kind === "percent" && <TextField label={G.percent} value={r.value} onChange={(x) => patch(i, { value: x })} inputMode="decimal" prefix="%" />}
-                {r.kind === "bonus" && <TextField label={G.bonus} value={r.value} onChange={(x) => patch(i, { value: x })} inputMode="numeric" />}
+                {r.kind === "amount" && <TextField find={null} label={G.amount} value={r.value} onChange={(x) => patch(i, { value: x })} inputMode="decimal" prefix="$" />}
+                {r.kind === "percent" && <TextField find={null} label={G.percent} value={r.value} onChange={(x) => patch(i, { value: x })} inputMode="decimal" prefix="%" />}
+                {r.kind === "bonus" && <TextField find={null} label={G.bonus} value={r.value} onChange={(x) => patch(i, { value: x })} inputMode="numeric" />}
                 {r.kind === "free_item" && (
                   <>
                     <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold" htmlFor={`${id}-i${i}`}>
@@ -194,9 +194,9 @@ function Prizes({ rows, data, errors, chances, onChange }: {
                     {anyOptionWarning(item, r.variantId) && <div className="sm:col-span-3"><Note tone="warning">{anyOptionWarning(item, r.variantId)}</Note></div>}
                   </>
                 )}
-                <TextField label={G.chance} value={r.chance} onChange={(x) => patch(i, { chance: x })} inputMode="decimal" prefix="%" />
+                <TextField find={null} label={G.chance} value={r.chance} onChange={(x) => patch(i, { chance: x })} inputMode="decimal" prefix="%" />
                 {r.kind !== "nothing" && (
-                  <TextField label={G.monthMax} hint={G.monthMaxHint} value={r.monthMax} onChange={(x) => patch(i, { monthMax: x })} inputMode="numeric" />
+                  <TextField find={null} label={G.monthMax} hint={G.monthMaxHint} value={r.monthMax} onChange={(x) => patch(i, { monthMax: x })} inputMode="numeric" />
                 )}
               </div>
               <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">

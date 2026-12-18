@@ -83,11 +83,11 @@ export function WhishSection({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={() => sec.save(saveWhishAction, (x) => validateWhish(x).errors)}
     >
-      <Toggle label={w.on} checked={v.whishOn} onChange={(x) => sec.update("whishOn", x)} />
+      <Toggle find="whish.on" label={w.on} checked={v.whishOn} onChange={(x) => sec.update("whishOn", x)} />
       {v.whishOn && (
         <div className="flex flex-col gap-5 border-l-4 border-bo-border pl-4">
-          <TextField label={w.name} placeholder={w.namePlaceholder} value={v.name} onChange={(x) => sec.update("name", x)} error={sec.errors.name} max={60} />
-          <TextField label={w.number} hint={w.numberHint} value={v.number} onChange={(x) => sec.update("number", x)} error={sec.errors.number} inputMode="tel" className="max-w-60" />
+          <TextField find="whish.name" label={w.name} placeholder={w.namePlaceholder} value={v.name} onChange={(x) => sec.update("name", x)} error={sec.errors.name} max={60} />
+          <TextField find="whish.number" label={w.number} hint={w.numberHint} value={v.number} onChange={(x) => sec.update("number", x)} error={sec.errors.number} inputMode="tel" className="max-w-60" />
           <label className="flex flex-col gap-1.5 text-sm font-semibold">
             {w.minutes}
             <select value={v.minutes} onChange={(e) => sec.update("minutes", e.target.value)} className={`${inputClass} max-w-48`}>
@@ -96,11 +96,11 @@ export function WhishSection({ settings }: { settings: ShopSettings }) {
             <span className="text-sm font-normal text-bo-muted">{w.minutesHint}</span>
           </label>
           {itemsOnlyAllowed(settings.deliveryBy) ? (
-            <Toggle label={w.itemsOnly} hint={w.itemsOnlyHint} checked={v.itemsOnly} onChange={(x) => sec.update("itemsOnly", x)} />
+            <Toggle find="whish.items-only" label={w.itemsOnly} hint={w.itemsOnlyHint} checked={v.itemsOnly} onChange={(x) => sec.update("itemsOnly", x)} />
           ) : (
             <p className="text-sm text-bo-muted">{w.itemsOnlyCompanyOnly}</p>
           )}
-          <TextField label={w.note} placeholder={w.notePlaceholder} value={v.note} onChange={(x) => sec.update("note", x)} error={sec.errors.note} max={300} multiline rows={2} />
+          <TextField find="whish.note" label={w.note} placeholder={w.notePlaceholder} value={v.note} onChange={(x) => sec.update("note", x)} error={sec.errors.note} max={300} multiline rows={2} />
         </div>
       )}
     </SectionCard>
@@ -128,10 +128,10 @@ export function DepositsSection({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={() => sec.save(saveDepositsAction, (x) => validateDeposits(x).errors)}
     >
-      <Toggle label={d.on} checked={v.depositOn} onChange={(x) => sec.update("depositOn", x)} />
+      <Toggle find="deposit.on" label={d.on} checked={v.depositOn} onChange={(x) => sec.update("depositOn", x)} />
       {v.depositOn && (
         <div className="flex flex-col gap-5 border-l-4 border-bo-border pl-4">
-          <Choice
+          <Choice find="deposit.type"
             label={d.type}
             value={v.type}
             onChange={(x) => sec.update("type", x)}
@@ -141,9 +141,9 @@ export function DepositsSection({ settings }: { settings: ShopSettings }) {
             ]}
           />
           {v.type === "fixed" && (
-            <TextField label={d.amount} value={v.amount} onChange={(x) => sec.update("amount", x)} error={sec.errors.amount} inputMode="decimal" prefix="$" className="max-w-40" />
+            <TextField find="deposit.amount" label={d.amount} value={v.amount} onChange={(x) => sec.update("amount", x)} error={sec.errors.amount} inputMode="decimal" prefix="$" className="max-w-40" />
           )}
-          <TextField
+          <TextField find="deposit.instructions"
             label={d.instructions}
             hint={d.instructionsHint}
             placeholder={d.instructionsPlaceholder}
@@ -220,7 +220,7 @@ export function TemplatesSection({ settings }: { settings: ShopSettings }) {
         if (key === "confirm" && !text.includes("{my_link}") && !text.includes("{account_link}")) preview += `\n${renderTemplate(MSG_WORDS.en.my, sample)}`;
         return (
           <div key={key} className="flex flex-col gap-3 rounded-xl border border-bo-border p-4">
-            <TextField
+            <TextField find={`whatsapp.${key}`}
               label={labels[key]}
               value={text}
               onChange={(x) => sec.update(key, x)}
@@ -283,7 +283,7 @@ export function NotificationsSection({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={() => sec.save(saveNotificationsAction, (x) => validateNotifications(x).errors)}
     >
-      <Toggle label={n.on} checked={sec.value.emailEnabled} onChange={(x) => sec.update("emailEnabled", x)} />
+      <Toggle find="notifications.email" label={n.on} checked={sec.value.emailEnabled} onChange={(x) => sec.update("emailEnabled", x)} />
       <div className="flex flex-col gap-2">
         <span className="text-sm font-semibold text-bo-ink">{n.emails}</span>
         {emails.length === 0 ? (
@@ -375,9 +375,9 @@ function InvoiceLookCard({ settings }: { settings: ShopSettings }) {
       onSave={() => sec.save(saveInvoiceLookAction, (x) => validateInvoiceLook(x).errors)}
     >
       {settings.restaurantOn && <Note>{L.restaurantNote}</Note>}
-      <TextField label={L.tagline} hint={L.taglineHint} value={sec.value.tagline} max={80} onChange={(x) => sec.update("tagline", x)} error={sec.errors.tagline} />
+      <TextField find="invoice.tagline" label={L.tagline} hint={L.taglineHint} value={sec.value.tagline} max={80} onChange={(x) => sec.update("tagline", x)} error={sec.errors.tagline} />
       {!settings.restaurantOn && (
-        <TextField
+        <TextField find="invoice.policy"
           label={L.policy}
           hint={settings.exchangeDays === null ? L.policyHintAny : fill(L.policyHint, { days: fill(L.policyDays, { days: settings.exchangeDays }) })}
           value={own || built}
@@ -394,7 +394,7 @@ function InvoiceLookCard({ settings }: { settings: ShopSettings }) {
           <button type="button" className={secondaryButton} onClick={() => sec.update("policy", null)}>{L.rebuild}</button>
         </div>
       )}
-      <Toggle label={L.codes} hint={L.codesHint} checked={sec.value.showCodes} onChange={(x) => sec.update("showCodes", x)} />
+      <Toggle find="invoice.codes" label={L.codes} hint={L.codesHint} checked={sec.value.showCodes} onChange={(x) => sec.update("showCodes", x)} />
       {!settings.restaurantOn && (
         <div className="flex flex-col gap-2">
           <p className="text-sm font-semibold text-bo-ink">{L.preview}</p>
@@ -424,7 +424,7 @@ function InvoicePrefixCard({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={() => sec.save(savePrefixAction, (x) => validatePrefix(x).errors)}
     >
-      <TextField
+      <TextField find="invoice.prefix"
         label={inv.prefix}
         hint={inv.prefixHint}
         value={sec.value.prefix}

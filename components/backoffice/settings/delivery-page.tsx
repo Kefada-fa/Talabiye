@@ -106,13 +106,13 @@ export function DeliveryPage({ settings, partners }: { settings: ShopSettings; p
     <div className="flex flex-col gap-4 pb-2">
       <SectionCard id="delivery" title={d.title} intro={d.intro} dirty={sec.dirty}>
         {/* 1. Delivery on / off */}
-        <Toggle label={d.deliveryOn} hint={d.deliveryOnHint} checked={v.deliveryOn} onChange={(x) => sec.update("deliveryOn", x)} />
+        <Toggle find="delivery.on" label={d.deliveryOn} hint={d.deliveryOnHint} checked={v.deliveryOn} onChange={(x) => sec.update("deliveryOn", x)} />
 
         {v.deliveryOn && (
           <div className="flex min-w-0 flex-col gap-6 border-s-4 border-bo-border ps-4">
             {/* 2. Who delivers */}
             <div className="flex flex-col gap-2">
-              <Choice
+              <Choice find="delivery.by"
                 label={d.deliveryBy}
                 value={v.deliveryBy}
                 options={[
@@ -185,15 +185,15 @@ export function DeliveryPage({ settings, partners }: { settings: ShopSettings; p
             )}
 
             {/* 5. Delivery note */}
-            <TextField label={d.deliveryNote} hint={d.deliveryNoteHint} value={v.deliveryNote} onChange={(x) => sec.update("deliveryNote", x)} error={e.deliveryNote} max={160} />
+            <TextField find="delivery.note" label={d.deliveryNote} hint={d.deliveryNoteHint} value={v.deliveryNote} onChange={(x) => sec.update("deliveryNote", x)} error={e.deliveryNote} max={160} />
           </div>
         )}
 
         {/* 6. Pickup — last */}
-        <Toggle label={d.pickupOn} hint={d.pickupOnHint} checked={v.pickupOn} onChange={(x) => sec.update("pickupOn", x)} />
+        <Toggle find="pickup.on" label={d.pickupOn} hint={d.pickupOnHint} checked={v.pickupOn} onChange={(x) => sec.update("pickupOn", x)} />
         {v.pickupOn && (
           <div className="border-s-4 border-bo-border ps-4">
-            <TextField label={d.pickupNote} hint={d.pickupNoteHint} value={v.pickupNote} onChange={(x) => sec.update("pickupNote", x)} error={e.pickupNote} max={160} />
+            <TextField find="pickup.note" label={d.pickupNote} hint={d.pickupNoteHint} value={v.pickupNote} onChange={(x) => sec.update("pickupNote", x)} error={e.pickupNote} max={160} />
           </div>
         )}
         {!v.deliveryOn && !v.pickupOn && <Note tone="warning">{d.errors.bothOff}</Note>}
@@ -294,9 +294,9 @@ function CompanyCard({ row, list, main, governorates, readOnly, onChange }: {
 
       {details && (
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          <TextField label={P.name} value={row.name} onChange={(x) => onChange({ name: x })} max={60} />
-          <TextField label={P.phone} value={row.phone} onChange={(x) => onChange({ phone: x })} inputMode="tel" />
-          <TextField label={P.note} value={row.note} onChange={(x) => onChange({ note: x })} max={200} className="sm:col-span-2" />
+          <TextField find={null} label={P.name} value={row.name} onChange={(x) => onChange({ name: x })} max={60} />
+          <TextField find={null} label={P.phone} value={row.phone} onChange={(x) => onChange({ phone: x })} inputMode="tel" />
+          <TextField find={null} label={P.note} value={row.note} onChange={(x) => onChange({ note: x })} max={200} className="sm:col-span-2" />
         </div>
       )}
 
@@ -358,7 +358,7 @@ function PriceListEditor({ list, name, governorates, readOnly }: { list: PriceLi
     <fieldset disabled={readOnly || pending} className="flex min-w-0 flex-col gap-5 rounded-xl bg-bo-page p-4">
       <legend className="sr-only">{`${L.edit}: ${name}`}</legend>
       <ListFields v={v} e={errors} governorates={governorates} set={(k, x) => { setMsg(null); setV((o) => ({ ...o, [k]: x })); }} />
-      <TextField label={L.returnFee} hint={L.returnFeeHint} value={v.returnFee} onChange={(x) => { setMsg(null); setV((o) => ({ ...o, returnFee: x })); }}
+      <TextField find={null} label={L.returnFee} hint={L.returnFeeHint} value={v.returnFee} onChange={(x) => { setMsg(null); setV((o) => ({ ...o, returnFee: x })); }}
         error={errors.returnFee} inputMode="decimal" prefix="$" className="max-w-40" />
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-3">
@@ -427,10 +427,10 @@ function AddPartner({ kind, label, title, hint, onAdded }: {
     <fieldset disabled={pending} className="flex min-w-0 flex-col gap-3 rounded-xl border border-bo-accent p-4">
       <legend className="px-1 font-semibold">{title}</legend>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <TextField label={P.name} value={row.name} onChange={(x) => setRow((o) => ({ ...o, name: x }))} max={60} />
-        <TextField label={P.phone} value={row.phone} onChange={(x) => setRow((o) => ({ ...o, phone: x }))} inputMode="tel" />
+        <TextField find={null} label={P.name} value={row.name} onChange={(x) => setRow((o) => ({ ...o, name: x }))} max={60} />
+        <TextField find={null} label={P.phone} value={row.phone} onChange={(x) => setRow((o) => ({ ...o, phone: x }))} inputMode="tel" />
         {kind === "company" && (
-          <TextField label={P.note} value={row.note} onChange={(x) => setRow((o) => ({ ...o, note: x }))} max={200} className="sm:col-span-2" />
+          <TextField find={null} label={P.note} value={row.note} onChange={(x) => setRow((o) => ({ ...o, note: x }))} max={200} className="sm:col-span-2" />
         )}
       </div>
       <p className="text-sm text-bo-muted">{hint}</p>

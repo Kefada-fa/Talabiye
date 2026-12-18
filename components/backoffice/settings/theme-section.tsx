@@ -152,7 +152,7 @@ export function ThemeSection({ settings, design }: { settings: ShopSettings; des
           {v.palette === CUSTOM && (
             <div className="flex flex-col gap-4 rounded-xl border border-bo-border p-4">
               <p className="text-sm text-bo-muted">{th.customIntro}</p>
-              <Choice
+              <Choice find="theme.custom-mode"
                 label={th.customMode}
                 value={v.customMode}
                 options={[{ value: "light", label: th.light }, { value: "dark", label: th.dark }]}
@@ -253,7 +253,7 @@ function ColorInput({ label, value, fallback, error, onChange }: { label: string
   const id = useId();
   const shown = HEX.test(value) ? value : fallback;
   return (
-    <Field label={label} hint={th.colorHint} error={error} htmlFor={id}>
+    <Field find={null} label={label} hint={th.colorHint} error={error} htmlFor={id}>
       <div className="flex gap-2">
         <input
           type="color"

@@ -54,7 +54,7 @@ export function LinkPreviewSection({ settings }: { settings: ShopSettings }) {
         )
       }
     >
-      <TextField
+      <TextField find="link-preview.description"
         label={l.description}
         hint={l.descriptionHint}
         value={sec.value.description}
@@ -121,8 +121,8 @@ export function OrderingSection({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={() => sec.save(saveOrderingAction, (x) => validateOrdering(x).errors)}
     >
-      <Toggle label={o.open} hint={o.openHint} checked={v.acceptingOrders} onChange={(x) => sec.update("acceptingOrders", x)} />
-      <TextField
+      <Toggle find="ordering.open" label={o.open} hint={o.openHint} checked={v.acceptingOrders} onChange={(x) => sec.update("acceptingOrders", x)} />
+      <TextField find="ordering.closed-message"
         label={o.closedMessage}
         hint={fill(o.closedDefault, { shop: settings.name })}
         placeholder={o.closedPlaceholder}
@@ -134,13 +134,13 @@ export function OrderingSection({ settings }: { settings: ShopSettings }) {
         rows={2}
       />
       <div className="grid gap-5 md:grid-cols-2">
-        <TextField label={o.minOrder} hint={o.minOrderHint} value={v.minOrder} onChange={(x) => sec.update("minOrder", x)} error={sec.errors.minOrder} inputMode="decimal" prefix="$" />
-        <TextField label={o.maxPieces} hint={o.maxPiecesHint} value={v.maxPieces} onChange={(x) => sec.update("maxPieces", x)} error={sec.errors.maxPieces} inputMode="numeric" />
-        <TextField label={o.exchangeDays} hint={o.exchangeDaysHint} value={v.exchangeDays} onChange={(x) => sec.update("exchangeDays", x)} error={sec.errors.exchangeDays} inputMode="numeric" />
+        <TextField find="ordering.min-order" label={o.minOrder} hint={o.minOrderHint} value={v.minOrder} onChange={(x) => sec.update("minOrder", x)} error={sec.errors.minOrder} inputMode="decimal" prefix="$" />
+        <TextField find="ordering.max-pieces" label={o.maxPieces} hint={o.maxPiecesHint} value={v.maxPieces} onChange={(x) => sec.update("maxPieces", x)} error={sec.errors.maxPieces} inputMode="numeric" />
+        <TextField find="ordering.exchange-days" label={o.exchangeDays} hint={o.exchangeDaysHint} value={v.exchangeDays} onChange={(x) => sec.update("exchangeDays", x)} error={sec.errors.exchangeDays} inputMode="numeric" />
       </div>
       {/* Restaurant mode uses "Sold out today" instead (the shop page never shows the button there). */}
       {!settings.restaurantOn && (
-        <Toggle label={o.backInStock} hint={o.backInStockHint} checked={v.backInStockOn} onChange={(x) => sec.update("backInStockOn", x)} />
+        <Toggle find="ordering.back-in-stock" label={o.backInStock} hint={o.backInStockHint} checked={v.backInStockOn} onChange={(x) => sec.update("backInStockOn", x)} />
       )}
     </SectionCard>
   );
@@ -187,7 +187,7 @@ export function ListFields({
   const d = s.delivery;
   return (
     <>
-      <Choice
+      <Choice find={null}
         label={d.where}
         value={v.where}
         onChange={(x) => set("where", x)}
@@ -202,7 +202,7 @@ export function ListFields({
         <AreasEditor areas={v.areas} errors={e} onChange={(areas) => set("areas", areas)} whatsapp={whatsapp} />
       ) : (
         <>
-          <Choice
+          <Choice find={null}
             label={d.feeType}
             value={v.mode}
             onChange={(x) => set("mode", x)}
@@ -212,7 +212,7 @@ export function ListFields({
             ]}
           />
           {v.mode === "fixed" ? (
-            <TextField label={d.fixedFee} value={v.fixedFee} onChange={(x) => set("fixedFee", x)} error={e.fixedFee} inputMode="decimal" prefix="$" className="max-w-40" />
+            <TextField find={null} label={d.fixedFee} value={v.fixedFee} onChange={(x) => set("fixedFee", x)} error={e.fixedFee} inputMode="decimal" prefix="$" className="max-w-40" />
           ) : (
             <div className="flex flex-col gap-2">
               <p className="text-sm text-bo-muted">{d.perGovHint}</p>
@@ -266,9 +266,9 @@ export function ListFields({
         </>
       )}
 
-      <Toggle label={d.freeOn} checked={v.freeOn} onChange={(x) => set("freeOn", x)} />
+      <Toggle find={null} label={d.freeOn} checked={v.freeOn} onChange={(x) => set("freeOn", x)} />
       {v.freeOn && (
-        <TextField label={d.freeAbove} value={v.freeAbove} onChange={(x) => set("freeAbove", x)} error={e.freeAbove} inputMode="decimal" prefix="$" className="max-w-40" />
+        <TextField find={null} label={d.freeAbove} value={v.freeAbove} onChange={(x) => set("freeAbove", x)} error={e.freeAbove} inputMode="decimal" prefix="$" className="max-w-40" />
       )}
     </>
   );
@@ -307,16 +307,16 @@ function AreasEditor({
           return (
             <li key={a.id ?? `new-${i}`} className={`flex min-w-0 flex-col gap-3 rounded-bo-card border border-bo-border p-3 ${a.visible ? "" : "opacity-70"}`}>
               <div className="flex flex-wrap items-end gap-2">
-                <TextField label={d.areaName} value={a.name} onChange={(x) => set(i, { name: x })} error={err(i, "name")} max={AREA_NAME_MAX} placeholder={d.areaNamePlaceholder} className="min-w-40 flex-1" />
-                <TextField label={d.areaFee} value={a.fee} onChange={(x) => set(i, { fee: x })} error={err(i, "fee")} inputMode="decimal" prefix="$" className="w-32" />
+                <TextField find={null} label={d.areaName} value={a.name} onChange={(x) => set(i, { name: x })} error={err(i, "name")} max={AREA_NAME_MAX} placeholder={d.areaNamePlaceholder} className="min-w-40 flex-1" />
+                <TextField find={null} label={d.areaFee} value={a.fee} onChange={(x) => set(i, { fee: x })} error={err(i, "fee")} inputMode="decimal" prefix="$" className="w-32" />
               </div>
               <div className="grid gap-2 sm:grid-cols-3">
-                <TextField label={d.areaMin} hint={d.areaMinHint} value={a.minOrder} onChange={(x) => set(i, { minOrder: x })} error={err(i, "minOrder")} inputMode="decimal" prefix="$" />
-                <TextField label={d.areaFree} hint={d.areaFreeHint} value={a.freeOver} onChange={(x) => set(i, { freeOver: x })} error={err(i, "freeOver")} inputMode="decimal" prefix="$" />
-                <TextField label={d.areaExtra} hint={d.areaExtraHint} value={a.extraMinutes} onChange={(x) => set(i, { extraMinutes: x })} error={err(i, "extraMinutes")} inputMode="numeric" />
+                <TextField find={null} label={d.areaMin} hint={d.areaMinHint} value={a.minOrder} onChange={(x) => set(i, { minOrder: x })} error={err(i, "minOrder")} inputMode="decimal" prefix="$" />
+                <TextField find={null} label={d.areaFree} hint={d.areaFreeHint} value={a.freeOver} onChange={(x) => set(i, { freeOver: x })} error={err(i, "freeOver")} inputMode="decimal" prefix="$" />
+                <TextField find={null} label={d.areaExtra} hint={d.areaExtraHint} value={a.extraMinutes} onChange={(x) => set(i, { extraMinutes: x })} error={err(i, "extraMinutes")} inputMode="numeric" />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Toggle label={a.visible ? d.areaShown : d.areaHidden} checked={a.visible} onChange={(x) => set(i, { visible: x })} />
+                <Toggle find={null} label={a.visible ? d.areaShown : d.areaHidden} checked={a.visible} onChange={(x) => set(i, { visible: x })} />
                 <span className="flex-1" />
                 <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={fill(d.moveUp, { name: label })} className="min-h-11 min-w-11 rounded-xl border border-bo-border font-semibold disabled:opacity-40">↑</button>
                 <button type="button" disabled={i === areas.length - 1} onClick={() => move(i, 1)} aria-label={fill(d.moveDown, { name: label })} className="min-h-11 min-w-11 rounded-xl border border-bo-border font-semibold disabled:opacity-40">↓</button>
@@ -333,7 +333,7 @@ function AreasEditor({
         </button>
       )}
       {errors.areas && <p className="text-sm font-medium text-status-refused-fg">{errors.areas}</p>}
-      {whatsapp && <Toggle label={d.areasWhatsapp} hint={d.areasWhatsappHint} checked={whatsapp.on} onChange={whatsapp.set} />}
+      {whatsapp && <Toggle find={null} label={d.areasWhatsapp} hint={d.areasWhatsappHint} checked={whatsapp.on} onChange={whatsapp.set} />}
     </div>
   );
 }
@@ -354,8 +354,8 @@ export function ProductPageSection({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={() => sec.save(saveProductPageAction, (x) => validateProductPage(x).errors)}
     >
-      <Toggle label={pp.descriptionOn} checked={sec.value.descriptionOn} onChange={(x) => sec.update("descriptionOn", x)} />
-      <TextField
+      <Toggle find="product-page.description" label={pp.descriptionOn} checked={sec.value.descriptionOn} onChange={(x) => sec.update("descriptionOn", x)} />
+      <TextField find="product-page.low-stock"
         label={pp.lowStock}
         hint={pp.lowStockHint}
         value={sec.value.lowStockAt}
@@ -387,8 +387,8 @@ export function PolicySection({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={() => sec.save(savePolicyAction, (x) => validatePolicy(x).errors)}
     >
-      <Toggle label={po.on} checked={v.policyOn} onChange={(x) => sec.update("policyOn", x)} />
-      <TextField label={po.text} value={v.policyText} onChange={(x) => sec.update("policyText", x)} error={sec.errors.policyText} max={1000} multiline rows={5} />
+      <Toggle find="policy.on" label={po.on} checked={v.policyOn} onChange={(x) => sec.update("policyOn", x)} />
+      <TextField find="policy.text" label={po.text} value={v.policyText} onChange={(x) => sec.update("policyText", x)} error={sec.errors.policyText} max={1000} multiline rows={5} />
       {v.policyOn ? (
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold text-bo-ink">{po.preview}</span>
@@ -424,8 +424,8 @@ export function ReviewsSection({ settings }: { settings: ShopSettings }) {
       savedAt={sec.savedAt}
       onSave={() => sec.save(saveReviewsAction)}
     >
-      <Toggle label={r.on} checked={sec.value.reviewsOn} onChange={(x) => sec.update("reviewsOn", x)} />
-      <Toggle label={r.approval} hint={r.approvalHint} checked={sec.value.needApproval} onChange={(x) => sec.update("needApproval", x)} />
+      <Toggle find="reviews.on" label={r.on} checked={sec.value.reviewsOn} onChange={(x) => sec.update("reviewsOn", x)} />
+      <Toggle find="reviews.approval" label={r.approval} hint={r.approvalHint} checked={sec.value.needApproval} onChange={(x) => sec.update("needApproval", x)} />
     </SectionCard>
   );
 }

@@ -3461,6 +3461,16 @@ export const en = {
       toggleMenu: "Show or hide the settings list",
       toggleGroup: "Show or hide {group}",
       chooseSection: "Choose what you want to change.",
+      // Step 14.5: search box (Settings home + every section page)
+      search: {
+        label: "Search settings",
+        placeholder: "Search settings — e.g. delivery fee, TVA, توصيل",
+        recent: "Recently opened",
+        clearRecent: "Clear",
+        none: "Nothing found for “{q}”. Try another word.",
+        count: { one: "{n} result", other: "{n} results" },
+        kinds: { section: "Page", card: "Card", field: "Setting" },
+      },
       readOnly: "Only the shop owner can change settings. You can see them, but not edit them.",
       save: "Save",
       saving: "Saving…",
