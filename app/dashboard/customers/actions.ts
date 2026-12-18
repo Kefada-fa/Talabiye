@@ -80,3 +80,36 @@ export async function searchCustomersAction(q: string): Promise<{ id: string; na
     id: String(r.id), name: (r.name as string) ?? null, phone: (r.phone as string) ?? null, email: (r.email as string) ?? null, orders: Number(r.orders ?? 0),
   }));
 }
+
+/** Step 14.3: block (reason 3–200) / unblock — right customer_block, a customer of the picked shop only. */
+export async function blockCustomerAction(personId: string, reason: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !can(ctx.current.role, "customer_block") || !isUuid(personId)) return { ok: false, error: C.error };
+  const text = typeof reason === "string" ? reason.trim().replace(/\s+/g, " ") : "";
+  if (text.length < 3 || text.length > 200) return { ok: false, error: C.blockShort };
+  const c = await getCustomer(personId);
+  if (!c || c.shopId !== ctx.current.id) return { ok: false, error: C.error };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("customer_block", { p_person: personId, p_reason: text });
+  if (error && !error.message.includes("already_blocked")) {
+    console.error("[customer block]", error.message);
+    return { ok: false, error: error.message.includes("block_reason") ? C.blockShort : C.error };
+  }
+  revalidatePath("/dashboard/customers");
+  return { ok: true };
+}
+
+export async function unblockCustomerAction(personId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await getDashboardContext();
+  if (!ctx.current || !can(ctx.current.role, "customer_block") || !isUuid(personId)) return { ok: false, error: C.error };
+  const c = await getCustomer(personId);
+  if (!c || c.shopId !== ctx.current.id) return { ok: false, error: C.error };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("customer_unblock", { p_person: personId });
+  if (error) {
+    console.error("[customer unblock]", error.message);
+    return { ok: false, error: C.error };
+  }
+  revalidatePath("/dashboard/customers");
+  return { ok: true };
+}

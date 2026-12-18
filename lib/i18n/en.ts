@@ -688,6 +688,7 @@ export const en = {
     },
     // place_order's restaurant refusals (lib/checkout/order-errors.ts)
     orderErrors: {
+      customer_blocked: "We can't take this order online. Please contact the shop on WhatsApp.",
       reward_type: "This reward can't be used for this kind of order.",
       reward_gone: "This reward was already used or has expired. Choose another one or keep it for later.",
       reward_points: "You don't have enough points for this reward.",
@@ -2683,6 +2684,19 @@ export const en = {
       bothEmails: "Both have an email account — a customer can have only one email.",
       alreadyLinked: "These are already the same customer.",
       cancel: "Cancel",
+      // 14.3 block
+      blocked: "Blocked",
+      blockedLine: "Blocked: {reason}",
+      blockedBy: "By {name} · {date}",
+      blockedHint: "Can't order on your website or from a table QR. You can still enter orders for them (+ New order).",
+      block: "Block",
+      blockTitle: "Block this customer",
+      blockReason: "Reason (only your team sees it)",
+      blockReasonHint: "e.g. Refused 3 deliveries",
+      blockConfirm: "Block",
+      blockShort: "Write a reason (at least 3 characters).",
+      unblock: "Unblock",
+      refusedHint: { one: "Refused {n}× at your shop — block?", other: "Refused {n}× at your shop — block?" },
       // 14.2 export
       exportCsv: "Export CSV",
       exportHint: "Downloads the customers shown (with your search and filters), up to 5,000.",

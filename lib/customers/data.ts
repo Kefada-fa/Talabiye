@@ -30,6 +30,7 @@ export type CustomerRow = {
   points: number;
   ready: number;
   hasAccount: boolean;
+  blocked: boolean;
 };
 export type LoyaltyInfo = { kind: "off" | "stamps" | "points"; perCard: number };
 export type CustomerList = { total: number; rows: CustomerRow[]; contact: boolean; loyalty: LoyaltyInfo; areas: string[] };
@@ -45,6 +46,7 @@ function readRow(r: Row): CustomerRow {
     orders: num(r.orders), spent: num(r.spent), lastAt: str(r.last_at), sources: sources(r.sources),
     refusedHere: num(r.refused_here), refusedElsewhere: num(r.refused_elsewhere),
     stamps: num(r.stamps), points: num(r.points), ready: num(r.ready), hasAccount: r.has_account === true,
+    blocked: r.blocked === true,
   };
 }
 
@@ -192,4 +194,19 @@ export async function getExports(shopId: string): Promise<{ at: string; text: st
   const { data, error } = await supabase.rpc("customers_exports", { p_shop: shopId });
   if (error || !Array.isArray(data)) return [];
   return (data as Row[]).map((h) => ({ at: String(h.at), text: String(h.text), who: String(h.who) }));
+}
+
+export type CustomerBlock = { reason: string; at: string; by: string | null };
+
+/** Step 14.3: the block (if any) + times refused at this shop. */
+export async function getCustomerStatus(personId: string): Promise<{ blocked: CustomerBlock | null; refusedHere: number }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customer_status", { p_person: personId });
+  if (error || !data) return { blocked: null, refusedHere: 0 };
+  const d = data as Row;
+  const b = d.blocked && typeof d.blocked === "object" ? (d.blocked as Row) : null;
+  return {
+    blocked: b ? { reason: String(b.reason ?? ""), at: String(b.at ?? ""), by: str(b.by) } : null,
+    refusedHere: num(d.refused_here),
+  };
 }

@@ -6,7 +6,7 @@ import { fill, plural, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { can } from "@/lib/backoffice/rights";
-import { getCustomer, getCustomerLinks, type CustomerOrder } from "@/lib/customers/data";
+import { getCustomer, getCustomerLinks, getCustomerStatus, type CustomerOrder } from "@/lib/customers/data";
 import { invoiceLink } from "@/lib/invoices/share";
 import { invoiceState, isFinished } from "@/lib/orders/invoices";
 import { addressLines } from "@/lib/orders/address";
@@ -17,6 +17,7 @@ import { Card } from "@/components/backoffice/ui";
 import { InvoiceChip } from "@/components/backoffice/invoices/invoice-chip";
 import { CustomerLoyalty, CustomerNote } from "@/components/backoffice/customers/customer-bits";
 import { CustomerLinks } from "@/components/backoffice/customers/customer-links";
+import { CustomerBlockBox } from "@/components/backoffice/customers/customer-block";
 
 export const metadata: Metadata = { title: t.backoffice.customers.title };
 
@@ -47,7 +48,7 @@ async function CustomerContent({ params }: { params: PageProps<"/dashboard/custo
   // Another shop was picked in the switcher (it keeps the same page): go to THAT shop's customers.
   if (c.shopId !== ctx.current.id) redirect("/dashboard/customers");
   const role = ctx.current.role;
-  const links = await getCustomerLinks(c.id);
+  const [links, status] = await Promise.all([getCustomerLinks(c.id), getCustomerStatus(c.id)]);
   const slug = ctx.current.slug;
   const newOrderHref = c.contact && c.phone ? `/dashboard/live/new?phone=${encodeURIComponent(c.phone)}` : "/dashboard/live/new";
   return (
@@ -60,6 +61,7 @@ async function CustomerContent({ params }: { params: PageProps<"/dashboard/custo
           )}
           {can(role, "create_order") && <Link href={newOrderHref} className={`${btn} bg-bo-accent text-white hover:bg-bo-accent-hover`}>{T.newOrder}</Link>}
         </div>
+        <CustomerBlockBox personId={c.id} blocked={status.blocked} refusedHere={status.refusedHere} canBlock={can(role, "customer_block")} />
         {(c.refusedHere > 0 || c.refusedElsewhere > 0) && (
           <p className="flex flex-wrap gap-2">
             {c.refusedHere > 0 && <span className="rounded-full bg-status-refused-bg px-2.5 py-1 text-xs font-semibold text-status-refused-fg">{plural(c.refusedHere, T.refusedHere)}</span>}

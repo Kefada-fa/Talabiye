@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'customers_export', 'customers_exports', 'customer_link', 'customer_unlink', 'customer_links', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'customers_export', 'customers_exports', 'customer_link', 'customer_unlink', 'customer_links', 'customer_block', 'customer_unblock', 'customer_status', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -8001,6 +8001,96 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.as_owner(); select pg_temp.new_order('{"discount": 25, "delivery_fee": 0}')$q$)),
 ('anon', 'exchange: not from the browser without a login',
   pg_temp.sec_check('anon', null, $q$select public.order_exchange(gen_random_uuid(), '{}')$q$, 'error', 'permission denied'));
+
+-- =====================================================================
+-- G28. Step 14.3: blocking customers (migration 20270106120000)
+-- =====================================================================
+insert into sec_results (who, test, result) values
+('staff', 'block: a reason is required (3–200 characters)',
+  pg_temp.sec_check(null, null, $q$select public.customer_block(pg_temp.pa(), ' x ')$q$, 'error', 'block_reason',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff()$q$)),
+('staff', 'block: staff block with a reason → status + history line with who',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where public.customer_status(pg_temp.pa()) -> 'blocked' ->> 'reason' = 'Refused 3 times'
+         and public.customer_status(pg_temp.pa()) -> 'blocked' ->> 'by' is not null
+         and exists (select 1 from public.customer_history h where h.person_id = pg_temp.pa() and h.text = 'Blocked: Refused 3 times')$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pa(), 'Refused 3 times')$q$)),
+('customer', 'block: a website order from a blocked PHONE is refused (neutral code)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.demo_order(p_phone => '70555111')$q$, 'error', 'customer_blocked',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pa(), 'Fake orders')$q$)),
+('customer', 'block: a website order with a blocked EMAIL (new phone) is refused when the email is linked',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.demo_order(p_phone => '70555999'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test')$q$,
+    'error', 'customer_blocked',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pb(), 'Fake orders')$q$)),
+('customer', 'block: linked records share the block (phone blocked → its linked email is blocked too)',
+  pg_temp.sec_check(null, null,
+    $q$select pg_temp.demo_order(p_phone => '70555888'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test')$q$,
+    'error', 'customer_blocked',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_link(pg_temp.pa(), pg_temp.pb()); select public.customer_block(pg_temp.pa(), 'Fake orders')$q$)),
+('customer', 'block: other customers still order (control)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.demo_order(p_phone => '70555777') ->> 'ok')::boolean$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pa(), 'Fake orders')$q$)),
+('staff', 'block: the SHOP can still enter an order for a blocked customer (+ New order)',
+  pg_temp.sec_check(null, null, $q$select 1 where (pg_temp.no()).source = 'whatsapp' and (pg_temp.no()).customer_id is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pa(), 'Fake orders'); select pg_temp.new_order('{"phone": "70555111"}')$q$)),
+('staff', 'block: + New order''s phone lookup shows the block',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where public.customer_lookup(pg_temp.demo_id(), '70555111') -> 'blocked' ->> 'reason' = 'Fake orders'
+         and public.customer_lookup(pg_temp.demo_id(), '70555111') ->> 'person' = pg_temp.pa()::text$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pa(), 'Fake orders')$q$)),
+('staff', 'block: the Customers list marks them',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from jsonb_array_elements(pg_temp.cust('70555111') -> 'rows') r where (r ->> 'blocked')::boolean$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pa(), 'Fake orders')$q$)),
+('customer', 'unblock: they can order online again + history line',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (pg_temp.demo_order(p_phone => '70555111') ->> 'ok')::boolean
+         and exists (select 1 from public.customer_history h where h.person_id = pg_temp.pa() and h.text = 'Unblocked')$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff');
+      select pg_temp.demo_order(p_phone => '70555111');
+      select pg_temp.demo_order(p_phone => '70555222'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pa(), 'Fake orders'); select public.customer_unblock(pg_temp.pa())$q$)),
+('database', 'block: an OLD order of a blocked customer can still be edited / get its email corrected',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (select account_id from public.orders where id = current_setting('test.old')::uuid) is not null$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111'); select set_config('test.old', pg_temp.last_order_id()::text, false);
+      update public.orders set created_at = now() - interval '1 day' where id = current_setting('test.old')::uuid;
+      select pg_temp.as_staff(); select public.customer_block(pg_temp.pa(), 'Fake orders');
+      select private.set_order_email(current_setting('test.old')::uuid, 'later@example.test')$q$)),
+('non-member', 'block: another shop''s member can''t block',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
+    $q$select public.customer_block(pg_temp.pa(), 'Fake orders')$q$, 'error', 'Customer not found',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111')$q$)),
+('anon', 'block: not from the browser without a login',
+  pg_temp.sec_check('anon', null, $q$select public.customer_block(gen_random_uuid(), 'x')$q$, 'denied'));
 
 -- =====================================================================
 -- RESULTS

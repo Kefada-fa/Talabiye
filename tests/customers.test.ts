@@ -46,7 +46,7 @@ import type { ExportRow } from "../lib/customers/data";
 const row = (o: Partial<ExportRow> = {}): ExportRow => ({
   id: "x", name: "نادين", phone: "+96170111013", email: "nadine@example.com", area: "Hamra", lang: "ar", orders: 3, spent: 64.5,
   lastAt: "2026-12-10T10:00:00Z", firstAt: "2026-11-01T21:30:00Z", sources: ["website", "whatsapp"], refusedHere: 0, refusedElsewhere: 1,
-  stamps: 4, points: 120, ready: 1, hasAccount: true, phones: ["+96170111013", "+96103123456"], note: "=SUM(A1) VIP", ...o,
+  stamps: 4, points: 120, ready: 1, hasAccount: true, blocked: false, phones: ["+96170111013", "+96103123456"], note: "=SUM(A1) VIP", ...o,
 });
 const lines = (csv: string) => csv.replace(/^﻿/, "").trim().split("\r\n");
 
@@ -73,4 +73,12 @@ test("customers CSV: without the contact right, NO phone / email columns at all"
 test("customers CSV: no email account = empty loyalty cells", () => {
   const [, first] = lines(customersCsv([row({ hasAccount: false })], { contact: true, loyalty: { kind: "stamps", perCard: 8 } }));
   assert.match(first, /"Website, WhatsApp","","","1",/);
+});
+
+import { orderErrorText } from "../lib/checkout/order-errors";
+
+test("blocked customer: the checkout shows the neutral message (never the word blocked)", () => {
+  const text = orderErrorText("customer_blocked", null);
+  assert.equal(text, "We can't take this order online. Please contact the shop on WhatsApp.");
+  assert.doesNotMatch(text ?? "", /block/i);
 });

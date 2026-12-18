@@ -23,7 +23,9 @@ export type LookupAddress = {
   neighbourhood: string | null; street: string | null; details: string | null; building: string | null; floor: string | null;
   apartment: string | null; landmark: string | null; lat: number | null; lng: number | null;
 };
-export type Lookup = { phoneOk: boolean; known: boolean; name: string | null; email: string | null; orders: number; refused: number; addresses: LookupAddress[] };
+export type Lookup = { phoneOk: boolean; known: boolean; name: string | null; email: string | null; orders: number; refused: number; addresses: LookupAddress[];
+  /** Step 14.3: blocked (the shop can still enter the order) + the customer's page. */
+  blocked: string | null; person: string | null };
 
 const s = (x: unknown) => (typeof x === "string" && x.trim() ? x : null);
 const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -47,6 +49,8 @@ export async function lookupPhoneAction(phone: string): Promise<Lookup | null> {
     email: s(d.email),
     orders: Number(d.orders ?? 0),
     refused: Number(d.refused ?? 0),
+    blocked: d.blocked && typeof d.blocked === "object" ? s((d.blocked as Record<string, unknown>).reason) ?? "—" : null,
+    person: s(d.person),
     addresses: (Array.isArray(d.addresses) ? (d.addresses as Record<string, unknown>[]) : []).map((a) => ({
       areaId: s(a.area_id), areaName: s(a.area_name), governorate: s(a.governorate), district: s(a.district), city: s(a.city),
       neighbourhood: s(a.neighbourhood), street: s(a.street), details: s(a.details), building: s(a.building), floor: s(a.floor),

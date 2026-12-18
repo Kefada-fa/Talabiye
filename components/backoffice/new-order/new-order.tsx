@@ -542,6 +542,12 @@ function NewOrderForm({ setup, startCounter, onSaved, edit, exchange, startPhone
               {!looking && lookup && lookup.refused > 0 && (
                 <span className="rounded-full bg-status-refused-bg px-3 py-1 font-semibold text-status-refused-fg">{plural(lookup.refused, N.customer.refused)}</span>
               )}
+              {!looking && lookup && phoneE164 && lookup.blocked && (
+                <a href={lookup.person ? `/dashboard/customers/${lookup.person}` : undefined} target="_blank" rel="noopener"
+                  className="rounded-full bg-status-refused-fg px-3 py-1 font-semibold text-white" dir="auto">
+                  {fill(t.backoffice.customers.blockedLine, { reason: lookup.blocked })}
+                </a>
+              )}
             </div>
             <label className={label}>
               {N.customer.name}{counter ? ` ${N.counter.optional}` : ""}

@@ -96,6 +96,7 @@ function Row({ r, loyalty }: { r: CustomerRow; loyalty: LoyaltyInfo }) {
           </span>
         </span>
         <span className="flex flex-wrap items-center gap-2">
+          {r.blocked && <span className={`${chip} bg-status-refused-fg text-white`}>{T.blocked}</span>}
           {r.refusedElsewhere > 0 && <span className={`${chip} bg-status-refused-bg text-status-refused-fg`}>{plural(r.refusedElsewhere, T.refusedChip)}</span>}
           {r.ready > 0 && <span className={`${chip} bg-status-paid-bg text-status-paid-fg`}>{plural(r.ready, T.readyChip)}</span>}
           {rewards && <span className={`${chip} bg-bo-page`}>{rewards}</span>}

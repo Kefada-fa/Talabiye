@@ -1323,6 +1323,15 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     customers"; `customers_exports(shop)` = last 20 ("Export history" on the list). Both list + export use
     `private.customers_query`; the page list never carries notes. CSV `/dashboard/customers/export?<same filters>` =
     `customersCsv` (`lib/customers/csv.ts`): without customers_contact_view the Phone / Email COLUMNS are left out.
+  - **14.3 blocking (migration 20270106120000):** `shop_customers.blocked_at / blocked_reason (3–200) / blocked_by`; a
+    GROUP is blocked when ANY of its records is (`private.group_block`, so link / unlink never loses a block).
+    `customer_block(person, reason)` / `customer_unblock` (right customer_block, history lines), `customer_status(person)`
+    (block + times refused HERE → "Refused 3× at your shop — block?" hint from 3). Trigger `orders_zb_blocked_customer`
+    (BEFORE INSERT / UPDATE OF customer_id, account_id, only while the order is being placed: `created_at >= now()`)
+    refuses source website / table from a blocked phone OR email account (P0010 `customer_blocked` → the neutral "We
+    can't take this order online. Please contact the shop on WhatsApp." — never says blocked); shop-entered orders and
+    staff table rounds (`app.staff_round`) are allowed. `customer_lookup` returns `blocked` + `person` → red
+    "Blocked: <reason>" chip on + New order (links to the customer); list chip "Blocked" (customers_find rows `blocked`).
 
 ## Notifications
 

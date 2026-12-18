@@ -19,6 +19,8 @@ const CODES = [
   "reward_type", "reward_gone", "reward_points", "reward_min", "reward_item", "reward_signin", "reward_email", "reward_bill_taken", "email_bad",
   // Counter sale (Step 12 Part 4)
   "cash_short",
+  // Blocked customer (Step 14.3) — neutral words, never says "blocked"
+  "customer_blocked",
   // Editing an order (Step 12 Part 5)
   "edit_locked", "edit_empty", "edit_not_covered",
   // Exchange (Step 12 Part 7)
