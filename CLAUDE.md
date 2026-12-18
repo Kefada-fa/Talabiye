@@ -1341,6 +1341,18 @@ extras + demo shops (done).** ("10b" is the later Restaurant mode.)
     saves the group's phones / emails (`private.group_contacts`: records + their orders) in `blocked_phones / blocked_emails`;
     `private.group_block` also counts a customer whose phone record / email account is in such a list (checkout,
     list, + New order, customer page); Unblock from either page lifts it (`private.group_blockers`).
+  - **14.4 back in stock (migration 20270106130000):** `shops.back_in_stock_on` (owners, default OFF; Settings → Taking
+    orders; never Restaurant mode = `private.back_in_stock_live`). OFF = button hidden, new requests refused, lists empty —
+    requests KEPT. `stock_waits` (item + option or any option, +961 phone, account when signed in on that device, language,
+    60 days; ONE open per item + option + phone; no direct access). SERVER-ONLY `stock_wait_add` (admin client,
+    `askBackInStockAction` in `app/[slug]/p/[productId]/actions.ts`; honeypot; limits `stock_ip` 60/h, `stock_phone`
+    10/day via `private.hit_key`; only when `private.wait_in_stock` is false). Item page `BackInStock`
+    (`soldOutChoices` in `lib/storefront/back-in-stock.ts`: counted stock 0 only, never deals; all options sold out → "any"
+    first; a quiet link while other options can be bought). Back office (right back_in_stock_view): `/dashboard/back-in-stock`
+    (`stock_waits_list`: back first with WhatsApp (`backInStockMessage`, EN/AR, `lib/stock/waits.ts`) + "Notified"
+    (`stock_wait_notified`) + "Email them" (`stock_wait_email` → outbox event `stock.back`: `order_id` null +
+    `wait_id`; sent by processOutbox, skipped when sold out again / shop suspended), then "Still sold out"), notice on Home +
+    Live (`stock_waits_back`, `BackInStockNotice`), link from Inventory, "Waiting for" on the customer page (`customer_waits`).
 
 ## Notifications
 

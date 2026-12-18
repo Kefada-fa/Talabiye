@@ -59,6 +59,8 @@ export type ShopSettings = {
   maxPieces: number;
   /** Step 12: days after delivery / pickup an order can still be exchanged (null = no limit). */
   exchangeDays: number | null;
+  /** Step 14.4 "Tell me when it's back" (never shown for Restaurant mode). */
+  backInStockOn: boolean;
   /** Step 13: the invoice's "Return & exchange policy" box ({en, ar, fr}; null = built from the exchange days). */
   invoicePolicy: Localized | null;
   /** Step 13: item codes under the item names on the invoice. */

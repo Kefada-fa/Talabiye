@@ -84,7 +84,7 @@ const loadShop = cache(async (slug: string): Promise<StoreShop | null> => {
         "day_choice_on, day_today_until, day_max_ahead, landmark_on, whatsapp_float_on, lbp_on, lbp_rate, " +
         "languages, default_language, sections, about_text, contact_text, reviews_on, maps_url, translations, " +
         "shop_type, filters, hours, address_text, tiktok, x_handle, call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, orders_paused_at, areas_whatsapp_on, " +
-        "tva_on, tva_rate, tva_included, tva_on_delivery, tva_number",
+        "tva_on, tva_rate, tva_included, tva_on_delivery, tva_number, back_in_stock_on",
     )
     .eq("slug", slug)
     .eq("is_active", true)
@@ -122,6 +122,7 @@ const loadShop = cache(async (slug: string): Promise<StoreShop | null> => {
     tagline: (s.tagline as string | null) ?? null,
     pickupNote: (s.pickup_note as string | null) ?? null,
     acceptingOrders: s.accepting_orders !== false,
+    backInStockOn: s.back_in_stock_on === true,
     ordersPausedAt: (s.orders_paused_at as string | null) ?? null,
     closedMessage: (s.closed_message as string | null) ?? null,
     minOrder: num(s.min_order_amount as number | string | null),

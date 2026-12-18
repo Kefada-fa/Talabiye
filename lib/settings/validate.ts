@@ -130,7 +130,7 @@ export function validateLinkPreview(input: { description?: string }): Result<{ d
   return { value: { description }, errors };
 }
 
-export type OrderingInput = { acceptingOrders: boolean; closedMessage: string; minOrder: string; maxPieces: string; exchangeDays?: string };
+export type OrderingInput = { acceptingOrders: boolean; closedMessage: string; minOrder: string; maxPieces: string; exchangeDays?: string; backInStockOn?: boolean };
 export function validateOrdering(input: Partial<OrderingInput>) {
   const errors: FieldErrors = {};
   const closed = optText(input.closedMessage);
@@ -140,7 +140,8 @@ export function validateOrdering(input: Partial<OrderingInput>) {
   // Exchange days: empty = no limit (left out = unchanged).
   const ex = input.exchangeDays === undefined ? undefined : str(input.exchangeDays).trim() === "" ? null : wholeNumber(errors, "exchangeDays", input.exchangeDays, 1, 365);
   return {
-    value: { accepting_orders: bool(input.acceptingOrders), closed_message: closed, min_order_amount: min, max_pieces: maxPieces, ...(ex === undefined ? {} : { exchange_days: ex }) },
+    value: { accepting_orders: bool(input.acceptingOrders), closed_message: closed, min_order_amount: min, max_pieces: maxPieces, ...(ex === undefined ? {} : { exchange_days: ex }),
+             ...(input.backInStockOn === undefined ? {} : { back_in_stock_on: bool(input.backInStockOn) }) },
     errors,
   };
 }

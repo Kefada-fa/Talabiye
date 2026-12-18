@@ -120,6 +120,7 @@ async function ProductDetails({ params }: { params: Props["params"] }) {
         rating={rating.get(product.id) ?? null}
         reader={reader}
         dish={dish}
+        backInStock={shop.backInStockOn && !menu?.settings.restaurantOn}
       >
         <TypesNote product={product} offered={offeredTypes(shop, menu)} />
         {product.salePrice !== null && product.saleEndsAt && <SaleEndsNotice endsAt={product.saleEndsAt} />}

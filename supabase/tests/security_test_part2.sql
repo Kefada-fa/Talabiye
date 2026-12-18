@@ -1847,7 +1847,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'customers_export', 'customers_exports', 'customer_link', 'customer_unlink', 'customer_links', 'customer_block', 'customer_unblock', 'customer_status', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'customers_export', 'customers_exports', 'customer_link', 'customer_unlink', 'customer_links', 'customer_block', 'customer_unblock', 'customer_status', 'stock_waits_list', 'stock_waits_back', 'stock_wait_notified', 'stock_wait_email', 'customer_waits', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -3135,6 +3135,155 @@ returns text language sql security definer as $f$
   select token from public.order_review_tokens where order_id = pg_temp.last_order_id()
 $f$;
 
+insert into sec_results (who, test, result) values
+('server', 'review: a delivered order can be reviewed, waits for the shop (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where pg_temp.rv_send() ->> 'status' = 'pending'$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('server', 'review: a picked-up order can be reviewed (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where pg_temp.rv_send() ->> 'status' = 'pending'$q$, 'rows',
+    p_setup => $q$update public.shops set pickup_on = true, reviews_on = true where id = pg_temp.demo_id();
+      select pg_temp.demo_order(p_method => 'pickup', p_gov => null, p_district => null, p_street => null); select pg_temp.pay_last_order();
+      select 1 from public.orders where id = pg_temp.last_order_id() and stage = 'picked_up'$q$)),
+('server', 'review: only ONE review per order',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.rv_send(4)$q$, 'error', 'review_done',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
+('server', 'review: an order not delivered yet can''t be reviewed (even with its token)',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.review_send(pg_temp.rv_token_any(), 5, 'x', true, null, '{}')$q$, 'error', 'review_closed',
+    p_setup => $q$update public.shops set reviews_on = true where id = pg_temp.demo_id(); select pg_temp.demo_order()$q$)),
+('server', 'review: a returned order can''t be reviewed',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.review_send(pg_temp.rv_token_any(), 5, 'x', true, null, '{}')$q$, 'error', 'review_closed',
+    p_setup => $q$update public.shops set reviews_on = true where id = pg_temp.demo_id(); select pg_temp.on_way();
+      select public.order_return(pg_temp.last_order_id(), 'refused_door', true, null)$q$)),
+('server', 'review: a made-up token is refused',
+  pg_temp.sec_check('service_role', null,
+    $q$select public.review_send(repeat('a', 48), 5, 'x', true, null, '{}')$q$, 'error', 'review_closed',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('server', 'review: shop with reviews off refuses',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.rv_send()$q$, 'error', 'review_closed',
+    p_setup => $q$select pg_temp.rv_ready(); update public.shops set reviews_on = false where id = pg_temp.demo_id()$q$)),
+('server', 'review: thumbs only for items of THIS order',
+  pg_temp.sec_check('service_role', null,
+    $q$select pg_temp.rv_send(5, '{}', jsonb_build_object(pg_temp.demo_item('Cotton T-Shirt')::text, 'up'))$q$, 'error', 'review_thumbs',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('server', 'review: 0 or 6 stars refused',
+  pg_temp.sec_check('service_role', null, $q$select pg_temp.rv_send(6)$q$, 'error', 'review_stars',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('server', 'review: a photo of ANOTHER shop''s folder is refused',
+  pg_temp.sec_check('service_role', null,
+    $q$select pg_temp.rv_send(5, array[gen_random_uuid() || '/' || gen_random_uuid() || '.webp'])$q$, 'error', 'review_photos',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('server', 'review: more than 3 photos refused',
+  pg_temp.sec_check('service_role', null,
+    $q$select pg_temp.rv_send(5, array(select pg_temp.demo_id() || '/' || gen_random_uuid() || '.webp' from generate_series(1, 4)))$q$, 'error', 'review_photos',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('server', 'review: 3 photos of the shop''s own folder are saved (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select pg_temp.rv_send(5, array(select pg_temp.demo_id() || '/' || gen_random_uuid() || '.webp' from generate_series(1, 3)));
+       select 1 from public.order_reviews where id = pg_temp.rv_id() and cardinality(photos) = 3$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('database', 'review: the name shown is "First L." or nothing (Anonymous)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where private.short_name('  Rania   Khoury ') = 'Rania K.' and private.short_name('Rania') = 'Rania'
+         and private.short_name('') is null$q$, 'rows')),
+('server', 'review page: never the phone, prices, address or total',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.review_order(pg_temp.review_token())::text ~* '(phone|price|address|total|\+961)'$q$, 'empty',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('server', 'review page: an order not delivered gives nothing',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.review_order(pg_temp.rv_token_any()) is not null$q$, 'empty',
+    p_setup => $q$update public.shops set reviews_on = true where id = pg_temp.demo_id(); select pg_temp.demo_order()$q$)),
+('server', 'review page: after sending, it shows the review (thank-you preview) (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.review_order(pg_temp.review_token()) -> 'review' ->> 'stars' = '5'$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
+('anon', 'review: pending reviews are not public',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.order_reviews_public where shop_id = pg_temp.demo_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
+('anon', 'review: approved straight away when the shop doesn''t check first (control)',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.order_reviews_public where stars = 5 and name_shown = 'Test'$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready(); update public.shops set reviews_need_approval = false where id = pg_temp.demo_id();
+      select pg_temp.rv_send()$q$)),
+('anon', 'review: the public view never has the order or customer',
+  pg_temp.sec_check('anon', null, $q$select order_id from public.order_reviews_public$q$, 'error', 'does not exist')),
+('anon', 'review: a thumbs down never shows as "liked"',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.order_reviews_public where shop_id = pg_temp.demo_id() and cardinality(liked) > 0$q$, 'empty',
+    p_setup => $q$select pg_temp.rv_ready(); update public.shops set reviews_need_approval = false where id = pg_temp.demo_id();
+      select pg_temp.rv_send(2, '{}', jsonb_build_object(pg_temp.demo_item('Building Blocks Set')::text, 'down'))$q$)),
+('anon', 'review: the reviews tables are never public',
+  pg_temp.sec_check('anon', null, $q$select 1 from public.order_reviews union all select 1 from public.order_review_items$q$, 'denied')),
+('anon', 'review: the public can''t send a review directly',
+  pg_temp.sec_check('anon', null, $q$select public.review_send(repeat('a', 48), 5, 'x', true, null, '{}')$q$, 'denied')),
+('authenticated', 'review: logged-in users can''t send a review directly',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.review_send(repeat('a', 48), 5, 'x', true, null, '{}')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('staff', 'review: staff read their shop''s reviews (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 from public.order_reviews where id = pg_temp.rv_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_staff()$q$)),
+('staff', 'review: staff can''t approve',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.review_decide(pg_temp.rv_id(), 'approved')$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_staff()$q$)),
+('staff', 'review: nobody edits a review directly (stars, text)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$update public.order_reviews set stars = 1, status = 'approved'$q$, 'denied',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_owner()$q$)),
+('owner', 'review: owner approves → it is public (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.review_decide(pg_temp.rv_id(), 'approved'); select 1 from public.order_reviews_public where id = pg_temp.rv_id()$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_owner()$q$)),
+('owner', 'review: owner hides → it is gone from the public view',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.review_decide(pg_temp.rv_id(), 'hidden'); select 1 from public.order_reviews_public where id = pg_temp.rv_id()$q$, 'empty',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_owner();
+      select public.review_decide(pg_temp.rv_id(), 'approved')$q$)),
+('owner', 'review: owner replies, the reply is public with the review (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.review_reply(pg_temp.rv_id(), 'Thank you!'); select 1 from public.order_reviews_public where reply = 'Thank you!'$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_owner();
+      select public.review_decide(pg_temp.rv_id(), 'approved')$q$)),
+('owner', 'review: a reply is plain text like the review — "<i>" is kept as typed (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$select public.review_reply(pg_temp.rv_id(), 'Thanks <i>so</i> much'); select 1 from public.order_reviews where id = pg_temp.rv_id() and reply = 'Thanks <i>so</i> much'$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_owner()$q$)),
+('other shop', 'review: another shop''s owner can''t approve, hide or reply',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select public.review_reply(pg_temp.rv_id(), 'hi')$q$, 'error', 'Only the shop owner',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
+('other shop', 'review: another shop can''t read our reviews',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000004',
+    $q$select 1 from public.order_reviews union all select 1 from public.order_review_items$q$, 'empty',
+    p_setup => $q$select pg_temp.add_other_shop_owner(); select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
+('staff', 'review link: a delivered order without a review gets its link (control)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.order_review_token(pg_temp.last_order_id()) ~ '^[0-9a-f]{48}$'$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.as_staff()$q$)),
+('staff', 'review link: none before delivery, none once reviewed',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.order_review_token(pg_temp.last_order_id()) is not null
+          or public.order_review_token((select id from public.orders where shop_id = pg_temp.demo_id() and status = 'unconfirmed' limit 1)) is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.demo_order(); select pg_temp.rv_ready(); select pg_temp.rv_send(); select pg_temp.as_staff()$q$)),
+('server', 'track: "Rate your order" once delivered (control), gone after the review',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.order_track(pg_temp.tok(), '1.1.1.1') ->> 'review_token' is not null$q$, 'empty',
+    p_setup => $q$select pg_temp.rv_ready(); select pg_temp.rv_send()$q$)),
+('server', 'track: delivered but not yet reviewed shows the review link (control)',
+  pg_temp.sec_check('service_role', null,
+    $q$select 1 where public.order_track(pg_temp.tok(), '1.1.1.1') ->> 'review_token' ~ '^[0-9a-f]{48}$'$q$, 'rows',
+    p_setup => $q$select pg_temp.rv_ready()$q$)),
+('config', 'review photos: nobody but the server can upload',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000002',
+    $q$insert into storage.objects (bucket_id, name) values ('review-photos', pg_temp.demo_id() || '/x.webp')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000002', 'owner')$q$)),
+('database', 'old per-item reviews are gone (one system)',
+  pg_temp.sec_check(null, null, $q$select 1 where to_regclass('public.product_reviews') is not null$q$, 'empty'));
+
 -- =====================================================================
 -- G12. Whish = items only, delivery COMPANY shops (migrations 20261225100000 + 20261226100000)
 -- =====================================================================
@@ -3454,6 +3603,26 @@ begin
 end $f$;
 create or replace function pg_temp.orig()
 returns public.orders language sql security definer as $f$ select * from public.orders where id = current_setting('test.orig')::uuid $f$;
+
+-- =====================================================================
+-- G29. Step 14.4: back in stock (migration 20270106130000)
+-- =====================================================================
+-- kefada-demo with "Tell me when it's back" ON and the Building Blocks Set sold out.
+create or replace function pg_temp.bis_on()
+returns void language sql security definer as $f$
+  update public.shops set back_in_stock_on = true where id = pg_temp.demo_id();
+  update public.products set stock = 0 where id = pg_temp.demo_item('Building Blocks Set');
+$f$;
+create or replace function pg_temp.wadd(p_phone text default '70555111', p_ip text default '9.9.9.9')
+returns jsonb language sql security definer as $f$
+  select public.stock_wait_add(pg_temp.demo_id(), pg_temp.demo_item('Building Blocks Set'), null, p_phone, null, 'ar', p_ip) $f$;
+create or replace function pg_temp.waits()
+returns jsonb language sql as $f$ select public.stock_waits_list(pg_temp.demo_id()) $f$;
+create or replace function pg_temp.wait_ids(p_phone text)
+returns uuid[] language sql security definer as $f$ select array(select id from public.stock_waits where phone = p_phone) $f$;
+create or replace function pg_temp.restock()
+returns void language sql security definer as $f$
+  update public.products set stock = 5 where id = pg_temp.demo_item('Building Blocks Set') $f$;
 
 -- =====================================================================
 -- RESULTS

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { t } from "@/lib/i18n";
 import { getDashboardContext } from "@/lib/backoffice/context";
@@ -13,7 +14,12 @@ export const metadata: Metadata = { title: inv.title };
 export default function InventoryPage() {
   return (
     <div className="flex flex-col">
-      <PageTitle title={inv.title} />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <PageTitle title={inv.title} />
+        <Link href="/dashboard/back-in-stock" className="inline-flex min-h-11 items-center text-sm font-semibold text-bo-accent underline underline-offset-4">
+          🔔 {t.backoffice.backInStock.title}
+        </Link>
+      </div>
       <Suspense fallback={<p className="py-10 text-center text-bo-muted">{t.common.loading}</p>}>
         <InventoryLoader />
       </Suspense>

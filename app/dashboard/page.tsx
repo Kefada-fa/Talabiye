@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { BackInStockNotice } from "@/components/backoffice/back-in-stock/notice";
 import { formatPrice } from "@/lib/format";
 import { fill, t } from "@/lib/i18n";
 import { getDashboardContext, getDashboardSummary } from "@/lib/backoffice/context";
@@ -42,6 +43,8 @@ async function HomeContent() {
           <span className="font-semibold underline underline-offset-4">{h.review} →</span>
         </Link>
       )}
+
+      <BackInStockNotice shopId={ctx.current.id} />
 
       {rest.settings.restaurantOn && (
         <QuickControls

@@ -7,6 +7,28 @@ import { loadOrderDetails } from "./order-details";
 import { sendPush } from "./push";
 import { buildOrderCreatedEmail } from "./templates/order-created-email";
 import { MAX_ATTEMPTS, type OrderDetails, type OutboxRow } from "./types";
+import { backInStockEmail } from "@/lib/stock/waits";
+import { shopUrl } from "@/lib/storefront/shop-url";
+import { brand } from "@/config/brand";
+
+/** The "It's back" email of one request (admin client), or why it isn't sent. */
+async function stockBackMail(admin: NonNullable<ReturnType<typeof createAdminClient>>, waitId: string | null) {
+  if (!waitId) return { skip: "no request" } as const;
+  const { data, error } = await admin.rpc("stock_wait_mail", { p_wait: waitId });
+  if (error) throw new Error(error.message);
+  const d = data as Record<string, unknown> | null;
+  if (!d) return { skip: "request removed" } as const;
+  if (d.active !== true) return { skip: "shop suspended" } as const;
+  if (d.in_stock !== true) return { skip: "sold out again" } as const;
+  const lang = d.lang === "ar" || d.lang === "fr" ? String(d.lang) : "en";
+  const tr = (d.translations ?? {}) as Record<string, { name?: string } | undefined>;
+  const item = tr[lang]?.name || String(d.name ?? "");
+  const mail = backInStockEmail({
+    lang, shop: String(d.shop ?? ""), item, option: typeof d.option === "string" ? d.option : null,
+    link: shopUrl(String(d.slug), `/p/${String(d.product_id)}`),
+  });
+  return { subject: mail.subject, text: mail.text, html: mail.html, fromName: `${String(d.shop ?? "")} (via ${brand.name})` };
+}
 
 /**
  * NOTIFICATION SENDER — sends what's waiting in public.notification_outbox.
@@ -68,6 +90,15 @@ export async function processOutbox({ limit = 20 }: { limit?: number } = {}): Pr
           continue;
         }
         await sendEmail({ to: job.recipient, ...mail, idempotencyKey: `outbox-${job.id}-${job.sends}` });
+      } else if (job.event_type === "stock.back" && job.channel === "email") {
+        // Step 14.4 "It's back" (queued by the shop's "Email them"). Never when the shop or item is gone / sold out again.
+        const mail = await stockBackMail(admin, job.wait_id);
+        if ("skip" in mail) {
+          await admin.rpc("notification_failed", { p_id: job.id, p_error: `skipped: ${mail.skip}`, p_final: true });
+          result.failed++;
+          continue;
+        }
+        await sendEmail({ to: job.recipient, ...mail, idempotencyKey: `outbox-${job.id}` });
       } else if (job.channel === "email") {
         const email = buildOrderCreatedEmail(await details(job.order_id));
         await sendEmail({ to: job.recipient, ...email, idempotencyKey: `outbox-${job.id}` });

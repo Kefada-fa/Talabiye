@@ -44,6 +44,7 @@ export type StoreShop = {
   tagline: string | null;
   pickupNote: string | null;
   acceptingOrders: boolean; // owner's open/closed switch (holidays)
+  backInStockOn: boolean; // Step 14.4 "Tell me when it's back" (never for Restaurant mode)
   ordersPausedAt: string | null; // restaurant "Pause orders" (then acceptingOrders is false)
   closedMessage: string | null;
   minOrder: number | null; // subtotal before delivery

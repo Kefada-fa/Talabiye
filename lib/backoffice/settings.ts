@@ -33,7 +33,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
           "reviews_on, reviews_need_approval, tva_on, tva_rate, tva_included, tva_on_delivery, tva_number, gift_wrap_on, gift_wrap_price, gift_wrap_label, gift_message_on, " +
           "day_choice_on, day_today_until, day_max_ahead, landmark_on, about_text, contact_text, whatsapp_float_on, " +
           "lbp_on, lbp_rate, languages, default_language, maps_url, shop_type, filters, hours, address_text, tiktok, x_handle, " +
-          "call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, areas_whatsapp_on, shop_restaurant_settings (restaurant_on)",
+          "call_number, about_photo_path, logo_focus, about_photo_focus, link_bio, areas_whatsapp_on, back_in_stock_on, shop_restaurant_settings (restaurant_on)",
       )
       .eq("id", shopId)
       .maybeSingle(),
@@ -154,6 +154,7 @@ export async function getShopSettings(shopId: string): Promise<ShopSettings | nu
     minOrder: num(s.min_order_amount),
     maxPieces: Number(s.max_pieces ?? 20),
     exchangeDays: s.exchange_days == null ? null : Number(s.exchange_days),
+    backInStockOn: s.back_in_stock_on === true,
     invoicePolicy: (s.invoice_policy as Localized | null) ?? null,
     invoiceShowCodes: s.invoice_show_codes !== false,
     restaurantOn: (() => {

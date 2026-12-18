@@ -210,3 +210,11 @@ export async function getCustomerStatus(personId: string): Promise<{ blocked: Cu
     refusedHere: num(d.refused_here),
   };
 }
+
+/** Step 14.4: what the customer asked to hear about ("Waiting for: …"; empty while the setting is off). */
+export async function getCustomerWaits(personId: string): Promise<{ name: string; option: string | null; at: string; back: boolean }[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customer_waits", { p_person: personId });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Row[]).map((w) => ({ name: String(w.name ?? ""), option: str(w.option), at: String(w.at), back: w.back === true }));
+}

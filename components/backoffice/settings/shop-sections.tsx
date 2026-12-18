@@ -107,6 +107,7 @@ export function OrderingSection({ settings }: { settings: ShopSettings }) {
     minOrder: moneyText(settings.minOrder),
     maxPieces: String(settings.maxPieces),
     exchangeDays: settings.exchangeDays === null ? "" : String(settings.exchangeDays),
+    backInStockOn: settings.backInStockOn,
   });
   const v = sec.value;
   return (
@@ -137,6 +138,10 @@ export function OrderingSection({ settings }: { settings: ShopSettings }) {
         <TextField label={o.maxPieces} hint={o.maxPiecesHint} value={v.maxPieces} onChange={(x) => sec.update("maxPieces", x)} error={sec.errors.maxPieces} inputMode="numeric" />
         <TextField label={o.exchangeDays} hint={o.exchangeDaysHint} value={v.exchangeDays} onChange={(x) => sec.update("exchangeDays", x)} error={sec.errors.exchangeDays} inputMode="numeric" />
       </div>
+      {/* Restaurant mode uses "Sold out today" instead (the shop page never shows the button there). */}
+      {!settings.restaurantOn && (
+        <Toggle label={o.backInStock} hint={o.backInStockHint} checked={v.backInStockOn} onChange={(x) => sec.update("backInStockOn", x)} />
+      )}
     </SectionCard>
   );
 }

@@ -3,8 +3,10 @@ export type OutboxRow = {
   id: string;
   created_at: string;
   shop_id: string;
-  order_id: string;
-  event_type: "order.created" | "order.confirmed"; // order.confirmed = the customer's invoice email (Step 13.5)
+  order_id: string; // empty for stock.back
+  /** Step 14.4: the "Tell me when it's back" request (stock.back only). */
+  wait_id: string | null;
+  event_type: "order.created" | "order.confirmed" | "stock.back"; // order.confirmed = the customer's invoice email (Step 13.5)
   channel: "email" | "push";
   recipient: string; // email address, or device_push_tokens.id for push
   status: "pending" | "sending" | "sent" | "failed";

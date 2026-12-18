@@ -3881,6 +3881,26 @@ create or replace function pg_temp.orig()
 returns public.orders language sql security definer as $f$ select * from public.orders where id = current_setting('test.orig')::uuid $f$;
 
 -- =====================================================================
+-- G29. Step 14.4: back in stock (migration 20270106130000)
+-- =====================================================================
+-- kefada-demo with "Tell me when it's back" ON and the Building Blocks Set sold out.
+create or replace function pg_temp.bis_on()
+returns void language sql security definer as $f$
+  update public.shops set back_in_stock_on = true where id = pg_temp.demo_id();
+  update public.products set stock = 0 where id = pg_temp.demo_item('Building Blocks Set');
+$f$;
+create or replace function pg_temp.wadd(p_phone text default '70555111', p_ip text default '9.9.9.9')
+returns jsonb language sql security definer as $f$
+  select public.stock_wait_add(pg_temp.demo_id(), pg_temp.demo_item('Building Blocks Set'), null, p_phone, null, 'ar', p_ip) $f$;
+create or replace function pg_temp.waits()
+returns jsonb language sql as $f$ select public.stock_waits_list(pg_temp.demo_id()) $f$;
+create or replace function pg_temp.wait_ids(p_phone text)
+returns uuid[] language sql security definer as $f$ select array(select id from public.stock_waits where phone = p_phone) $f$;
+create or replace function pg_temp.restock()
+returns void language sql security definer as $f$
+  update public.products set stock = 5 where id = pg_temp.demo_item('Building Blocks Set') $f$;
+
+-- =====================================================================
 -- RESULTS
 -- =====================================================================
 insert into sec_results (who, test, result)

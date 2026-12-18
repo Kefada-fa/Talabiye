@@ -4425,7 +4425,7 @@ insert into sec_results (who, test, result) values
                              'shop_dashboard_summary',
                              'catalog_label_usage', 'rename_catalog_label', 'delete_catalog_label',
                              'save_delivery_settings', 'save_option_presets',
-                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'customers_export', 'customers_exports', 'customer_link', 'customer_unlink', 'customer_links', 'customer_block', 'customer_unblock', 'customer_status', 'table_bill_reward_remove', 'table_bill_loyalty',
+                             'delivery_prices', 'price_list_save', 'set_main_company', 'save_delivery_basics', 'loyalty_save_settings', 'loyalty_month', 'loyalty_brief', 'loyalty_customers', 'loyalty_customer_history', 'loyalty_adjust', 'loyalty_save_game', 'table_bill_set_account', 'customer_lookup', 'order_create', 'order_edit', 'invoices_find', 'order_exchange', 'refund_sent', 'order_email_info', 'order_set_email', 'email_resend', 'customers_find', 'customer_view', 'customer_note_save', 'customer_of_order', 'customers_export', 'customers_exports', 'customer_link', 'customer_unlink', 'customer_links', 'customer_block', 'customer_unblock', 'customer_status', 'stock_waits_list', 'stock_waits_back', 'stock_wait_notified', 'stock_wait_email', 'customer_waits', 'table_bill_reward_remove', 'table_bill_loyalty',
                              'save_product', 'set_value_photos', 'change_stock', 'product_buyers',
                              'save_shop_sections', 'shop_best_sellers', 'create_theme_preview',
                              'save_addon_group', 'delete_addon_group', 'save_item_menu', 'save_deal',
@@ -8137,6 +8137,114 @@ insert into sec_results (who, test, result) values
     p_setup => $q$select pg_temp.demo_order(p_phone => '70555111')$q$)),
 ('anon', 'block: not from the browser without a login',
   pg_temp.sec_check('anon', null, $q$select public.customer_block(gen_random_uuid(), 'x')$q$, 'denied'));
+
+-- =====================================================================
+-- G29. Step 14.4: back in stock (migration 20270106130000)
+-- =====================================================================
+-- kefada-demo with "Tell me when it's back" ON and the Building Blocks Set sold out.
+create or replace function pg_temp.bis_on()
+returns void language sql security definer as $f$
+  update public.shops set back_in_stock_on = true where id = pg_temp.demo_id();
+  update public.products set stock = 0 where id = pg_temp.demo_item('Building Blocks Set');
+$f$;
+create or replace function pg_temp.wadd(p_phone text default '70555111', p_ip text default '9.9.9.9')
+returns jsonb language sql security definer as $f$
+  select public.stock_wait_add(pg_temp.demo_id(), pg_temp.demo_item('Building Blocks Set'), null, p_phone, null, 'ar', p_ip) $f$;
+create or replace function pg_temp.waits()
+returns jsonb language sql as $f$ select public.stock_waits_list(pg_temp.demo_id()) $f$;
+create or replace function pg_temp.wait_ids(p_phone text)
+returns uuid[] language sql security definer as $f$ select array(select id from public.stock_waits where phone = p_phone) $f$;
+create or replace function pg_temp.restock()
+returns void language sql security definer as $f$
+  update public.products set stock = 5 where id = pg_temp.demo_item('Building Blocks Set') $f$;
+insert into sec_results (who, test, result) values
+('server', 'back in stock: refused while the shop''s setting is OFF',
+  pg_temp.sec_check(null, null, $q$select pg_temp.wadd()$q$, 'error', 'stock_wait_off',
+    p_setup => $q$update public.products set stock = 0 where id = pg_temp.demo_item('Building Blocks Set')$q$)),
+('server', 'back in stock: a sold-out item + a Lebanese mobile = saved (+961, language kept)',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.stock_waits w where w.phone = '+96170555111' and w.language = 'ar' and w.expires_at > now() + interval '59 days'$q$, 'rows',
+    p_setup => $q$select pg_temp.bis_on(); select pg_temp.wadd('70 555 111')$q$)),
+('server', 'back in stock: asking twice = "already on the list", still ONE request',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (pg_temp.wadd() ->> 'already')::boolean and (select count(*) from public.stock_waits where phone = '+96170555111') = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.bis_on(); select pg_temp.wadd()$q$)),
+('server', 'back in stock: refused when the item is IN stock',
+  pg_temp.sec_check(null, null, $q$select pg_temp.wadd()$q$, 'error', 'stock_wait_in_stock',
+    p_setup => $q$select pg_temp.bis_on(); select pg_temp.restock()$q$)),
+('server', 'back in stock: +961 mobiles only (a landline is refused)',
+  pg_temp.sec_check(null, null, $q$select pg_temp.wadd('01 345 678')$q$, 'error', 'stock_wait_phone',
+    p_setup => $q$select pg_temp.bis_on()$q$)),
+('server', 'back in stock: never for Restaurant mode',
+  pg_temp.sec_check(null, null,
+    $q$select public.stock_wait_add(s.id, (select id from public.products where shop_id = s.id limit 1), null, '70555111', null, 'en', '1.1.1.1')
+       from public.shops s where s.slug = 'menu-demo'$q$, 'error', 'stock_wait_off',
+    p_setup => $q$update public.shops set back_in_stock_on = true where slug = 'menu-demo'$q$)),
+('server', 'back in stock: max 10 new requests per phone per day',
+  pg_temp.sec_check(null, null, $q$select pg_temp.wadd()$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.bis_on(); do $d$ begin for i in 1..10 loop perform pg_temp.wadd(); delete from public.stock_waits where true; end loop; end $d$$q$)),
+('server', 'back in stock: max 60 per hour per connection (IP), other phones too',
+  pg_temp.sec_check(null, null, $q$select pg_temp.wadd('70555999')$q$, 'error', 'rate_limited',
+    p_setup => $q$select pg_temp.bis_on(); do $d$ begin for i in 1..60 loop perform pg_temp.wadd('70' || (555000 + i)::text); end loop; end $d$$q$)),
+('anon', 'back in stock: the public can''t call it directly (server only)',
+  pg_temp.sec_check('anon', null, $q$select public.stock_wait_add(gen_random_uuid(), gen_random_uuid(), null, '70555111', null, 'en', '1.1.1.1')$q$, 'denied')),
+('staff', 'back in stock: members can''t call the server function either',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.stock_wait_add(pg_temp.demo_id(), gen_random_uuid(), null, '70555111', null, 'en', '1.1.1.1')$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'back in stock: the requests table is closed (functions only)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003', $q$select * from public.stock_waits$q$, 'denied',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff')$q$)),
+('staff', 'back in stock: staff see the item with its waiting customer (not back yet)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (pg_temp.waits() ->> 'on')::boolean and (pg_temp.waits() -> 'groups' -> 0 ->> 'back')::boolean = false
+         and pg_temp.waits() -> 'groups' -> 0 -> 'waiting' -> 0 ->> 'phone' = '+96170555111'
+         and public.stock_waits_back(pg_temp.demo_id()) = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.bis_on(); select pg_temp.wadd()$q$)),
+('staff', 'back in stock: once restocked it shows as BACK (+ the Home / Live count)',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where (pg_temp.waits() -> 'groups' -> 0 ->> 'back')::boolean and public.stock_waits_back(pg_temp.demo_id()) = 2$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.bis_on(); select pg_temp.wadd(); select pg_temp.wadd('70555222'); select pg_temp.restock()$q$)),
+('staff', 'back in stock: "Notified" ticks take them off the list',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.stock_wait_notified(pg_temp.demo_id(), pg_temp.wait_ids('+96170555111')) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.bis_on(); select pg_temp.wadd(); select pg_temp.restock()$q$)),
+('database', 'back in stock: a notified request is kept (who + how), the list is empty',
+  pg_temp.sec_check(null, null,
+    $q$select 1 from public.stock_waits w where w.notified_how = 'whatsapp' and w.notified_by is not null
+        and jsonb_array_length(public.stock_waits_list(pg_temp.demo_id()) -> 'groups') = 0$q$, 'rows',
+    p_setup => $q$select pg_temp.bis_on(); select pg_temp.wadd(); select pg_temp.restock(); select pg_temp.as_staff();
+      select public.stock_wait_notified(pg_temp.demo_id(), array(select id from public.stock_waits))$q$)),
+('staff', '"Email them": refused while the item is still sold out',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select public.stock_wait_email(pg_temp.demo_id(), pg_temp.demo_item('Building Blocks Set'), null)$q$, 'error', 'stock_wait_not_back',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.bis_on(); select pg_temp.wadd()$q$)),
+('database', '"Email them": ONE outbox email per waiting customer WITH an email account (stock.back), others stay for WhatsApp',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (select count(*) from public.notification_outbox n where n.event_type = 'stock.back' and n.recipient = 'test@example.test'
+                         and n.order_id is null and n.wait_id is not null) = 1
+         and (select count(*) from public.stock_waits where notified_at is null) = 1$q$, 'rows',
+    p_setup => $q$select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
+      select pg_temp.bis_on(); select pg_temp.wadd(); select pg_temp.wadd('70555222');
+      update public.stock_waits set account_id = (select id from public.customer_accounts where shop_id = pg_temp.demo_id() and email = 'test@example.test')
+       where phone = '+96170555111';
+      select pg_temp.restock(); select pg_temp.as_staff();
+      select public.stock_wait_email(pg_temp.demo_id(), pg_temp.demo_item('Building Blocks Set'), null)$q$)),
+('database', 'back in stock: turning the setting OFF hides the list but KEEPS the requests',
+  pg_temp.sec_check(null, null,
+    $q$select 1 where (select count(*) from public.stock_waits) = 1 and (public.stock_waits_list(pg_temp.demo_id()) ->> 'on')::boolean = false$q$, 'rows',
+    p_setup => $q$select pg_temp.bis_on(); select pg_temp.wadd(); select pg_temp.as_staff();
+      update public.shops set back_in_stock_on = false where id = pg_temp.demo_id()$q$)),
+('staff', 'back in stock: the customer page shows "Waiting for"',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
+    $q$select 1 where public.customer_waits(pg_temp.pa()) -> 0 ->> 'name' = 'Building Blocks Set'$q$, 'rows',
+    p_setup => $q$select pg_temp.add_member('00000000-0000-4000-8000-000000000003', 'staff'); select pg_temp.demo_order(p_phone => '70555111'); select pg_temp.bis_on(); select pg_temp.wadd()$q$)),
+('non-member', 'back in stock: another shop''s member can''t see or tick the list',
+  pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000001',
+    $q$select public.stock_waits_list(pg_temp.demo_id())$q$, 'error', 'right_missing')),
+('owner', 'back in stock: owners turn the setting on (control)',
+  pg_temp.sec_check(null, null, $q$select 1 from public.shops where id = pg_temp.demo_id() and back_in_stock_on$q$, 'rows',
+    p_setup => $q$select pg_temp.as_owner(); update public.shops set back_in_stock_on = true where id = pg_temp.demo_id()$q$));
 
 -- =====================================================================
 -- RESULTS

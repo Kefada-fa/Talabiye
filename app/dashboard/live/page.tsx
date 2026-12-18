@@ -11,6 +11,7 @@ import { getTablePicker, getTableQrs, getTablesBoard } from "@/lib/backoffice/ta
 import { getLiveBoard, getLiveNeeds, getLiveSetup } from "@/lib/orders/live";
 import { getCompanyReach, getDeliveryPartners } from "@/lib/orders/delivery";
 import { balancesAvailable } from "@/lib/orders/balances-data";
+import { BackInStockNotice } from "@/components/backoffice/back-in-stock/notice";
 import Link from "next/link";
 import { Card, PageTitle } from "@/components/backoffice/ui";
 import { LiveView, type LiveTab } from "@/components/backoffice/live/live-view";
@@ -40,11 +41,20 @@ export default function LivePage({ searchParams }: PageProps<"/dashboard/live">)
           </Link>
         </div>
       </div>
+      <Suspense fallback={null}>
+        <LiveBackInStock />
+      </Suspense>
       <Suspense fallback={<p className="py-10 text-center text-bo-muted">{t.common.loading}</p>}>
         <LiveLoader searchParams={searchParams} />
       </Suspense>
     </div>
   );
+}
+
+/** Step 14.4: customers waiting for items that are back in stock. */
+async function LiveBackInStock() {
+  const ctx = await getDashboardContext();
+  return ctx.current ? <BackInStockNotice shopId={ctx.current.id} /> : null;
 }
 
 /** "Delivery balances": only for shops with a delivery company (balancesAvailable). */

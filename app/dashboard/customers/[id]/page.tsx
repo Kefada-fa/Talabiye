@@ -6,7 +6,7 @@ import { fill, plural, t } from "@/lib/i18n";
 import { formatPrice } from "@/lib/format";
 import { getDashboardContext } from "@/lib/backoffice/context";
 import { can } from "@/lib/backoffice/rights";
-import { getCustomer, getCustomerLinks, getCustomerStatus, type CustomerOrder } from "@/lib/customers/data";
+import { getCustomer, getCustomerLinks, getCustomerStatus, getCustomerWaits, type CustomerOrder } from "@/lib/customers/data";
 import { invoiceLink } from "@/lib/invoices/share";
 import { invoiceState, isFinished } from "@/lib/orders/invoices";
 import { addressLines } from "@/lib/orders/address";
@@ -48,7 +48,7 @@ async function CustomerContent({ params }: { params: PageProps<"/dashboard/custo
   // Another shop was picked in the switcher (it keeps the same page): go to THAT shop's customers.
   if (c.shopId !== ctx.current.id) redirect("/dashboard/customers");
   const role = ctx.current.role;
-  const [links, status] = await Promise.all([getCustomerLinks(c.id), getCustomerStatus(c.id)]);
+  const [links, status, waits] = await Promise.all([getCustomerLinks(c.id), getCustomerStatus(c.id), getCustomerWaits(c.id)]);
   const slug = ctx.current.slug;
   const newOrderHref = c.contact && c.phone ? `/dashboard/live/new?phone=${encodeURIComponent(c.phone)}` : "/dashboard/live/new";
   return (
@@ -79,6 +79,16 @@ async function CustomerContent({ params }: { params: PageProps<"/dashboard/custo
             <dt className="text-bo-muted">{T.email}</dt><dd className="break-all">{c.email ?? "—"}</dd>
             <dt className="text-bo-muted">{T.language}</dt><dd>{T.languages[c.lang]}</dd>
             <dt className="text-bo-muted">{T.howOrdered}</dt><dd>{c.sources.map(sourceLabel).join(", ") || "—"}</dd>
+            {waits.length > 0 && (
+              <>
+                <dt className="text-bo-muted">{t.backoffice.backInStock.waitingFor}</dt>
+                <dd>
+                  <Link href="/dashboard/back-in-stock" className="underline underline-offset-4">
+                    {waits.map((w) => `${w.name}${w.option ? ` (${w.option})` : ""}${w.back ? ` — ${t.backoffice.backInStock.backNow}` : ""}`).join(", ")}
+                  </Link>
+                </dd>
+              </>
+            )}
           </dl>
           {!c.contact && <p className="mt-3 text-xs text-bo-muted">{T.hidden}</p>}
         </Card>

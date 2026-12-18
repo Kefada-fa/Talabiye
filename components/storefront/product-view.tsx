@@ -36,6 +36,8 @@ import { availLabel } from "@/lib/restaurant/dish-view";
 import type { Reader } from "@/lib/storefront/view";
 import { choiceLines, DishChoices, missingChoice, type DealItemInfo } from "./dish-choices";
 import { DishBadges } from "./dish-badges";
+import { BackInStock } from "./back-in-stock";
+import { soldOutChoices } from "@/lib/storefront/back-in-stock";
 import { GoesWith, type GoesWithItem } from "./goes-with";
 
 /** Restaurant data for one item page (null on other shops). */
@@ -72,6 +74,7 @@ export function ProductView({
   rating,
   reader,
   dish = null,
+  backInStock = false,
   children,
 }: {
   slug: string;
@@ -89,6 +92,8 @@ export function ProductView({
   reader: Reader;
   /** Restaurant: add-ons, leave-out, note, meal deal steps, badges. */
   dish?: DishData | null;
+  /** Step 14.4: the shop takes "Tell me when it's back" requests (never Restaurant mode). */
+  backInStock?: boolean;
   children?: React.ReactNode; // description, details… (drawn on the server)
 }) {
   const skin = SKINS[theme];
@@ -146,6 +151,7 @@ export function ProductView({
   const needs = dish && missing.length === 0 ? missingChoice(groups, steps, picks, dish.dealItems, reader, dish.now) : null;
   const canAdd = !soldOut && !later && allChosen && !comboSoldOut && max > 0 && !needs;
   const trackedStock = hasOptions ? (variant?.stock ?? null) : product.stock;
+  const waitChoices = backInStock ? soldOutChoices(product) : [];
 
   const range = priceRange(product);
   const plus = (n: number) => Math.round((n + extra) * 100) / 100;
@@ -416,6 +422,10 @@ export function ProductView({
               </button>
             </div>
           </>
+        )}
+        {backInStock && waitChoices.length > 0 && dish?.state !== "soldOut" && (
+          <BackInStock slug={slug} productId={product.id} choices={waitChoices} current={variant?.id ?? null}
+            optionNames={types.map((tp) => tp.name)} buttonClass={skin.button} quiet={!soldOut && !comboSoldOut} />
         )}
         <div aria-live="polite" className="min-h-6 text-sm">
           {message === "added" && (
