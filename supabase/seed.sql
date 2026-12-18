@@ -1044,6 +1044,99 @@ begin
   on conflict (order_id) do nothing;
 end $$;
 
+-- ---------- Step 14 demo: Customers (glow-demo) ----------
+-- Dashboard → Customers on glow-demo shows:
+--   Lea Haddad  = a regular: 4 orders (pickup, paid, all with lea@example.com) + a private note + waiting for Berry.
+--   Rana        = her email account (rana@example.com) LINKED with a second phone (71 111 016).
+--   Nour        = two records with the same name (two phones) → "Maybe the same person" on her page.
+--   Samir       = refused 3 orders here → "Refused 3× at your shop — block?" hint.
+--   Ziad        = BLOCKED ("Refused 2 orders at the door"): his phone can't order online any more.
+-- Back in stock (Settings → Taking orders, ON for glow-demo): 3 people wait for the sold-out Berry lipstick;
+-- 2 waited for Skin Tint "Tan", which is in stock → the "customers are waiting" notice on Home + Live.
+-- Orders here are entered as the SHOP ("+ New order" path: WhatsApp / Instagram / Phone) — they never earn loyalty.
+do $$
+declare
+  v_shop  uuid := (select id from public.shops where slug = 'glow-demo');
+  v_lip   uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'glow-demo') and name = 'Velvet Matte Lipstick');
+  v_tint  uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'glow-demo') and name = 'Skin Tint Foundation');
+  v_perf  uuid := (select id from public.products where shop_id = (select id from public.shops where slug = 'glow-demo') and name = 'Eau de Parfum');
+  v_place jsonb := '{"governorate": "Beirut", "district": "Beirut", "city": "Achrafieh", "street": "Street 7"}';
+  v_id    uuid;
+  v_head  uuid;
+  v_other uuid;
+  o       record;
+begin
+  -- name · phone · method · source · item · option · days ago · what happened
+  for o in select * from (values
+    ('Lea Haddad', '70111014', 'pickup',   'whatsapp',  v_lip,  'Rosewood', 20, 'paid'),
+    ('Lea Haddad', '70111014', 'pickup',   'instagram', v_tint, 'Light',    45, 'paid'),
+    ('Lea Haddad', '70111014', 'pickup',   'phone',     v_perf, '50ml',     75, 'paid'),
+    ('Rana',       '70111016', 'pickup',   'whatsapp',  v_lip,  'Nude',     30, 'paid'),
+    ('Nour',       '71111017', 'pickup',   'instagram', v_lip,  'Rosewood', 15, 'paid'),
+    ('Samir',      '70111019', 'delivery', 'whatsapp',  v_lip,  'Nude',     10, 'refused'),
+    ('Samir',      '70111019', 'delivery', 'phone',     v_tint, 'Medium',   25, 'refused'),
+    ('Samir',      '70111019', 'delivery', 'whatsapp',  v_lip,  'Rosewood', 50, 'refused'),
+    ('Ziad',       '70111018', 'delivery', 'instagram', v_tint, 'Medium',   12, 'refused'),
+    ('Ziad',       '70111018', 'delivery', 'phone',     v_lip,  'Nude',     33, 'refused')
+  ) as x(name, phone, method, source, product, opt, days, outcome)
+  loop
+    v_id := pg_temp.shop_order('glow-demo', o.name, o.phone, o.method, o.source,
+      jsonb_build_array(jsonb_build_object('product_id', o.product, 'quantity', 1,
+        'variant_id', (select id from public.product_variants where product_id = o.product and label = o.opt))),
+      case when o.method = 'delivery' then v_place else '{}'::jsonb end);
+    if o.name = 'Lea Haddad' then
+      perform private.set_order_email(v_id, 'lea@example.com');   -- her email account, like her first order
+    end if;
+    update public.orders set status = o.outcome where id = v_id;   -- paid pickup → picked up; refused → stock back
+    update public.orders set created_at = now() - make_interval(days => o.days), stage_at = now() - make_interval(days => o.days)
+     where id = v_id;
+  end loop;
+
+  -- Lea: a private note (Customers → Lea → Private note).
+  update public.shop_customers sc
+     set note = 'Prefers pickup after 5 pm. Loves the serum — tell her when the 100ml perfume is on sale.',
+         note_at = now() - interval '6 days', note_by = 'Shop'
+   where sc.id = (select k.person_id from public.shop_customer_keys k join public.customer_accounts a on a.id = k.account_id
+                   where a.shop_id = v_shop and a.email = 'lea@example.com');
+
+  -- Rana: her email account's record is the head; her second phone joins it.
+  v_head  := (select k.person_id from public.shop_customer_keys k join public.customer_accounts a on a.id = k.account_id
+               where a.shop_id = v_shop and a.email = 'rana@example.com');
+  v_other := (select k.person_id from public.shop_customer_keys k join public.customers c on c.id = k.customer_id
+               where c.shop_id = v_shop and c.phone = '+96170111016');
+  if v_head is null or v_other is null then
+    raise exception 'seed: Rana''s records not found';
+  end if;
+  update public.shop_customers set linked_to = v_head where id = v_other;
+  insert into public.customer_history (shop_id, person_id, text, actor_label, at)
+  values (v_shop, v_head, 'Linked Rana (70 111 016) with Rana (rana@example.com)', 'Shop', now() - interval '3 days');
+
+  -- Ziad: blocked (his phone is in the block list, like "Block" does).
+  update public.shop_customers sc
+     set blocked_at = now() - interval '2 days', blocked_reason = 'Refused 2 orders at the door', blocked_by = 'Shop',
+         blocked_phones = array['+96170111018'], blocked_emails = array[]::text[]
+   where sc.id = (select k.person_id from public.shop_customer_keys k join public.customers c on c.id = k.customer_id
+                   where c.shop_id = v_shop and c.phone = '+96170111018')
+  returning sc.id into v_id;
+  insert into public.customer_history (shop_id, person_id, text, actor_label, at)
+  values (v_shop, v_id, 'Blocked: Refused 2 orders at the door', 'Shop', now() - interval '2 days');
+
+  -- Back in stock: on; Berry is sold out (stock 0), Tan is in stock again.
+  update public.shops set back_in_stock_on = true where id = v_shop;
+  insert into public.stock_waits (shop_id, product_id, variant_id, phone, account_id, language, created_at)
+  values
+    (v_shop, v_lip, (select id from public.product_variants where product_id = v_lip and label = 'Berry'), '+96170111014', null, 'en', now() - interval '4 days'),
+    (v_shop, v_lip, (select id from public.product_variants where product_id = v_lip and label = 'Berry'), '+96170111012', null, 'ar', now() - interval '2 days'),
+    (v_shop, v_lip, (select id from public.product_variants where product_id = v_lip and label = 'Berry'), '+96171111011',
+       (select id from public.customer_accounts where shop_id = v_shop and email = 'rana@example.com'), 'en', now() - interval '1 day'),
+    (v_shop, v_tint, (select id from public.product_variants where product_id = v_tint and label = 'Tan'), '+96178111005', null, 'en', now() - interval '6 days'),
+    (v_shop, v_tint, (select id from public.product_variants where product_id = v_tint and label = 'Tan'), '+96179111006', null, 'en', now() - interval '5 days');
+  if (select stock from public.product_variants where product_id = v_lip and label = 'Berry') <> 0
+     or (select stock from public.product_variants where product_id = v_tint and label = 'Tan') < 1 then
+    raise exception 'seed: back-in-stock demo needs Berry sold out and Tan in stock';
+  end if;
+end $$;
+
 -- ---------- 3. Where new-order emails go (demo shops) ----------
 -- 👉 To get order emails from the demo shops, put your own address here
 --    instead of the example (you can list several), then re-run this file.

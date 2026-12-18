@@ -8182,7 +8182,7 @@ insert into sec_results (who, test, result) values
     p_setup => $q$update public.shops set back_in_stock_on = true where slug = 'menu-demo'$q$)),
 ('server', 'back in stock: max 10 new requests per phone per day',
   pg_temp.sec_check(null, null, $q$select pg_temp.wadd()$q$, 'error', 'rate_limited',
-    p_setup => $q$select pg_temp.bis_on(); do $d$ begin for i in 1..10 loop perform pg_temp.wadd(); delete from public.stock_waits where true; end loop; end $d$$q$)),
+    p_setup => $q$select pg_temp.bis_on(); do $d$ begin for i in 1..10 loop perform pg_temp.wadd(); delete from public.stock_waits where shop_id = pg_temp.demo_id(); end loop; end $d$$q$)),
 ('server', 'back in stock: max 60 per hour per connection (IP), other phones too',
   pg_temp.sec_check(null, null, $q$select pg_temp.wadd('70555999')$q$, 'error', 'rate_limited',
     p_setup => $q$select pg_temp.bis_on(); do $d$ begin for i in 1..60 loop perform pg_temp.wadd('70' || (555000 + i)::text); end loop; end $d$$q$)),
@@ -8214,7 +8214,7 @@ insert into sec_results (who, test, result) values
     $q$select 1 from public.stock_waits w where w.notified_how = 'whatsapp' and w.notified_by is not null
         and jsonb_array_length(public.stock_waits_list(pg_temp.demo_id()) -> 'groups') = 0$q$, 'rows',
     p_setup => $q$select pg_temp.bis_on(); select pg_temp.wadd(); select pg_temp.restock(); select pg_temp.as_staff();
-      select public.stock_wait_notified(pg_temp.demo_id(), array(select id from public.stock_waits))$q$)),
+      select public.stock_wait_notified(pg_temp.demo_id(), array(select id from public.stock_waits where shop_id = pg_temp.demo_id()))$q$)),
 ('staff', '"Email them": refused while the item is still sold out',
   pg_temp.sec_check('authenticated', '00000000-0000-4000-8000-000000000003',
     $q$select public.stock_wait_email(pg_temp.demo_id(), pg_temp.demo_item('Building Blocks Set'), null)$q$, 'error', 'stock_wait_not_back',
@@ -8223,7 +8223,7 @@ insert into sec_results (who, test, result) values
   pg_temp.sec_check(null, null,
     $q$select 1 where (select count(*) from public.notification_outbox n where n.event_type = 'stock.back' and n.recipient = 'test@example.test'
                          and n.order_id is null and n.wait_id is not null) = 1
-         and (select count(*) from public.stock_waits where notified_at is null) = 1$q$, 'rows',
+         and (select count(*) from public.stock_waits where shop_id = pg_temp.demo_id() and notified_at is null) = 1$q$, 'rows',
     p_setup => $q$select pg_temp.demo_order(p_phone => '70555111'); select private.set_order_email(pg_temp.last_order_id(), 'test@example.test');
       select pg_temp.bis_on(); select pg_temp.wadd(); select pg_temp.wadd('70555222');
       update public.stock_waits set account_id = (select id from public.customer_accounts where shop_id = pg_temp.demo_id() and email = 'test@example.test')
@@ -8232,7 +8232,7 @@ insert into sec_results (who, test, result) values
       select public.stock_wait_email(pg_temp.demo_id(), pg_temp.demo_item('Building Blocks Set'), null)$q$)),
 ('database', 'back in stock: turning the setting OFF hides the list but KEEPS the requests',
   pg_temp.sec_check(null, null,
-    $q$select 1 where (select count(*) from public.stock_waits) = 1 and (public.stock_waits_list(pg_temp.demo_id()) ->> 'on')::boolean = false$q$, 'rows',
+    $q$select 1 where (select count(*) from public.stock_waits where shop_id = pg_temp.demo_id()) = 1 and (public.stock_waits_list(pg_temp.demo_id()) ->> 'on')::boolean = false$q$, 'rows',
     p_setup => $q$select pg_temp.bis_on(); select pg_temp.wadd(); select pg_temp.as_staff();
       update public.shops set back_in_stock_on = false where id = pg_temp.demo_id()$q$)),
 ('staff', 'back in stock: the customer page shows "Waiting for"',
